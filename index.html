@@ -4,6 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Disc Flyer</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#050a18">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Disc Flyer">
 <meta name="claude:search" content="A third-person 3D flying disc mining game with controller and keyboard support. Fly a hovering disc between procedurally generated solar systems with suns, planets, moons, stations, asteroid belts and merchant ships trading between systems, shoot bullets, and use a mining laser to collect iron, copper, gold, crystal and void ore into an inventory. Mix of No Mans Sky and Rocket League flight.">
 <style>
 :root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--hud:#e6f3ff;--dim:#8aa8c4;--panel:rgba(6,12,26,.62);--accent:#5cf2ff}
@@ -114,7 +122,7 @@ body.fp :is(#stats,#invp,#mcmp,#mcon,#cross,#tgt){display:none!important}
 <div id="mmap"><span id="mapt">STAR MAP</span><span id="mapd"></span></div>
 <div id="pause"><div class="panel"><h2 id="ptitle">Paused</h2><div id="pbody"></div></div></div>
 <div id="tgt" class="hud"></div>
-<div id="login"><div class="panel"><h2>Disc Flyer</h2><p>Pick a name to sign in. No password. Everyone who signs in is automatically your friend, the world keeps going when you leave, and you pick up where you left off.</p><input id="lname" maxlength="16" placeholder="Your name" autocomplete="off" spellcheck="false"><div id="lerr"></div><button class="pb" id="lgo">Sign in</button><button class="pb" id="lskip">Play offline</button></div></div>
+<div id="login"><div class="panel"><h2>Disc Flyer</h2><p>Pick a name to sign in. No password. Everyone who signs in is automatically your friend, the world keeps going when you leave, and you pick up where you left off.</p><input id="lname" maxlength="16" placeholder="Your name" autocomplete="off" spellcheck="false"><div id="lerr"></div><button class="pb" id="lgo">Sign in</button><button class="pb" id="lskip">Play offline</button><button class="pb" id="linstall" style="display:none">Install app</button></div></div>
 <button id="fbtn" class="hud">Sign in</button>
 <div id="friends" class="hud"></div>
 <div id="invs"></div>
@@ -912,6 +920,7 @@ const INFO=()=>`<h3>Controls</h3><p>Change keys and buttons in Paused \u2192 Con
 <p><b>${kn(B.fire.k)}</b> bullets · <b>${kn(B.laser.k)}</b> mining laser · <b>${kn(B.boost.k)}</b> hyperdrive · <b>${kn(B.hud.k)}</b> cycle HUD view · <b>${kn(B.map.k)}</b> star map · <b>${kn(B.trade.k)}</b> trade · <b>Esc</b> or <b>P</b> pause</p>
 <h3>Cockpit view</h3><p>Press <b>${lbl('view')}</b> (or pick View in the pause menu) to sit inside the ship. You look out through the canopy over the hull, with no crosshair: aim with the nose. The dashboard carries the HUD: cargo and credits on the left, a 3D compass, the speed dial with heading and what you are mining in the middle, the nearest contact, and your status on the right. The throttle lever moves with your thrust. The look controls turn your head. Press it again for the chase camera.</p>
 <h3>Star map</h3><p>Press <b>${lbl('map')}</b> to open the star map in the top right corner: nearby solar systems glow in the colour of their sun, with your home system in green and pirate bosses as red diamonds. Like the compass it turns with your ship, so systems ahead of you are deeper in the map. Press again to zoom out to the far view, and once more to close it. Below the map you see the system you are in and the nearest ones with their distance.</p>
+<h3>Install as an app</h3><p>Disc Flyer is a web app you can install: use <b>Install app</b> on the sign-in screen (or your browser's install option; on iPhone and iPad, Share \u2192 Add to Home Screen). It then opens full screen from its own icon, and once opened it also starts without a connection for offline play.</p>
 <h3>Tutorial</h3><p>A short tutorial runs on your first flight: fly, mine, sell, buy a drill and place it. Restart or skip it from <b>Tutorial</b> in the pause menu.</p>
 <h3>Sound</h3><p>Engine, weapons, mining, landings, trading and explosions all have sound. It starts after your first key press, click or tap. Pick <b>Sound</b> in the pause menu to choose High, Medium, Low or Off.</p>
 <h3>HUD views</h3><p>${lbl('hud')} cycles three views. <b>1</b> blank. <b>2</b> inventory box with cargo and credits, orbit lines, system, trade post and planet markers, plus a 3D compass and a viewer for the nearest trade post, which blinks on the compass. <b>3</b> flight view: transparent speed dial with peak marker, bot name tags, 3D compass (N, E, S, W, sun and nearest trade post), a viewer for the nearest miner, which blinks on the compass, plus the mining target readout and trade and landing prompts.</p>
@@ -3175,6 +3184,12 @@ frEl.onclick=e=>{
 };
 fbtn.onclick=toggleFriends;
 $id('lgo').onclick=()=>stSignIn(lname.value);
+// ---- Installable app (PWA): the service worker keeps the game for offline starts; browsers that support it offer Install ----
+let installEv=null;
+if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol))addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEv=e;$id('linstall').style.display=''});
+addEventListener('appinstalled',()=>{installEv=null;$id('linstall').style.display='none';fleetToast('Disc Flyer is installed')});
+$id('linstall').onclick=async()=>{if(!installEv)return;installEv.prompt();try{await installEv.userChoice}catch(e){}installEv=null;$id('linstall').style.display='none'};
 $id('lskip').onclick=()=>{loginEl.style.display='none';if(!soloOn){soloOn=true;if(soloLoad())fleetToast('Welcome back \u00b7 your offline game is restored')}};
 lname.addEventListener('keydown',e=>{if(e.key==='Enter')stSignIn(lname.value)});
 addEventListener('click',e=>{if(e.target&&e.target.tagName==='BUTTON'&&e.target.blur)e.target.blur()},true); // so Space (gas) never "presses" a focused button
