@@ -94,6 +94,7 @@ body:not(.hm1):not(.hm2) .mini{display:none!important}
 #invs{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(200px + env(safe-area-inset-bottom,0px));z-index:30;display:flex;flex-direction:column;align-items:center;gap:6px}
 #invs .hud{position:static}
 .pt{position:fixed;z-index:10;transform:translate(-50%,-100%);font-size:12px;pointer-events:none;text-shadow:0 0 4px #000;white-space:nowrap;display:none}
+body.fp :is(#stats,#invp,#mcmp,#mcon,#cross,#tgt){display:none!important}
 </style>
 </head>
 <body>
@@ -128,7 +129,7 @@ addEventListener('resize',resize);resize();
 const rnd=(a,b)=>a+Math.random()*(b-a);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 // ---- Rebindable controls (id, label, default key, default pad button; null = keyboard only) ----
-const ACT=[['gas','Gas','Space',7],['back','Reverse','KeyZ',10],['up','Up','ShiftLeft',12],['down','Down','KeyC',13],['fire','Bullets','KeyF',0],['laser','Mining laser','KeyG',1],['boost','Hyperdrive','KeyV',6],['rollL','Roll left','KeyQ',4],['rollR','Roll right','KeyE',5],['dive','Dive','KeyW',null],['pull','Pull up','KeyS',null],['turnL','Turn left','KeyA',null],['turnR','Turn right','KeyD',null],['lookL','Look left','ArrowLeft',null],['lookR','Look right','ArrowRight',null],['lookU','Look up','ArrowUp',null],['lookD','Look down','ArrowDown',null],['hud','Cycle HUD view','Tab',3],['trade','Trade','KeyT',2],['friends','Friends','KeyJ',null]];
+const ACT=[['gas','Gas','Space',7],['back','Reverse','KeyZ',10],['up','Up','ShiftLeft',12],['down','Down','KeyC',13],['fire','Bullets','KeyF',0],['laser','Mining laser','KeyG',1],['boost','Hyperdrive','KeyV',6],['rollL','Roll left','KeyQ',4],['rollR','Roll right','KeyE',5],['dive','Dive','KeyW',null],['pull','Pull up','KeyS',null],['turnL','Turn left','KeyA',null],['turnR','Turn right','KeyD',null],['lookL','Look left','ArrowLeft',null],['lookR','Look right','ArrowRight',null],['lookU','Look up','ArrowUp',null],['lookD','Look down','ArrowDown',null],['hud','Cycle HUD view','Tab',3],['trade','Trade','KeyT',2],['friends','Friends','KeyJ',null],['view','Cockpit view','KeyR',8]];
 const DEF={},B={};let listen=null;
 ACT.forEach(a=>{DEF[a[0]]={k:a[2],g:a[3]};B[a[0]]={k:a[2],g:a[3]}});
 try{const sv=JSON.parse(localStorage.getItem('discflyer.binds2')||'null');if(sv)for(const id in B)if(sv[id]){if(typeof sv[id].k==='string'||sv[id].k===null)B[id].k=sv[id].k;if(DEF[id].g!=null&&Number.isInteger(sv[id].g))B[id].g=sv[id].g}}catch(e){}
@@ -542,8 +543,48 @@ function orbitSystem(sys,dt){
   for(const st of sys.stObjs){
     ab(st);const pp=st.planet.mesh.position;
     st.g.position.set(pp.x+Math.cos(st.ang)*st.orb,pp.y+Math.sin(st.ang)*st.orb*.2,pp.z+Math.sin(st.ang)*st.orb);
+    if(st.spin)st.spin.rotation.z=T*.05; // the habitat ring turns slowly
+    if(st.lights)for(let k=0;k<st.lights.length;k++)st.lights[k].visible=Math.sin(T*2.6+k*1.9)>.45; // beacons blink
   }
   for(const b of sys.belts)ab(b);
+}
+// ---- Trade post model: two crossed rings around a glowing core, now with habitat pods, glowing seams, spokes, docking spires, solar wings and beacons ----
+function buildStationMesh(col){
+  const g=new THREE.Group(),lights=[],P=Math.PI;
+  const metal=new THREE.MeshStandardMaterial({color:0xc9d3de,metalness:.7,roughness:.35,fog:false}),dark=new THREE.MeshStandardMaterial({color:0x2b3340,metalness:.6,roughness:.5,fog:false});
+  const glow=new THREE.MeshBasicMaterial({color:col,fog:false}),win=new THREE.MeshBasicMaterial({color:0xfff0c8,fog:false}),lamp=new THREE.MeshBasicMaterial({color:0xffffff,fog:false}),lampR=new THREE.MeshBasicMaterial({color:0xff5a5a,fog:false});
+  const coreM=new THREE.MeshStandardMaterial({color:col,emissive:col,emissiveIntensity:.6,flatShading:true,fog:false});
+  const panel=new THREE.MeshStandardMaterial({color:0x1b3a70,metalness:.5,roughness:.25,emissive:0x0a1a3a,emissiveIntensity:.6,fog:false});
+  const box=new THREE.BoxGeometry(1,1,1),cyl=new THREE.CylinderGeometry(1,1,1,10),sph=new THREE.SphereGeometry(1,10,8),cone=new THREE.ConeGeometry(1,1,10);
+  const M=(geo,mat,sx,sy,sz,x,y,z,par)=>{const o=new THREE.Mesh(geo,mat);o.scale.set(sx,sy,sz);o.position.set(x,y,z);(par||g).add(o);return o};
+  const ring=()=>{ // one ring in its local XY plane
+    const r=new THREE.Group();
+    r.add(new THREE.Mesh(new THREE.TorusGeometry(16,1.15,12,72),metal));
+    r.add(new THREE.Mesh(new THREE.TorusGeometry(14.7,.24,6,72),glow),new THREE.Mesh(new THREE.TorusGeometry(17.3,.24,6,72),glow));
+    for(let k=0;k<8;k++){ // habitat pods with lit windows
+      const a=(k+.5)/8*P*2,c=Math.cos(a),sn=Math.sin(a);
+      const pod=M(box,k%2?metal:dark,2.8,3.4,3.6,c*16,sn*16,0,r);pod.rotation.z=a;
+      const w=M(box,win,2.9,.42,2.2,c*16,sn*16,0,r);w.rotation.z=a;
+    }
+    for(let k=0;k<4;k++){ // spokes from the core
+      const a=k/4*P*2,sp=M(cyl,dark,.38,8.6,.38,Math.cos(a)*10.6,Math.sin(a)*10.6,0,r);sp.rotation.z=a-P/2;
+    }
+    return r;
+  };
+  const r1=ring();g.add(r1);const r2=ring();r2.rotation.x=P/2;g.add(r2);
+  g.add(new THREE.Mesh(new THREE.OctahedronGeometry(6),coreM));
+  g.add(new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.OctahedronGeometry(6.9)),new THREE.LineBasicMaterial({color:col,fog:false})));
+  [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]].forEach((v,k)=>{ // docking spires on the core's points, each with a beacon
+    const d=new V3(...v),sp=M(cone,metal,.9,3.2,.9,d.x*8.2,d.y*8.2,d.z*8.2);sp.quaternion.setFromUnitVectors(new V3(0,1,0),d);
+    lights.push(M(sph,k%2?lampR:lamp,.45,.45,.45,d.x*10,d.y*10,d.z*10));
+  });
+  for(const t of [P/4,P/4+P]){ // two solar wings on diagonal masts, clear of both rings
+    const w=new THREE.Group();w.rotation.x=t;g.add(w);
+    M(cyl,dark,.45,22,.45,0,17,0,w);
+    for(const y of [22,29]){M(box,panel,10,.25,5.2,0,y,0,w);M(box,metal,10.4,.32,.35,0,y,2.7,w);M(box,metal,10.4,.32,.35,0,y,-2.7,w)}
+    lights.push(M(sph,lampR,.5,.5,.5,0,32.2,0,w));
+  }
+  return{g,lights,spin:r1};
 }
 // ---- Burning suns: roiling plasma surface, flares, flickering corona ----
 const SUN_T={value:0};let SUN_TEX=null;
@@ -614,12 +655,9 @@ function buildSystem(sys){
     for(const m of p.moons){m.mesh=add(moonMesh(m));m.ring=add(loopLine(64,t=>new V3(Math.cos(t)*m.orb,0,Math.sin(t)*m.orb),.1));m.ring.quaternion.copy(m.oq);sys.lines.push(m.ring)}
   }
   for(const d of sys.stDefs){
-    const g=new THREE.Group(),mat=new THREE.MeshBasicMaterial({color:d.col,fog:false});
-    g.add(new THREE.Mesh(new THREE.TorusGeometry(16,1.3,10,48),mat));
-    const r2=new THREE.Mesh(new THREE.TorusGeometry(16,1.3,10,48),mat);r2.rotation.x=Math.PI/2;g.add(r2);
-    g.add(new THREE.Mesh(new THREE.OctahedronGeometry(6),new THREE.MeshStandardMaterial({color:d.col,emissive:d.col,emissiveIntensity:.6,flatShading:true,fog:false})));
+    const S=buildStationMesh(d.col),g=S.g;
     add(g);
-    const st={name:d.name,col:d.col,g,el:mkMarker(d.col,true),def:d,mult:d.mult,planet:d.planet,orb:d.orb,ang:d.ang,w:d.w,sys};
+    const st={lights:S.lights,spin:S.spin,name:d.name,col:d.col,g,el:mkMarker(d.col,true),def:d,mult:d.mult,planet:d.planet,orb:d.orb,ang:d.ang,w:d.w,sys};
     sys.stObjs.push(st);stations.push(st);
   }
   sys.marker=mkMarker(0xffffff,false);
@@ -692,6 +730,7 @@ addEventListener('keydown',e=>{
   }
   if((e.code==='Escape'||e.code==='KeyP')&&!e.repeat&&!tradeOpen&&!invOpen){togglePause();return}
   if(e.code===B.friends.k){if(!e.repeat)toggleFriends();return}
+  if(e.code===B.view.k){if(!e.repeat)setView(!fpView);return}
   if(e.code===B.hud.k){if(!e.repeat&&!tradeOpen)toggleInv();return}
   if(e.code===B.trade.k&&!e.repeat)interact();
   if(e.code==='Escape'){if(tradeOpen)closeTrade();else if(invOpen)setHud(0)}
@@ -715,7 +754,7 @@ function readInput(){
     const b=n=>gp.buttons[n]?gp.buttons[n].value:0;
     const G=a=>B[a].g==null?0:b(B[a].g);i.gas=G('gas');i.back=G('back');i.up=G('up');i.down=G('down');i.fire=G('fire')>.5;i.laser=G('laser')>.5;
     i.roll=(G('rollL')>.5?1:0)-(G('rollR')>.5?1:0);
-    i.start=b(9)>.5;i.boost=G('boost')>.5?1:0;i.dUp=b(12)>.5;i.dDown=b(13)>.5;i.hudBtn=G('hud')>.5;i.tradeBtn=G('trade')>.5;i.pressed=[];gp.buttons.forEach((bt,n)=>{if(bt.pressed||bt.value>.5)i.pressed.push(n)});i.a=b(0)>.5;i.x=b(2)>.5;i.b=b(1)>.5;i.lb=b(4)>.5;i.rb=b(5)>.5;
+    i.start=b(9)>.5;i.boost=G('boost')>.5?1:0;i.dUp=b(12)>.5;i.dDown=b(13)>.5;i.hudBtn=G('hud')>.5;i.tradeBtn=G('trade')>.5;i.viewBtn=G('view')>.5;i.pressed=[];gp.buttons.forEach((bt,n)=>{if(bt.pressed||bt.value>.5)i.pressed.push(n)});i.a=b(0)>.5;i.x=b(2)>.5;i.b=b(1)>.5;i.lb=b(4)>.5;i.rb=b(5)>.5;
     padEl.textContent='Controller connected';
   }else if(!padBlocked)padEl.textContent='No controller. Press any button.';
   const k=c=>c&&keys[c]?1:0,K=a=>k(B[a].k);
@@ -739,6 +778,7 @@ const INFO=()=>`<h3>Controls</h3><p>Change keys and buttons in Paused \u2192 Con
 <p><b>${gn(B.hud.g)}</b> cycle HUD view · <b>${gn(B.trade.g)}</b> trade (at a trade post) · <b>Start</b> pause</p>
 <h3>Keyboard</h3><p><b>${kn(B.gas.k)}</b> gas · <b>${kn(B.back.k)}</b> reverse · <b>${kn(B.up.k)}</b> up · <b>${kn(B.down.k)}</b> down · <b>${kn(B.pull.k)}/${kn(B.dive.k)}/${kn(B.turnL.k)}/${kn(B.turnR.k)}</b> pull up / dive / turn left / turn right · <b>${kn(B.rollL.k)}/${kn(B.rollR.k)}</b> roll · <b>${kn(B.lookU.k)}${kn(B.lookD.k)}${kn(B.lookL.k)}${kn(B.lookR.k)}</b> look</p>
 <p><b>${kn(B.fire.k)}</b> bullets · <b>${kn(B.laser.k)}</b> mining laser · <b>${kn(B.boost.k)}</b> hyperdrive · <b>${kn(B.hud.k)}</b> cycle HUD view · <b>${kn(B.trade.k)}</b> trade · <b>Esc</b> or <b>P</b> pause</p>
+<h3>Cockpit view</h3><p>Press <b>${lbl('view')}</b> (or pick View in the pause menu) to sit inside the ship. You look out through the canopy over the hull, with no crosshair: aim with the nose. The dashboard carries the HUD: cargo and credits on the left, a 3D compass, the speed dial with heading and what you are mining in the middle, the nearest contact, and your status on the right. The throttle lever moves with your thrust. The look controls turn your head. Press it again for the chase camera.</p>
 <h3>HUD views</h3><p>${lbl('hud')} cycles three views. <b>1</b> blank. <b>2</b> inventory box with cargo and credits, orbit lines, system, trade post and planet markers, plus a 3D compass and a viewer for the nearest trade post, which blinks on the compass. <b>3</b> flight view: transparent speed dial with peak marker, bot name tags, 3D compass (N, E, S, W, sun and nearest trade post), a viewer for the nearest miner, which blinks on the compass, plus the mining target readout and trade and landing prompts.</p>
 <h3>Mining and trading</h3><p>Aim at a sphere and hold the laser to mine it. You start with an iron-only laser: buy an upgrade for each other ore on the fifth trade tab. The beam shows the colour of the ore it is cutting, or your most valuable ore when it is not on a rock. Bullets only chip rocks and give no ore. Cargo holds 120 units. Fly into a trade post (within about 48 units) and open trade to sell ore. The game keeps running while you trade, so stay close: drift more than about 70 units from the post and the panel closes. Prices differ between posts, so haul ore to where it pays best.</p>
 <h3>Solar systems</h3><p>Each sun has planets on their own orbits, all within a band around one shared plane. Planets can have up to four moons depending on their size, and moons orbit their planet. Orbit lines show for the nearest system only. Asteroid belts, debris fields and rock rings are rich in different ores.</p>
@@ -754,9 +794,9 @@ const INFO=()=>`<h3>Controls</h3><p>Change keys and buttons in Paused \u2192 Con
 <h3>Suns</h3><p>Suns pull hard as you get close, and touching one destroys your ship. You watch the explosion, then respawn next to the nearest trade post with an empty hold and 30% fewer credits. Your drills and freighters are not affected.</p>`;
 function pItems(){
   if(pview==='info')return[['Back',()=>{pview='menu';psel=2}]];
-  if(pview==='quit')return[['Cancel',()=>{pview='menu';psel=3}],['Quit game',doQuit]];
+  if(pview==='quit')return[['Cancel',()=>{pview='menu';psel=4}],['Quit game',doQuit]];
   if(pview==='controls')return ACT.map((a,n)=>['<span>'+a[1]+'</span><em>'+(listen===n?'press a key'+(DEF[a[0]].g!=null?' or button':'')+'\u2026':bindTxt(a[0]))+'</em>',()=>{listen=n}]).concat([['Reset to defaults',resetBinds],['Back',()=>{pview='menu';psel=1}]]);
-  return[['Resume',togglePause],['Controls',()=>{pview='controls';psel=0}],['Info',()=>{pview='info';psel=0}],['Quit',()=>{pview='quit';psel=0}]];
+  return[['Resume',togglePause],['Controls',()=>{pview='controls';psel=0}],['Info',()=>{pview='info';psel=0}],['View \u00b7 '+(fpView?'Cockpit':'Chase'),()=>setView(!fpView)],['Quit',()=>{pview='quit';psel=0}]];
 }
 function renderPause(){
   const it=pItems();
@@ -776,7 +816,7 @@ function pauseMove(d){
   if(pview==='info'){const e=document.getElementById('pinfo');if(e)e.scrollTop+=d*90;return}
   const n=pItems().length;psel=(psel+d+n)%n;renderPause();
 }
-function pauseBack(){if(pview==='menu')togglePause();else{psel=pview==='quit'?3:pview==='controls'?1:2;pview='menu';renderPause()}}
+function pauseBack(){if(pview==='menu')togglePause();else{psel=pview==='quit'?4:pview==='controls'?1:2;pview='menu';renderPause()}}
 function pauseNav(inp,P){
   if(inp.dUp&&!P.dUp)pauseMove(-1);
   if(inp.dDown&&!P.dDown)pauseMove(1);
@@ -831,6 +871,25 @@ const botBodyGeo=new THREE.CylinderGeometry(2.2,2.2,.35,24),botRimGeo=new THREE.
 const botDomeGeo=new THREE.SphereGeometry(1,16,8,0,Math.PI*2,0,Math.PI/2),botNoseGeo=new THREE.ConeGeometry(.35,1,8);
 const botNoseMat=new THREE.MeshBasicMaterial({color:0xff9a3c}),botBodyMat=new THREE.MeshStandardMaterial({color:0xcfd8e3,metalness:.7,roughness:.35});
 const tmpM=new THREE.Matrix4(),desQ=new Q(),UPV=new V3(0,1,0);
+const bSph=new THREE.SphereGeometry(1,20,12),bCyl=new THREE.CylinderGeometry(1,1,1,14),bBox=new THREE.BoxGeometry(1,1,1),bCone=new THREE.ConeGeometry(1,1,12);
+const bDarkMat=new THREE.MeshStandardMaterial({color:0x3a4350,metalness:.6,roughness:.5}),bEngMat=new THREE.MeshBasicMaterial({color:0xffb347});
+function makeBotModel(rimMat,domeMat){ // mining drone: fixed hull with canopy, mining head, cargo pods and engine; the work ring spins
+  const g=new THREE.Group(),m=new THREE.Group();g.add(m);
+  const P=(geo,mat,sx,sy,sz,x,y,z,par)=>{const o=new THREE.Mesh(geo,mat);o.scale.set(sx,sy,sz);o.position.set(x,y,z);(par||g).add(o);return o};
+  const ring=new THREE.Mesh(botRimGeo,rimMat);ring.rotation.x=Math.PI/2;m.add(ring);
+  P(bBox,bDarkMat,4.4,.08,.16,0,0,0,m);P(bBox,bDarkMat,.16,.08,4.4,0,0,0,m);
+  for(let k=0;k<4;k++){const a=k/4*Math.PI*2+Math.PI/4;P(bCyl,botBodyMat,.3,.55,.3,Math.cos(a)*2.2,0,Math.sin(a)*2.2,m);P(bSph,rimMat,.16,.16,.16,Math.cos(a)*2.2,.32,Math.sin(a)*2.2,m)}
+  P(bSph,botBodyMat,1.25,.55,1.7,0,0,0);P(bSph,bDarkMat,1.05,.36,1.5,0,-.24,0);
+  P(botDomeGeo,domeMat,.62,.46,.72,0,.34,-.55);
+  const hs=P(bCyl,bDarkMat,.36,1.1,.36,0,-.05,-1.9);hs.rotation.x=Math.PI/2;
+  P(bCyl,botBodyMat,.46,.16,.46,0,-.05,-2.3).rotation.x=Math.PI/2;
+  const em=P(bCone,rimMat,.3,.55,.3,0,-.05,-2.68);em.rotation.x=-Math.PI/2;
+  for(const sx of [-1,1]){const c=P(bBox,botBodyMat,.1,.1,.95,sx*.44,-.05,-2.35);c.rotation.y=sx*.28;
+    P(bBox,botBodyMat,.56,.52,1.45,sx*1.12,-.04,.35);P(bBox,rimMat,.58,.12,1.47,sx*1.12,.06,.35);P(bBox,bDarkMat,.58,.5,.08,sx*1.12,-.04,-.05)}
+  const en=P(bCyl,bDarkMat,.46,.6,.46,0,0,1.72);en.rotation.x=Math.PI/2;P(bCyl,bEngMat,.34,.05,.34,0,0,2.03).rotation.x=Math.PI/2;
+  P(bCyl,bDarkMat,.03,.85,.03,.38,.72,.45);P(bSph,rimMat,.08,.08,.08,.38,1.16,.45);
+  return{g,m};
+}
 const BOT_NAMES=['Rook','Juno','Pike','Vega','Mox','Tarn','Ibex','Orla','Kestrel','Dune','Nova','Ferro','Lyra','Quill'];
 const BOT_COLS=[0xff6b6b,0x7ae582,0xffd166,0xb388ff,0xf78c6b,0x6bd5ff,0xff8fd8,0xc6ff6b];
 const bots=[],BOT_HP=40,BOT_HIT=4,BOT_BONUS=50;let botN=0;
@@ -855,12 +914,8 @@ function respawnBot(b){ // reappear somewhere in its own solar system
 }
 function makeBot(sys,planet){ // one AI miner per planet, lives and works inside its own system
   const pi=sys.planets.indexOf(planet),id=sys.key+'~b~'+pi,h=hstr(sys.key)+pi,col=BOT_COLS[h%BOT_COLS.length],name=BOT_NAMES[h%BOT_NAMES.length];botN++;
-  const g=new THREE.Group(),m=new THREE.Group();g.add(m);
-  m.add(new THREE.Mesh(botBodyGeo,botBodyMat));
   const rimMat=new THREE.MeshBasicMaterial({color:col}),domeMat=new THREE.MeshStandardMaterial({color:col,metalness:.3,roughness:.3}),beamMat=new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.8});
-  const rim=new THREE.Mesh(botRimGeo,rimMat);rim.rotation.x=Math.PI/2;m.add(rim);
-  const dome=new THREE.Mesh(botDomeGeo,domeMat);dome.position.y=.17;m.add(dome);
-  const nose=new THREE.Mesh(botNoseGeo,botNoseMat);nose.rotation.x=-Math.PI/2;nose.position.set(0,0,-2.7);g.add(nose);
+  const {g,m}=makeBotModel(rimMat,domeMat);
   g.scale.setScalar(.85);
   g.position.copy(planet.mesh.position).addScaledVector(new V3(rnd(-1,1),rnd(-.4,.4),rnd(-1,1)).normalize(),planet.rad+rnd(70,130));scene.add(g);
   const beam=new THREE.Mesh(beamGeo,beamMat);beam.visible=false;scene.add(beam);
@@ -1048,6 +1103,56 @@ function buildMerchantMesh(m){
   m.flame=flame;m.mats=[hull,dark,cm,glow,red,grn,fm];scene.add(g);
   m.el=document.createElement('div');m.el.className='bt';m.el.style.color=hexc(m.col);document.body.appendChild(m.el);
   return g;
+}
+const merCyl=new THREE.CylinderGeometry(1,1,1,18),merSph=new THREE.SphereGeometry(1,16,10);
+function shipMats(col){
+  const hull=new THREE.MeshStandardMaterial({color:0xb8c2cc,metalness:.65,roughness:.4}),dark=new THREE.MeshStandardMaterial({color:0x2a313b,metalness:.6,roughness:.55});
+  const cm=new THREE.MeshStandardMaterial({color:col,metalness:.35,roughness:.5,emissive:col,emissiveIntensity:.14}),glow=new THREE.MeshBasicMaterial({color:0x5cf2ff});
+  const red=new THREE.MeshBasicMaterial({color:0xff4d4d}),grn=new THREE.MeshBasicMaterial({color:0x4dff88}),win=new THREE.MeshBasicMaterial({color:0xfff0c8});
+  const fm=new THREE.MeshBasicMaterial({color:0x5cf2ff,transparent:true,opacity:.5,depthWrite:false,blending:THREE.AdditiveBlending});
+  return{hull,dark,cm,glow,red,grn,win,fm,all:[hull,dark,cm,glow,red,grn,win,fm]};
+}
+function shipFinish(o,g,M){ // shared tail: thrust flame (driven by the update loops), name tag, scene
+  const flame=new THREE.Mesh(new THREE.ConeGeometry(3,14,12),M.fm);flame.geometry.rotateX(Math.PI/2);g.add(flame);
+  o.flame=flame;o.mats=M.all;scene.add(g);
+  o.el=document.createElement('div');o.el.className='bt';o.el.style.color=hexc(o.col);document.body.appendChild(o.el);
+  return g;
+}
+const mcyl=(mat,r,len,x,y,z,ax)=>{const o=new THREE.Mesh(merCyl,mat);o.scale.set(r,len,r);o.position.set(x,y,z);if(ax==='z')o.rotation.x=Math.PI/2;else if(ax==='x')o.rotation.z=Math.PI/2;return o};
+function buildFreighterMesh(s){ // cargo tug: cab with lit windscreen, open truss spine carrying six ore containers, twin nacelles
+  const g=new THREE.Group(),M=shipMats(s.col);
+  g.add(mbox(9,7,10,M.hull,0,1,-17),mbox(7.6,1.3,.5,M.win,0,2.5,-22.1),mbox(.5,1.1,5,M.win,4.6,2.5,-17),mbox(.5,1.1,5,M.win,-4.6,2.5,-17));
+  const nose=new THREE.Mesh(merCone,M.hull);nose.scale.set(4.4,7,4.4);nose.rotation.x=-Math.PI/2;nose.position.set(0,.4,-25.4);g.add(nose);
+  g.add(mbox(10,1,9,M.dark,0,-2.6,-16.5),mbox(1.6,1.6,1.6,M.dark,0,5.2,-15),mcyl(M.dark,.12,3,0,7.4,-15));
+  g.add(mbox(1.4,1.4,30,M.dark,0,3.2,1),mbox(1.4,1.4,30,M.dark,0,-3.2,1));
+  for(let z=-12;z<=14;z+=6.5)g.add(mbox(1,8,.8,M.dark,0,0,z));
+  [-7.5,.5,8.5].forEach((z,i)=>{for(const sx of [-1,1]){
+    g.add(mbox(5,5.6,7,(i+(sx>0?1:0))%2?M.cm:M.hull,sx*3.4,0,z));
+    for(const dz of [-3.6,3.6])g.add(mbox(5.3,5.9,.35,M.dark,sx*3.4,0,z+dz));
+    g.add(mbox(5.3,.35,7.2,M.dark,sx*3.4,0,z));
+  }});
+  g.add(mbox(11,8,6,M.dark,0,0,18.5));
+  for(const sx of [-1,1]){g.add(mcyl(M.hull,1.7,8,sx*6.8,-1,17.5,'z'),mcyl(M.glow,1.3,.25,sx*6.8,-1,21.6,'z'),mbox(3,1,4,M.dark,sx*5,-1,17.5))}
+  g.add(mcyl(M.dark,3.9,1.2,0,0,21.6,'z'),mcyl(M.glow,3.4,.3,0,0,22.3,'z'));
+  g.add(mbox(1.1,1.1,1.1,M.red,-5,4.8,-16),mbox(1.1,1.1,1.1,M.grn,5,4.8,-16),mbox(.8,.8,.8,M.red,0,4.6,20));
+  return shipFinish(s,g,M);
+}
+function buildHaulerMesh(h){ // bulk hauler: bridge tower, armoured bow, six ore tanks in square bulkheads, radiator fins, three-bell engine block
+  const g=new THREE.Group(),M=shipMats(h.col);
+  const bow=new THREE.Mesh(merCone,M.hull);bow.scale.set(5,9,5);bow.rotation.x=-Math.PI/2;bow.position.set(0,0,-25);g.add(bow);
+  g.add(mbox(9,8,7,M.hull,0,0,-18),mbox(9.4,1,7.4,M.dark,0,-4.2,-18));
+  g.add(mbox(7,4.5,6,M.hull,0,6.2,-16),mbox(6.4,1,.4,M.win,0,7,-19.1),mbox(4,3.4,3.5,M.hull,0,10,-15.5),mbox(3.6,.7,.3,M.win,0,10.6,-17.3),mcyl(M.dark,.15,4,1.2,13.5,-15),mcyl(M.dark,.15,2.5,-1.2,12.8,-15));
+  g.add(mbox(3,3,36,M.dark,0,0,2));
+  [-6.5,6.5].forEach(z=>{[[4.7,2.4],[-4.7,2.4],[0,-4.6]].forEach(([x,y],i)=>{
+    g.add(mcyl(i===2?M.hull:M.cm,4,10,x,y,z,'z'),mcyl(M.dark,4.3,.7,x,y,z-4.6,'z'),mcyl(M.dark,4.3,.7,x,y,z+4.6,'z'));
+  })});
+  for(const z of [-12.4,0,12.4]){g.add(mbox(20,1,1.4,M.dark,0,8.6,z),mbox(20,1,1.4,M.dark,0,-9.6,z),mbox(1,19,1.4,M.dark,9.8,-.5,z),mbox(1,19,1.4,M.dark,-9.8,-.5,z))}
+  for(const sx of [-1,1])for(const z of [-6.5,6.5]){g.add(mbox(.4,7,9,M.dark,sx*11.6,-.5,z),mbox(.45,.5,9,M.red,sx*11.6,3.2,z))}
+  g.add(mbox(14,11,7,M.dark,0,-.5,17.5));
+  g.add(mcyl(M.hull,4,2.5,0,0,21.3,'z'),mcyl(M.glow,3.4,.3,0,0,22.6,'z'));
+  for(const sx of [-1,1]){g.add(mcyl(M.hull,2.4,2.2,sx*5.6,-2.2,20.9,'z'),mcyl(M.glow,1.9,.25,sx*5.6,-2.2,22.1,'z'))}
+  g.add(mbox(1.2,1.2,1.2,M.red,-5,4.6,-18),mbox(1.2,1.2,1.2,M.grn,5,4.6,-18));
+  return shipFinish(h,g,M);
 }
 function freeMerchantMesh(m){
   if(!m.mesh)return;scene.remove(m.mesh);m.mats.forEach(x=>x.dispose());m.flame.geometry.dispose();
@@ -1250,7 +1355,7 @@ function updateFleet(dt){
       s.wait-=dt;if(s.wait<=0)fleetSell(s);
     }
     const dpl=s.p.distanceTo(pos);
-    if(dpl<6000&&!s.mesh){s.mesh=buildMerchantMesh(s);s.mesh.scale.setScalar(.55)}else if(dpl>8000&&s.mesh)freeMerchantMesh(s);
+    if(dpl<6000&&!s.mesh){s.mesh=buildFreighterMesh(s);s.mesh.scale.setScalar(.55)}else if(dpl>8000&&s.mesh)freeMerchantMesh(s);
     marker(s.mk,s.p,s.name+' \u00b7 '+fmt(dpl),dpl,14000);
     if(!s.mesh)continue;
     if(!skipPush)eachBody((bd,rad)=>{bcc.copy(s.p).sub(bd.position);const d=bcc.length();if(d>1e-3&&d<rad+20)s.p.copy(bd.position).addScaledVector(bcc,(rad+20)/d)});
@@ -1332,7 +1437,7 @@ function updateHaulers(dt){
       h.wait-=dt;if(h.wait<=0){haulerSell(h);h.state='back'}
     }
     const dpl=h.p.distanceTo(pos);
-    if(dpl<7000&&!h.mesh){h.mesh=buildMerchantMesh(h);h.mesh.scale.setScalar(1.5)}else if(dpl>9000&&h.mesh)freeMerchantMesh(h);
+    if(dpl<7000&&!h.mesh){h.mesh=buildHaulerMesh(h);h.mesh.scale.setScalar(1.5)}else if(dpl>9000&&h.mesh)freeMerchantMesh(h);
     marker(h.mk,h.p,h.name+' \u00b7 '+fmt(dpl),dpl,14000);
     if(!h.mesh)continue;
     eachBody((bd,rad)=>{bcc.copy(h.p).sub(bd.position);const d=bcc.length();if(d>1e-3&&d<rad+60)h.p.copy(bd.position).addScaledVector(bcc,(rad+60)/d)});
@@ -1587,10 +1692,10 @@ function deathStep(dt){
 const gcv=document.getElementById('gauge'),gx=gcv.getContext('2d'),GD=Math.min(devicePixelRatio||1,2);
 gcv.width=260*GD;gcv.height=150*GD;gcv.style.width='260px';gcv.style.height='150px';
 let peak=0,peakT=0;
-function drawGauge(sp,state,dt){
-  const g=gx,cx=130,cy=92,R=80,a0=Math.PI*.8,a1=Math.PI*2.2,MAX=800,f=clamp(sp/MAX,0,1),ang=a0+(a1-a0)*f;
+function drawGauge(sp,state,dt,gg,sc,ox,oy){
+  const g=gg||gx,cx=130,cy=92,R=80,a0=Math.PI*.8,a1=Math.PI*2.2,MAX=800,f=clamp(sp/MAX,0,1),ang=a0+(a1-a0)*f;
   if(sp>peak){peak=sp;peakT=1.5}else{peakT-=dt;if(peakT<0)peak=Math.max(sp,peak-250*dt)}
-  g.setTransform(GD,0,0,GD,0,0);g.clearRect(0,0,260,150);g.lineCap='round';
+  g.setTransform(sc||GD,0,0,sc||GD,ox||0,oy||0);if(!gg)g.clearRect(0,0,260,150);g.lineCap='round';
   g.lineWidth=11;g.strokeStyle='rgba(255,255,255,.1)';g.beginPath();g.arc(cx,cy,R,a0,a1);g.stroke();
   const col='hsl('+(190-f*175)+',95%,60%)';
   if(f>.004){g.save();g.shadowColor=col;g.shadowBlur=14;g.strokeStyle=col;g.beginPath();g.arc(cx,cy,R,a0,ang);g.stroke();g.restore()}
@@ -1642,17 +1747,12 @@ const con=miniScene(35,0,1.3,6),conHold=new THREE.Group();conHold.rotation.x=.32
 let conKey='',conObj=null;
 const own=(m,g,mt)=>{if(g)m.userData.og=1;if(mt)m.userData.om=1;return m};
 function miniBotModel(col){
-  const g=new THREE.Group();g.add(new THREE.Mesh(botBodyGeo,botBodyMat));
-  const rim=own(new THREE.Mesh(botRimGeo,new THREE.MeshBasicMaterial({color:col})),0,1);rim.rotation.x=Math.PI/2;g.add(rim);
-  const dome=own(new THREE.Mesh(botDomeGeo,new THREE.MeshStandardMaterial({color:col,metalness:.3,roughness:.3})),0,1);dome.position.y=.17;g.add(dome);
-  const nose=new THREE.Mesh(botNoseGeo,botNoseMat);nose.rotation.x=-Math.PI/2;nose.position.set(0,0,-2.7);g.add(nose);
+  const rm=new THREE.MeshBasicMaterial({color:col}),dm=new THREE.MeshStandardMaterial({color:col,metalness:.3,roughness:.3}),g=makeBotModel(rm,dm).g;
+  const once=new Set();g.traverse(n=>{if((n.material===rm||n.material===dm)&&!once.has(n.material)){once.add(n.material);n.userData.om=1}}); // free each of its own materials once
   g.scale.setScalar(.7);return g;
 }
 function miniStationModel(col){
-  const g=new THREE.Group(),mat=new THREE.MeshBasicMaterial({color:col});
-  const t1=own(new THREE.Mesh(new THREE.TorusGeometry(16,1.3,10,48),mat),1,1),t2=own(new THREE.Mesh(t1.geometry,mat),0,0);t2.rotation.x=Math.PI/2;
-  const oc=own(new THREE.Mesh(new THREE.OctahedronGeometry(6),new THREE.MeshStandardMaterial({color:col,emissive:col,emissiveIntensity:.6,flatShading:true})),1,1);
-  g.add(t1,t2,oc);g.scale.setScalar(.1);return g;
+  const g=buildStationMesh(col).g;g.traverse(n=>{if(n.geometry){n.userData.og=1;n.userData.om=1}});g.scale.setScalar(.075);return g;
 }
 function miniPlanetModel(p){ // planet with its ring, plus a gem in the colour of the ore it holds
   const g=new THREE.Group(),mat=new THREE.MeshStandardMaterial({color:0xffffff,map:planetTex(p),roughness:.9});
@@ -1666,7 +1766,7 @@ function freeModel(o){o.traverse(n=>{if(n.userData.og)n.geometry.dispose();if(n.
 const hdgEl=document.getElementById('hdg'),conl=document.getElementById('conl'),cmpd=document.getElementById('cmpd');let hudTxtT=0,conLast='';
 function updateHud3(dt,i,fwd){
   const state=landed?'LANDED':carrySt?'DOCKED':i.boost>.5?'BOOST':speed<1?'IDLE':'CRUISE';
-  if(hudMode===2)drawGauge(speed,state,dt);
+  hudState=state;if(hudMode===2&&!fpOn())drawGauge(speed,state,dt);
   // compass
   cmpG.quaternion.copy(q).invert();
   let hd=Math.atan2(fwd.x,-fwd.z)*180/Math.PI;if(hd<0)hd+=360;
@@ -1676,12 +1776,12 @@ function updateHud3(dt,i,fwd){
   if(bs){dir2.copy(bs.g.position).sub(pos).normalize();cmpSt.position.copy(dir2);cmpSt.material.color.setHex(bs.col);cmpSt.visible=true}else cmpSt.visible=false;
   // nearest ship or trade post (same contact as the viewer)
   let best=null,kind='',cd=4000;
-  if(hudMode===1){ // inventory HUD: nearest trade post or planet, whichever is closer (planets measured to the surface)
+  if(hudMode===1||fpOn()){ // inventory HUD (the cockpit shows every kind of contact): nearest trade post or planet, whichever is closer (planets measured to the surface)
     for(const st of stations){const d=st.g.position.distanceTo(pos);if(d<cd){cd=d;best=st;kind='post'}}
     for(const sy of loaded)for(const pl of sy.planets){if(!pl.mesh)continue;const d=Math.max(0,pl.mesh.position.distanceTo(pos)-pl.rad);if(d<cd){cd=d;best=pl;kind='planet'}}
   }
-  if(hudMode===2)for(const b of bots){if(b.dead)continue;const d=b.g.position.distanceTo(pos);if(d<cd){cd=d;best=b;kind='ship'}}
-  if(hudMode===2)for(const m of merchants){if(m.dead||!m.mesh)continue;const d=m.p.distanceTo(pos);if(d<cd){cd=d;best=m;kind='ship'}}
+  if(hudMode===2||fpOn())for(const b of bots){if(b.dead)continue;const d=b.g.position.distanceTo(pos);if(d<cd){cd=d;best=b;kind='ship'}}
+  if(hudMode===2||fpOn())for(const m of merchants){if(m.dead||!m.mesh)continue;const d=m.p.distanceTo(pos);if(d<cd){cd=d;best=m;kind='ship'}}
   if(best){dir2.copy(kind==='planet'?best.mesh.position:best.g.position).sub(pos).normalize();cmpCon.position.copy(dir2);cmpCon.material.color.setHex(best.col);const bl=Math.sin(time*9);cmpCon.visible=bl>0;cmpCon.scale.setScalar(1+.3*bl);if(kind==='post'&&best===bs)cmpSt.visible=false}else cmpCon.visible=false;
   const key=best?kind+best.name:'';
   if(key!==conKey){
@@ -1705,6 +1805,7 @@ function updateHud3(dt,i,fwd){
     if(bs&&cmpSt.visible)ln.push('<b style="color:'+hexc(bs.col)+'">POST</b> '+fmt(bd));
     if(best)ln.push('<b style="color:#fff">'+(kind==='post'?'POST':kind==='planet'?'PLANET':'SHIP')+'</b> '+fmt(cd));
     cmpd.innerHTML=ln.join('\n');
+    const plain=h=>h.replace(/<br>/g,'\n').replace(/<[^>]+>/g,'');fpConTxt=plain(conl.innerHTML);fpCmpTxt=ln.map(plain).join('  \u00b7  ');
   }
 }
 const miniEls=[[document.getElementById('mcmp'),cmp],[document.getElementById('mcon'),con]];
@@ -1718,6 +1819,103 @@ function drawMinis(){
   }
   renderer.setScissorTest(false);renderer.setViewport(0,0,innerWidth,innerHeight);renderer.autoClear=true;
 }
+
+// ---- Cockpit view: sit inside the canopy; the HUD lives on the dashboard ----
+let fpView=false,hudState='IDLE',fpAim=null,fpThrottle=0,fpConTxt='No contact in range',fpCmpTxt='',fpT=0,fpGdt=0;
+try{fpView=localStorage.getItem('discflyer.view')==='cockpit'}catch(e){}
+const fpOn=()=>fpView&&!(dying>0); // the death sequence always plays from outside
+function setView(v){
+  fpView=!!v;try{localStorage.setItem('discflyer.view',fpView?'cockpit':'chase')}catch(e){}
+  document.body.classList.toggle('fp',fpView);note(fpView?'Cockpit view \u00b7 '+lbl('view')+' switches back':'Chase view');
+  if(paused)renderPause();
+}
+const EYE=new V3(0,.96,.12),cockpit=new THREE.Group();cockpit.visible=false;disc.add(cockpit);
+const cabin=new THREE.Group();cabin.position.y=.3;cockpit.add(cabin); // seat, dashboard and canopy frame sit above the hull
+const fpLights=[],fpScreens={};let fpLever=null;
+{
+  const ck=(geo,mat,x,y,z,par)=>{const o=new THREE.Mesh(geo,mat);o.position.set(x,y,z);(par||cabin).add(o);return o};
+  const dash=new THREE.MeshStandardMaterial({color:0x1b222c,metalness:.55,roughness:.55,emissive:0x0a111b}),trim=new THREE.MeshStandardMaterial({color:0x3b4757,metalness:.7,roughness:.35,emissive:0x0b121c});
+  const bez=new THREE.MeshStandardMaterial({color:0x0b0f15,metalness:.3,roughness:.25}),edge=new THREE.MeshBasicMaterial({color:0x5cf2ff});
+  // the hull you look out over (a still copy: the real saucer spins)
+  {const N=28,tp=[];for(let i=N;i>=0;i--){const r=2.2*i/N;tp.push(new THREE.Vector2(Math.max(r,.001),yTop(r)))}cockpit.add(new THREE.Mesh(new THREE.LatheGeometry(tp,72),topMat))}
+  const rim2=ck(new THREE.TorusGeometry(2.2,.07,10,72),glowMat,0,0,0,cockpit);rim2.rotation.x=Math.PI/2;
+  for(let k=0;k<6;k++){const a=(k+.5)/6*6.2832,sl=new THREE.Mesh(new THREE.BoxGeometry(.09,.03,.7),glowMat);sl.rotation.order='YXZ';sl.rotation.set(.16,a,0);sl.position.set(Math.sin(a)*1.6,yTop(1.6)+.015,Math.cos(a)*1.6);cockpit.add(sl)}
+  const collar=ck(new THREE.TorusGeometry(1,.06,8,40),belMat,0,yTop(1),0,cockpit);collar.rotation.x=Math.PI/2;
+  // canopy frame and a faint tint of glass overhead
+  const tube=(pts,r)=>cabin.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(a=>new V3(...a))),32,r,8,false),trim));
+  for(const sx of [-1,1])tube([[sx*.88,.46,-.72],[sx*.86,.95,-.52],[sx*.66,1.3,-.05],[sx*.42,1.42,.55]],.034);
+  tube([[-.86,.95,-.52],[-.45,1.12,-.6],[0,1.17,-.63],[.45,1.12,-.6],[.86,.95,-.52]],.026);
+  tube([[0,1.17,-.63],[0,1.42,-.1],[0,1.47,.6]],.022);
+  const glass=ck(new THREE.SphereGeometry(1.7,40,14,0,Math.PI*2,0,Math.PI/2),new THREE.MeshBasicMaterial({color:0x6fc3ff,transparent:true,opacity:.045,side:THREE.BackSide,depthWrite:false}),0,.3,0);glass.renderOrder=-1;
+  // dashboard: a console body, a tilted face with five screens, a glare shield with status lights
+  ck(new THREE.BoxGeometry(1.84,.34,.52),dash,0,-.06,-.86);
+  const face=new THREE.Group();face.position.set(0,.31,-.64);face.rotation.x=-.45;cabin.add(face);
+  ck(new THREE.BoxGeometry(1.76,.44,.05),dash,0,0,-.03,face);
+  ck(new THREE.BoxGeometry(1.78,.012,.02),edge,0,-.222,0,face);
+  const shield=ck(new THREE.BoxGeometry(1.8,.014,.11),trim,0,.232,.045,face);shield.rotation.x=.45;
+  for(let k=0;k<9;k++)fpLights.push(ck(new THREE.BoxGeometry(.05,.018,.012),new THREE.MeshBasicMaterial({color:0x2a3440}),-.4+k*.1,.198,.002,face));
+  const screen=(key,w,h,x,y,cw,chh)=>{
+    ck(new THREE.BoxGeometry(w+.03,h+.03,.02),bez,x,y,-.006,face);
+    let tex,cv=null,g=null;
+    if(cw){cv=document.createElement('canvas');cv.width=cw;cv.height=chh;g=cv.getContext('2d');tex=new THREE.CanvasTexture(cv)}
+    else{const rt=new THREE.WebGLRenderTarget(320,252);tex=rt.texture;fpScreens[key+'RT']=rt}
+    const m=ck(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:tex,toneMapped:false}),x,y,.005,face);
+    fpScreens[key]={cv,g,tex,m};
+  };
+  screen('cargo',.3,.3,-.66,0,480,480);
+  screen('cmp',.28,.22,-.33,.04);screen('cmpTx',.28,.07,-.33,-.115,512,128);
+  screen('fly',.34,.3,0,0,544,480);
+  screen('con',.28,.22,.33,.04);screen('conTx',.28,.07,.33,-.115,512,128);
+  screen('stat',.3,.3,.66,0,480,480);
+  // side consoles: buttons on the left, a throttle lever on the right that follows your thrust
+  for(const sx of [-1,1]){const b=ck(new THREE.BoxGeometry(.26,.2,.62),dash,sx*.84,.33,-.16);b.rotation.z=-sx*.28}
+  for(let k=0;k<6;k++)ck(new THREE.BoxGeometry(.045,.02,.045),new THREE.MeshBasicMaterial({color:[0x5cf2ff,0xffb347,0x6dffb0][k%3]}),-.82+(k%2)*.08,.45-(k%2)*.02,-.34+Math.floor(k/2)*.1).rotation.z=.28;
+  fpLever=new THREE.Group();fpLever.position.set(.8,.44,-.14);cabin.add(fpLever);
+  ck(new THREE.CylinderGeometry(.012,.012,.22,8),trim,0,.11,0,fpLever);ck(new THREE.SphereGeometry(.035,12,8),new THREE.MeshStandardMaterial({color:0xff9a3c,emissive:0x552200}),0,.23,0,fpLever);
+}
+function fpPanel(g,W,H,title){ // screen background: deep blue, faint grid, a title bar
+  g.setTransform(1,0,0,1,0,0);g.fillStyle='#04101e';g.fillRect(0,0,W,H);
+  g.strokeStyle='rgba(92,242,255,.07)';g.lineWidth=1;for(let x=0;x<W;x+=32){g.beginPath();g.moveTo(x,0);g.lineTo(x,H);g.stroke()}for(let y=0;y<H;y+=32){g.beginPath();g.moveTo(0,y);g.lineTo(W,y);g.stroke()}
+  g.strokeStyle='rgba(92,242,255,.55)';g.lineWidth=4;g.strokeRect(6,6,W-12,H-12);
+  if(title){g.fillStyle='#5cf2ff';g.font='bold 30px Trebuchet MS,sans-serif';g.textAlign='left';g.textBaseline='top';g.fillText(title,24,20);g.fillStyle='rgba(92,242,255,.35)';g.fillRect(24,58,W-48,3)}
+}
+function fpText(g,t,x,y,size,col,al,bold){g.fillStyle=col||'#e6f3ff';g.font=(bold?'bold ':'')+size+'px Trebuchet MS,sans-serif';g.textAlign=al||'left';g.textBaseline='middle';g.fillText(t,x,y)}
+function fpCaption(sc,t){const g=sc.g;g.setTransform(1,0,0,1,0,0);g.fillStyle='#04101e';g.fillRect(0,0,512,128);g.strokeStyle='rgba(92,242,255,.45)';g.lineWidth=4;g.strokeRect(4,4,504,120);
+  const ls=String(t).split('\n').slice(0,2);ls.forEach((l,k)=>{let sz=ls.length>1?32:34;g.font=(k?'':'bold ')+sz+'px Trebuchet MS,sans-serif';const w=g.measureText(l).width;if(w>476)sz=Math.max(16,Math.floor(sz*476/w));fpText(g,l,256,ls.length>1?42+k*44:64,sz,k?'#8aa8c4':'#e6f3ff','center',!k)});sc.tex.needsUpdate=true}
+function drawFpScreens(){
+  const tot=cargo();
+  {const S=fpScreens.cargo,g=S.g;fpPanel(g,480,480,'CARGO');
+    MATS.forEach((m,k)=>{const y=96+k*58;g.fillStyle=hexc(m.c);g.fillRect(28,y-12,22,22);fpText(g,m.n,62,y,26);
+      g.fillStyle='rgba(255,255,255,.1)';g.fillRect(190,y-8,190,16);g.fillStyle=hexc(m.c);g.fillRect(190,y-8,190*Math.min(1,inv[k]/CAP),16);fpText(g,String(inv[k]),452,y,28,'#e6f3ff','right',true)});
+    fpText(g,'HOLD',28,400,24,'#8aa8c4');fpText(g,tot+' / '+CAP,452,400,34,tot>=CAP?'#ff7a7a':'#e6f3ff','right',true);
+    fpText(g,'CREDITS',28,444,24,'#8aa8c4');fpText(g,String(credits),452,444,34,'#5cf2ff','right',true);S.tex.needsUpdate=true}
+  {const S=fpScreens.fly,g=S.g;fpPanel(g,544,480,null);
+    drawGauge(speed,hudState,fpGdt,g,1.9,25,8);fpGdt=0;g.setTransform(1,0,0,1,0,0);
+    fpText(g,hdgEl.textContent,272,312,26,'#8aa8c4','center');
+    const sysTxt=document.getElementById('sysn').textContent;fpText(g,sysTxt,272,352,26,'#5cf2ff','center');
+    let a='',ac='#8aa8c4';
+    if(fpAim){const m=MATS[fpAim.k];if(fpAim.need){a=m.n.toUpperCase()+' DEPOSIT \u00b7 NEEDS '+m.n.toUpperCase()+' LASER';ac='#ffb347'}else{a=(fpAim.laser?'MINING ':'')+m.n.toUpperCase()+' \u00b7 '+fpAim.pct+'% LEFT';ac=hexc(m.c)}}
+    if(tot>=CAP){a='CARGO FULL \u00b7 SELL AT A TRADE POST';ac='#ff7a7a'}
+    fpText(g,a||'NO TARGET',272,404,a?26:24,ac,'center',!!a);
+    if(landed||carrySt)fpText(g,landed?'LANDED':'FLOATING WITH '+carrySt.name.toUpperCase(),272,446,22,'#6dffb0','center');
+    S.tex.needsUpdate=true}
+  {const S=fpScreens.stat,g=S.g;fpPanel(g,480,480,'STATUS');
+    const rows=[['PILOT',stOn()?net.name:'offline'],['ONLINE',stOn()?String(net.online.size)+' friends':'\u2014'],['DRILLS',MATS.map((m,k)=>drillInv[k]).join(' / ')],['LASERS',laserOwned.filter(Boolean).length+' of '+MATS.length+' \u00b7 best '+MATS[topLaser()].n],['FLEET',fleet.length+' freighters'],['HAULERS',String(haulers.length)]];
+    rows.forEach((r,k)=>{const y=100+k*58;fpText(g,r[0],28,y,22,'#8aa8c4');fpText(g,r[1],452,y,28,'#e6f3ff','right',true)});
+    S.tex.needsUpdate=true}
+  fpCaption(fpScreens.cmpTx,fpCmpTxt||hdgEl.textContent);fpCaption(fpScreens.conTx,fpConTxt);
+}
+function renderCockpit(dt){
+  fpGdt+=dt;fpT-=dt;if(fpT<=0){fpT=.1;drawFpScreens()}
+  if(fpLever)fpLever.rotation.x=-.55*fpThrottle; // forward with gas, back with reverse
+  const warn=cargo()>=CAP||(nearSys&&nearSys.center.distanceTo(pos)-nearSys.sunR<1200),boost=hudState==='BOOST';
+  fpLights.forEach((l,k)=>{const on=Math.sin(time*(warn?9:2)+k*.8)>(warn?-.2:.3);l.material.color.setHex(!on?0x1c2530:warn?0xff4d4d:boost?0xff9a3c:k%3===1?0x6dffb0:0x5cf2ff)});
+  // the compass and contact viewers render into their dashboard screens
+  const prevRT=renderer.getRenderTarget();renderer.setClearColor(0x050a18,1);
+  for(const [k,sc] of [['cmpRT',cmp],['conRT',con]]){const rt=fpScreens[k];sc.cam.aspect=320/252;sc.cam.updateProjectionMatrix();renderer.setRenderTarget(rt);renderer.clear();renderer.render(sc.sc,sc.cam)}
+  renderer.setRenderTarget(prevRT);
+}
+document.body.classList.toggle('fp',fpView);
 
 // ---- Online: SpacetimeDB (persistent shared world). Sign in with a name, no password; everyone who signs in is a friend. ----
 // Talks to the database over its HTTP API (no build step needed, works from a static GitHub Pages file).
@@ -2287,12 +2485,20 @@ function update(dt,i){
   lookYaw+=(-i.rx*2.4-lookYaw)*Math.min(1,dt*8);
   lookPitch+=(clamp(-i.ry*1.1,-1.2,1.2)-lookPitch)*Math.min(1,dt*8);
   lookQ.setFromEuler(new THREE.Euler(lookPitch,lookYaw,0,'YXZ'));
+  const fp=fpOn();model.visible=!fp;cockpit.visible=fp;
+  if(fp){ // cockpit: the pilot's seat, fixed to the ship; the look controls turn your head
+    camera.position.copy(EYE).applyQuaternion(q).add(pos);
+    if(shake>.01){camera.position.add(new V3(rnd(-1,1),rnd(-1,1),rnd(-1,1)).multiplyScalar(shake*.06));shake*=Math.exp(-dt*12)}else shake=0;
+    camera.quaternion.copy(q).multiply(lookQ);
+    camera.fov+=((74+camPush*2.5)-camera.fov)*Math.min(1,dt*6);camera.updateProjectionMatrix();stars.position.copy(camera.position);
+  }else{
   const off=new V3(0,2.4,8.5).multiplyScalar(1+camPush*.16+deathPull).applyQuaternion(lookQ).applyQuaternion(camQ);
   camera.position.copy(pos).add(off);
   eachBody((m,rad)=>{const d=camera.position.distanceTo(m.position);if(d>0&&d<rad+1.5){cc.copy(camera.position).sub(m.position).multiplyScalar((rad+1.5)/d);camera.position.copy(m.position).add(cc)}});
   if(shake>.01){camera.position.add(new V3(rnd(-1,1),rnd(-1,1),rnd(-1,1)).multiplyScalar(shake));shake*=Math.exp(-dt*12)}else shake=0;
   camera.quaternion.copy(camQ).multiply(lookQ).multiply(tilt);
   camera.fov+=((72+Math.min(34,speed*.1)+camPush*9)-camera.fov)*Math.min(1,dt*6);camera.updateProjectionMatrix();stars.position.copy(camera.position);
+  }
 
   // find what the disc is aiming at
   let tgt=null,tt=1e9;
@@ -2327,6 +2533,7 @@ function update(dt,i){
     else if(i.laser&&cargo()>=CAP){tgtEl.style.display='block';tgtEl.textContent='CARGO FULL · sell at a station'}else tgtEl.style.display='none';
     nl=!laserOwned[u.k]?'<b style="color:'+hexc(MATS[u.k].c)+'">'+MATS[u.k].n+' deposit</b> \u00b7 needs the '+MATS[u.k].n+' laser upgrade (trade post)':'<b style="color:'+hexc(MATS[u.k].c)+'">Mining '+MATS[u.k].n+' deposit</b> \u00b7 '+Math.max(0,Math.round(u.hp/u.hp0*100))+'% left \u00b7 '+Math.round(u.total*Math.max(0,u.hp)/u.hp0)+' ore remaining'+(cargo()>=CAP?' \u00b7 <b class=\"dn\">CARGO FULL</b>':'');
   }else if(i.laser&&cargo()>=CAP){tgtEl.style.display='block';tgtEl.textContent='CARGO FULL · sell at a station'}else tgtEl.style.display='none';
+  fpAim=tgt&&tgt.userData?{k:tgt.userData.k,pct:Math.max(0,Math.round(tgt.userData.hp/tgt.userData.hp0*100)),need:!laserOwned[tgt.userData.k],laser:!!i.laser}:null;fpThrottle=clamp(i.gas-i.back,-1,1);
   if(nl!==tgtLine){tgtLine=nl;if(invOpen)renderInv()}
 
   // bullets (chip spheres, break small ones, no ore)
@@ -2409,7 +2616,7 @@ function update(dt,i){
     if(d>DR)dpos[idx]-=2*DR;else if(d<-DR)dpos[idx]+=2*DR;
   }
   dg.attributes.position.needsUpdate=true;
-  if(hudMode>=1)updateHud3(dt,i,fwd);
+  if(hudMode>=1||fpOn())updateHud3(dt,i,fwd);
   landToastT-=dt;const lm=landed?(landToastT>0?landNote:landedMsg()):carrySt?'Floating with '+carrySt.name+' · thrust to fly off':landHint;
   landEl.style.display=lm?'block':'none';if(lm)landEl.textContent=lm;
 }
@@ -2424,10 +2631,10 @@ function startAtStation(){
 }
 startAtStation();
 try{ // warm-up: compile the sun, planet, merchant, drill and HUD shaders now so nothing stalls later when they first appear
-  const tm={col:0x888888};tm.mesh=buildMerchantMesh(tm);
+  const tm={col:0x888888};tm.mesh=buildMerchantMesh(tm);const tf={col:0x888888};tf.mesh=buildFreighterMesh(tf);const th={col:0x888888};th.mesh=buildHaulerMesh(th);
   const dm=makeDrillMesh(0);scene.add(dm);
   renderer.compile(scene,camera);renderer.compile(cmp.sc,cmp.cam);renderer.compile(con.sc,con.cam);
-  scene.remove(dm);dm.traverse(n=>{if(n.geometry)n.geometry.dispose();if(n.material)n.material.dispose()});freeMerchantMesh(tm);
+  scene.remove(dm);dm.traverse(n=>{if(n.geometry)n.geometry.dispose();if(n.material)n.material.dispose()});freeMerchantMesh(tm);freeMerchantMesh(tf);freeMerchantMesh(th);
 }catch(e){}
 let last=performance.now();
 function loop(t){
@@ -2440,6 +2647,7 @@ function loop(t){
   else{
   const trWas=tradeOpen;
   if(!tradeOpen&&inp.hudBtn&&!P.hudBtn)toggleInv();
+  if(inp.viewBtn&&!P.viewBtn)setView(!fpView);
   if(inp.tradeBtn&&!P.tradeBtn&&!(tradeOpen&&[0,1,2,4,5].includes(B.trade.g)))interact(); // on a panel button (X by default) it only opens the panel; B closes it
   if(trWas&&tradeOpen){
     if(inp.dUp&&!P.dUp)selMove(-1);
@@ -2458,6 +2666,7 @@ function loop(t){
     update(dt,fi);
   }
   pumpTex(4);
+  if(fpOn())renderCockpit(dt);
   renderer.render(scene,camera);
   if(hudMode>=1)drawMinis();
   requestAnimationFrame(loop);
