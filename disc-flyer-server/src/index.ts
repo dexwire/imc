@@ -139,8 +139,28 @@ const boss = table(
   }
 );
 
-const spacetimedb = schema({ player, drill, depot, fleet, shiphp, invites, rock, npc, boss });
+// World layout version. Version 2 spread the solar systems from 12 000 to 15 000 units apart: each player's saved
+// position is moved with its system the first time they sign in afterwards (pworld), and the AI ships and bosses,
+// which are stored in world coordinates, start over once (meta 'world').
+const meta = table({ name: 'meta', public: true }, { key: t.string().primaryKey(), v: t.f64() });
+const pworld = table({ name: 'pworld', public: true }, { owner: t.string().primaryKey(), v: t.u32() });
+
+const spacetimedb = schema({ player, drill, depot, fleet, shiphp, invites, rock, npc, boss, meta, pworld });
 export default spacetimedb;
+
+const WORLD_V = 2, OLD_C = 12_000, NEW_C = 15_000;
+const spread = (x: number) => x + Math.round(x / OLD_C) * (NEW_C - OLD_C); // same offset from its system, system moved out
+function worldReset(ctx: { db: any }) {
+  const m = ctx.db.meta.key.find('world');
+  if (m && m.v >= WORLD_V) return;
+  const npcs: string[] = [], bs: number[] = [];
+  for (const n of ctx.db.npc.iter()) npcs.push(n.id);
+  for (const b of ctx.db.boss.iter()) bs.push(b.id);
+  for (const id of npcs) ctx.db.npc.id.delete(id);
+  for (const id of bs) ctx.db.boss.id.delete(id);
+  if (m) ctx.db.meta.key.update({ key: 'world', v: WORLD_V });
+  else ctx.db.meta.insert({ key: 'world', v: WORLD_V });
+}
 
 const nowMs = (ctx: { timestamp: { microsSinceUnixEpoch: bigint } }) => Number(ctx.timestamp.microsSinceUnixEpoch / 1000n);
 const NAME_RE = /^[a-z0-9_-]{2,16}$/;
@@ -151,7 +171,10 @@ export const register = spacetimedb.reducer({ name: t.string() }, (ctx, { name }
   const hex = ctx.sender.toHexString();
   const mine = ctx.db.player.owner.find(hex);
   if (mine) {
-    ctx.db.player.owner.update({ ...mine, seen: nowMs(ctx) });
+    const pw = ctx.db.pworld.owner.find(hex);
+    const moved = !pw && mine.spawned ? { px: spread(mine.px), py: spread(mine.py), pz: spread(mine.pz) } : {};
+    if (!pw) ctx.db.pworld.insert({ owner: hex, v: WORLD_V });
+    ctx.db.player.owner.update({ ...mine, ...moved, seen: nowMs(ctx) });
     return;
   }
   const n = name.trim().toLowerCase();
@@ -162,6 +185,7 @@ export const register = spacetimedb.reducer({ name: t.string() }, (ctx, { name }
     px: 0, py: 0, pz: 0, qx: 0, qy: 0, qz: 0, qw: 1, vx: 0, vy: 0, vz: 0, spd: 0, vis: true, fire: false,
     seen: nowMs(ctx),
   });
+  if (!ctx.db.pworld.owner.find(hex)) ctx.db.pworld.insert({ owner: hex, v: WORLD_V });
 });
 
 type PlayerRow = Infer<typeof player.rowType>;
@@ -337,6 +361,7 @@ export const npcspawn = spacetimedb.reducer({ data: t.string() }, (ctx, { data }
   if (data.length > 40000) throw new SenderError('Too much at once');
   const list = JSON.parse(data);
   if (!Array.isArray(list)) throw new SenderError('Bad spawn');
+  worldReset(ctx);
   const now = nowMs(ctx);
   for (const n of list.slice(0, 40)) {
     if (!Array.isArray(n)) continue;
@@ -455,9 +480,9 @@ const bossBounty = (tier: number) => 3000 + 3000 * tier;
 const parseObj = (s: string): Record<string, number> => { try { const o = JSON.parse(s); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch { return {}; } };
 const parseList = (s: string): string[] => { try { const o = JSON.parse(s); return Array.isArray(o) ? o.filter(x => typeof x === 'string') : []; } catch { return []; } };
 function bossTidy(ctx: { db: any }, now: number) { // old wrecks and bosses nobody beat in time are cleared away
-  for (const b of ctx.db.boss.iter()) {
-    if (b.dead ? now - b.deadAt > BOSS_KEEP : now - b.born > BOSS_LIFE) ctx.db.boss.id.delete(b.id);
-  }
+  const gone: number[] = [];
+  for (const b of ctx.db.boss.iter()) if (b.dead ? now - b.deadAt > BOSS_KEEP : now - b.born > BOSS_LIFE) gone.push(b.id);
+  for (const id of gone) ctx.db.boss.id.delete(id);
 }
 
 // A player out between the systems asks for one to appear. The client decides it is outside any solar system;
@@ -468,6 +493,7 @@ export const bossspawn = spacetimedb.reducer(
     const p = me(ctx);
     if (a.tier > 4 || !fin(a.x, a.y, a.z) || a.data.length > 400) throw new SenderError('Bad boss');
     const now = nowMs(ctx);
+    worldReset(ctx);
     bossTidy(ctx, now);
     let alive = 0, last = 0;
     for (const b of ctx.db.boss.iter()) {

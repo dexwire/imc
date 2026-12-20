@@ -54,6 +54,9 @@ body:not(.hm1):not(.hm2) .mini{display:none!important}
 #mcmp{left:50%;margin-left:-130px;top:calc(10px + env(safe-area-inset-top,0px));width:260px;height:210px}
 #mcon{right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));width:200px;height:180px}
 #conl{top:auto!important;bottom:5px;right:8px;white-space:pre;text-align:right;line-height:1.35}
+#mmap{position:fixed;z-index:10;pointer-events:none;display:none;right:12px;top:calc(10px + env(safe-area-inset-top,0px));width:300px;height:300px;border:1px solid rgba(92,242,255,.4);border-radius:6px;box-shadow:0 0 12px rgba(92,242,255,.12)}
+#mmap span{position:absolute;left:8px;top:5px;font-size:11px;letter-spacing:.04em;color:var(--dim);text-shadow:0 0 4px #000}
+#mapd{top:auto!important;bottom:5px;white-space:pre;line-height:1.35}
 #cmpd{top:auto!important;bottom:5px;left:8px;white-space:pre;line-height:1.35}
 #pause{position:fixed;inset:0;z-index:40;display:none;align-items:center;justify-content:center;background:rgba(3,6,14,.74);backdrop-filter:blur(3px)}
 #pause .panel{background:rgba(6,12,26,.92);border-radius:14px;padding:20px 24px;width:min(460px,92vw);max-height:84vh;display:flex;flex-direction:column}
@@ -108,6 +111,7 @@ body.fp :is(#stats,#invp,#mcmp,#mcon,#cross,#tgt){display:none!important}
 <div id="cross"></div>
 <div id="mcmp" class="mini"><span id="hdg">HDG</span><span id="cmpd"></span></div>
 <div id="mcon" class="mini"><span id="conl">No contact</span></div>
+<div id="mmap"><span id="mapt">STAR MAP</span><span id="mapd"></span></div>
 <div id="pause"><div class="panel"><h2 id="ptitle">Paused</h2><div id="pbody"></div></div></div>
 <div id="tgt" class="hud"></div>
 <div id="login"><div class="panel"><h2>Disc Flyer</h2><p>Pick a name to sign in. No password. Everyone who signs in is automatically your friend, the world keeps going when you leave, and you pick up where you left off.</p><input id="lname" maxlength="16" placeholder="Your name" autocomplete="off" spellcheck="false"><div id="lerr"></div><button class="pb" id="lgo">Sign in</button><button class="pb" id="lskip">Play offline</button></div></div>
@@ -131,7 +135,7 @@ addEventListener('resize',resize);resize();
 const rnd=(a,b)=>a+Math.random()*(b-a);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 // ---- Rebindable controls (id, label, default key, default pad button; null = keyboard only) ----
-const ACT=[['gas','Gas','Space',7],['back','Reverse','KeyZ',10],['up','Up','ShiftLeft',12],['down','Down','KeyC',13],['fire','Bullets','KeyF',0],['laser','Mining laser','KeyG',1],['boost','Hyperdrive','KeyV',6],['rollL','Roll left','KeyQ',4],['rollR','Roll right','KeyE',5],['dive','Dive','KeyW',null],['pull','Pull up','KeyS',null],['turnL','Turn left','KeyA',null],['turnR','Turn right','KeyD',null],['lookL','Look left','ArrowLeft',null],['lookR','Look right','ArrowRight',null],['lookU','Look up','ArrowUp',null],['lookD','Look down','ArrowDown',null],['hud','Cycle HUD view','Tab',3],['trade','Trade','KeyT',2],['friends','Friends','KeyJ',null],['view','Cockpit view','KeyR',8]];
+const ACT=[['gas','Gas','Space',7],['back','Reverse','KeyZ',10],['up','Up','ShiftLeft',12],['down','Down','KeyC',13],['fire','Bullets','KeyF',0],['laser','Mining laser','KeyG',1],['boost','Hyperdrive','KeyV',6],['rollL','Roll left','KeyQ',4],['rollR','Roll right','KeyE',5],['dive','Dive','KeyW',null],['pull','Pull up','KeyS',null],['turnL','Turn left','KeyA',null],['turnR','Turn right','KeyD',null],['lookL','Look left','ArrowLeft',null],['lookR','Look right','ArrowRight',null],['lookU','Look up','ArrowUp',null],['lookD','Look down','ArrowDown',null],['hud','Cycle HUD view','Tab',3],['trade','Trade','KeyT',2],['friends','Friends','KeyJ',null],['view','Cockpit view','KeyR',8],['map','Star map','KeyM',15]];
 const DEF={},B={};let listen=null;
 ACT.forEach(a=>{DEF[a[0]]={k:a[2],g:a[3]};B[a[0]]={k:a[2],g:a[3]}});
 try{const sv=JSON.parse(localStorage.getItem('discflyer.binds2')||'null');if(sv)for(const id in B)if(sv[id]){if(typeof sv[id].k==='string'||sv[id].k===null)B[id].k=sv[id].k;if(DEF[id].g!=null&&Number.isInteger(sv[id].g))B[id].g=sv[id].g}}catch(e){}
@@ -435,7 +439,7 @@ function shipFx(gg){ // the white core of the thrust sheet shimmers, the vents b
 }
 // ---- Procedural solar systems (seeded per grid cell, streamed in around the player) ----
 const BASE=[4,7,18,32,65];
-const C=12000,LOAD=10500,UNLOAD=12500;
+const C=15000,LOAD=10500,UNLOAD=12500; // grid spacing of solar systems (was 12000: old saves are moved with their system)
 const stations=[],spheres=[],systems=new Map(),loaded=[],merchants=[];
 // Lumpy, pitted rocks: a faceted icosphere pushed around by noise, with deep craters (dark inside, lighter rims) so they read like swiss cheese
 function makeRock(seed){
@@ -858,6 +862,7 @@ addEventListener('keydown',e=>{
   if((e.code==='Escape'||e.code==='KeyP')&&!e.repeat&&!tradeOpen&&!invOpen){togglePause();return}
   if(e.code===B.friends.k){if(!e.repeat)toggleFriends();return}
   if(e.code===B.view.k){if(!e.repeat)setView(!fpView);return}
+  if(e.code===B.map.k){if(!e.repeat)toggleMap();return}
   if(e.code===B.hud.k){if(!e.repeat&&!tradeOpen)toggleInv();return}
   if(e.code===B.trade.k&&!e.repeat)interact();
   if(e.code==='Escape'){if(tradeOpen)closeTrade();else if(invOpen)setHud(0)}
@@ -881,7 +886,7 @@ function readInput(){
     const b=n=>gp.buttons[n]?gp.buttons[n].value:0;
     const G=a=>B[a].g==null?0:b(B[a].g);i.gas=G('gas');i.back=G('back');i.up=G('up');i.down=G('down');i.fire=G('fire')>.5;i.laser=G('laser')>.5;
     i.roll=(G('rollL')>.5?1:0)-(G('rollR')>.5?1:0);
-    i.start=b(9)>.5;i.boost=G('boost')>.5?1:0;i.dUp=b(12)>.5;i.dDown=b(13)>.5;i.hudBtn=G('hud')>.5;i.tradeBtn=G('trade')>.5;i.viewBtn=G('view')>.5;i.pressed=[];gp.buttons.forEach((bt,n)=>{if(bt.pressed||bt.value>.5)i.pressed.push(n)});i.a=b(0)>.5;i.x=b(2)>.5;i.b=b(1)>.5;i.lb=b(4)>.5;i.rb=b(5)>.5;
+    i.start=b(9)>.5;i.boost=G('boost')>.5?1:0;i.dUp=b(12)>.5;i.dDown=b(13)>.5;i.hudBtn=G('hud')>.5;i.tradeBtn=G('trade')>.5;i.viewBtn=G('view')>.5;i.mapBtn=G('map')>.5;i.pressed=[];gp.buttons.forEach((bt,n)=>{if(bt.pressed||bt.value>.5)i.pressed.push(n)});i.a=b(0)>.5;i.x=b(2)>.5;i.b=b(1)>.5;i.lb=b(4)>.5;i.rb=b(5)>.5;
     padEl.textContent='Controller connected';
   }else if(!padBlocked)padEl.textContent='No controller. Press any button.';
   const k=c=>c&&keys[c]?1:0,K=a=>k(B[a].k);
@@ -902,10 +907,11 @@ const pauseEl=document.getElementById('pause'),pbody=document.getElementById('pb
 const INFO=()=>`<h3>Controls</h3><p>Change keys and buttons in Paused \u2192 Controls. Settings are remembered in this browser.</p>
 <h3>Gamepad</h3><p><b>${gn(B.gas.g)}</b> gas · <b>${gn(B.back.g)}</b> reverse · <b>${gn(B.up.g)}</b> up · <b>${gn(B.down.g)}</b> down · <b>${gn(B.fire.g)}</b> bullets · <b>${gn(B.laser.g)}</b> mining laser · <b>${gn(B.boost.g)}</b> hyperdrive</p>
 <p><b>Left stick</b> up dives, down pulls up, sideways turns · <b>Right stick</b> look · <b>${gn(B.rollL.g)} / ${gn(B.rollR.g)}</b> roll left / right</p>
-<p><b>${gn(B.hud.g)}</b> cycle HUD view · <b>${gn(B.trade.g)}</b> trade (at a trade post) · <b>Start</b> pause</p>
+<p><b>${gn(B.hud.g)}</b> cycle HUD view · <b>${gn(B.map.g)}</b> star map · <b>${gn(B.trade.g)}</b> trade (at a trade post) · <b>Start</b> pause</p>
 <h3>Keyboard</h3><p><b>${kn(B.gas.k)}</b> gas · <b>${kn(B.back.k)}</b> reverse · <b>${kn(B.up.k)}</b> up · <b>${kn(B.down.k)}</b> down · <b>${kn(B.pull.k)}/${kn(B.dive.k)}/${kn(B.turnL.k)}/${kn(B.turnR.k)}</b> pull up / dive / turn left / turn right · <b>${kn(B.rollL.k)}/${kn(B.rollR.k)}</b> roll · <b>${kn(B.lookU.k)}${kn(B.lookD.k)}${kn(B.lookL.k)}${kn(B.lookR.k)}</b> look</p>
-<p><b>${kn(B.fire.k)}</b> bullets · <b>${kn(B.laser.k)}</b> mining laser · <b>${kn(B.boost.k)}</b> hyperdrive · <b>${kn(B.hud.k)}</b> cycle HUD view · <b>${kn(B.trade.k)}</b> trade · <b>Esc</b> or <b>P</b> pause</p>
+<p><b>${kn(B.fire.k)}</b> bullets · <b>${kn(B.laser.k)}</b> mining laser · <b>${kn(B.boost.k)}</b> hyperdrive · <b>${kn(B.hud.k)}</b> cycle HUD view · <b>${kn(B.map.k)}</b> star map · <b>${kn(B.trade.k)}</b> trade · <b>Esc</b> or <b>P</b> pause</p>
 <h3>Cockpit view</h3><p>Press <b>${lbl('view')}</b> (or pick View in the pause menu) to sit inside the ship. You look out through the canopy over the hull, with no crosshair: aim with the nose. The dashboard carries the HUD: cargo and credits on the left, a 3D compass, the speed dial with heading and what you are mining in the middle, the nearest contact, and your status on the right. The throttle lever moves with your thrust. The look controls turn your head. Press it again for the chase camera.</p>
+<h3>Star map</h3><p>Press <b>${lbl('map')}</b> to open the star map in the top right corner: nearby solar systems glow in the colour of their sun, with your home system in green and pirate bosses as red diamonds. Like the compass it turns with your ship, so systems ahead of you are deeper in the map. Press again to zoom out to the far view, and once more to close it. Below the map you see the system you are in and the nearest ones with their distance.</p>
 <h3>Tutorial</h3><p>A short tutorial runs on your first flight: fly, mine, sell, buy a drill and place it. Restart or skip it from <b>Tutorial</b> in the pause menu.</p>
 <h3>Sound</h3><p>Engine, weapons, mining, landings, trading and explosions all have sound. It starts after your first key press, click or tap. Pick <b>Sound</b> in the pause menu to choose High, Medium, Low or Off.</p>
 <h3>HUD views</h3><p>${lbl('hud')} cycles three views. <b>1</b> blank. <b>2</b> inventory box with cargo and credits, orbit lines, system, trade post and planet markers, plus a 3D compass and a viewer for the nearest trade post, which blinks on the compass. <b>3</b> flight view: transparent speed dial with peak marker, bot name tags, 3D compass (N, E, S, W, sun and nearest trade post), a viewer for the nearest miner, which blinks on the compass, plus the mining target readout and trade and landing prompts.</p>
@@ -2373,6 +2379,60 @@ function updateHud3(dt,i,fwd){
   }
 }
 const miniEls=[[document.getElementById('mcmp'),cmp],[document.getElementById('mcon'),con]];
+// ---- Star map (toggle with the map key): nearby solar systems as glowing dots around you, turned with your ship like the
+// compass (ahead is into the map). Press again to zoom out, a third time to close. Bosses show as red diamonds. ----
+const MAP_R=[0,32000,75000],MAP_N=['','near','far'];let mapMode=0,mapT=0;
+try{mapMode=Math.max(0,Math.min(2,+lsGet('discflyer.map')||0))}catch(e){}
+const mapEl=document.getElementById('mmap'),mapd=document.getElementById('mapd'),mapt=document.getElementById('mapt');
+const map=miniScene(40,0,1.15,2.75),mapG=new THREE.Group();map.sc.add(mapG);
+const dotTex=(()=>{const cv=document.createElement('canvas');cv.width=cv.height=64;const g=cv.getContext('2d'),gr=g.createRadialGradient(32,32,0,32,32,32);
+  gr.addColorStop(0,'rgba(255,255,255,1)');gr.addColorStop(.35,'rgba(255,255,255,.85)');gr.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=gr;g.fillRect(0,0,64,64);return new THREE.CanvasTexture(cv)})();
+const MAP_MAX=1400,mapPos=new Float32Array(MAP_MAX*3),mapCol=new Float32Array(MAP_MAX*3),mapGeo=new THREE.BufferGeometry();
+mapGeo.setAttribute('position',new THREE.BufferAttribute(mapPos,3));mapGeo.setAttribute('color',new THREE.BufferAttribute(mapCol,3));mapGeo.setDrawRange(0,0);
+const mapDots=new THREE.Points(mapGeo,new THREE.PointsMaterial({size:.13,map:dotTex,vertexColors:true,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));mapG.add(mapDots);
+{
+  const hr=new THREE.Mesh(new THREE.TorusGeometry(1,.008,6,72),basic(0x5cf2ff,.6));hr.rotation.x=Math.PI/2;mapG.add(hr);
+  const h2=new THREE.Mesh(new THREE.TorusGeometry(.5,.005,6,60),basic(0x3a6a8a,.6));h2.rotation.x=Math.PI/2;mapG.add(h2);
+  const m1=new THREE.Mesh(new THREE.TorusGeometry(1,.004,6,72),basic(0x2c4a66,.55));mapG.add(m1);
+  const m2=new THREE.Mesh(new THREE.TorusGeometry(1,.004,6,72),basic(0x2c4a66,.55));m2.rotation.y=Math.PI/2;mapG.add(m2);
+  const nose=new THREE.Mesh(new THREE.ConeGeometry(.05,.16,10),basic(0xff9a3c,1));nose.rotation.x=-Math.PI/2;nose.position.set(0,0,-.13);map.sc.add(nose);
+  map.sc.add(new THREE.Mesh(new THREE.CylinderGeometry(.06,.06,.015,16),basic(0xd8e2ee,1)));
+}
+function mapName(txt,col){ // a short floating name for the map
+  const cv=document.createElement('canvas');cv.width=256;cv.height=48;const g=cv.getContext('2d');
+  g.font='bold 30px Trebuchet MS,sans-serif';g.textAlign='center';g.textBaseline='middle';g.lineWidth=6;g.strokeStyle='rgba(3,8,18,.9)';g.strokeText(txt,128,26);g.fillStyle=col;g.fillText(txt,128,26);
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(cv),transparent:true,depthTest:false}));sp.scale.set(.6,.1125,1);return sp;
+}
+const mapLbls=new Map(),mapBoss=[];miniEls.push([mapEl,map]);
+function toggleMap(){mapMode=(mapMode+1)%3;sfx.click();lsSet('discflyer.map',String(mapMode));note(mapMode?'Star map \u00b7 '+MAP_N[mapMode]+' ('+fmt(MAP_R[mapMode])+')':'Star map off');mapT=0}
+function updateMap(dt){
+  mapEl.style.display=mapMode?'block':'none';if(!mapMode)return;
+  mapG.quaternion.copy(q).invert();
+  mapT-=dt;if(mapT>0)return;mapT=.3;
+  const R=MAP_R[mapMode],n=Math.ceil(R/C),cx=Math.round(pos.x/C),cy=Math.round(pos.y/C),cz=Math.round(pos.z/C),list=[];
+  for(let x=-n;x<=n;x++)for(let y=-n;y<=n;y++)for(let z=-n;z<=n;z++){
+    const sy=sysByKey((cx+x)+','+(cy+y)+','+(cz+z));if(!sy)continue;const d=sy.center.distanceTo(pos);if(d<R)list.push([sy,d]);
+  }
+  list.sort((a,b)=>a[1]-b[1]);const cnt=Math.min(MAP_MAX,list.length),tc=new THREE.Color();
+  for(let k=0;k<cnt;k++){
+    const [sy,d]=list[k];bcc.copy(sy.center).sub(pos).divideScalar(R);bcc.toArray(mapPos,k*3);
+    tc.setHex(sy.sunC);const f=d<sysCore(sy)?1:mapMode===1?.55+.45*(1-d/R):.12+.88*Math.pow(1-d/R,2);tc.multiplyScalar(f).toArray(mapCol,k*3); // nearer is brighter; far away fades out
+  }
+  mapDots.material.size=mapMode===1?.13:.06;mapGeo.setDrawRange(0,cnt);mapGeo.attributes.position.needsUpdate=true;mapGeo.attributes.color.needsUpdate=true;mapGeo.computeBoundingSphere();
+  const want=new Set(list.slice(0,mapMode===1?7:4).map(e=>e[0])),home=sysByKey('0,0,0');if(home&&home.center.distanceTo(pos)<R)want.add(home);
+  for(const [sy,l] of mapLbls)if(!want.has(sy)){mapG.remove(l);l.material.map.dispose();l.material.dispose();mapLbls.delete(sy)}
+  for(const sy of want){
+    let l=mapLbls.get(sy);
+    if(!l){const isHome=sy.key==='0,0,0';l=mapName(isHome?'Home \u00b7 '+sy.name.split('-')[0]:sy.name.split('-')[0],isHome?'#6dffb0':hexc(sy.sunC));mapG.add(l);mapLbls.set(sy,l)}
+    l.position.copy(sy.center).sub(pos).divideScalar(R);l.position.y+=.07;l.scale.set(mapMode===1?.6:.42,mapMode===1?.1125:.079,1);
+  }
+  const bl=bosses.filter(b=>!b.dead&&b.p.distanceTo(pos)<R);
+  while(mapBoss.length<bl.length){const m=new THREE.Mesh(new THREE.OctahedronGeometry(.055),basic(0xff4a2a,1));mapG.add(m);mapBoss.push(m)}
+  mapBoss.forEach((m,k)=>{m.visible=k<bl.length;if(m.visible)m.position.copy(bl[k].p).sub(pos).divideScalar(R)});
+  mapt.textContent='STAR MAP \u00b7 '+MAP_N[mapMode].toUpperCase()+' \u00b7 '+fmt(R)+' \u00b7 '+lbl('map');
+  const here=nearSys&&nearSys.center.distanceTo(pos)<sysCore(nearSys)?nearSys:null;
+  mapd.innerHTML=(here?'In <b style="color:'+hexc(here.sunC)+'">'+here.name+'</b>\n':'Deep space\n')+list.filter(e=>e[0]!==here).slice(0,3).map(e=>'<b style="color:'+hexc(e[0].sunC)+'">'+e[0].name+'</b> '+fmt(e[1])).join('\n')+(bl.length?'\n<b style="color:#ff6a4a">Pirate boss</b> '+fmt(bl[0].p.distanceTo(pos)):'');
+}
 function drawMinis(){
   renderer.autoClear=false;renderer.setScissorTest(true);renderer.setClearColor(0x050a18,1);
   for(const m of miniEls){
@@ -2634,11 +2694,12 @@ function soloSave(){ // offline: credits, cargo, drills in hand and placed, lase
     for(const d of sy.stDefs)if(d.dep)dep[d.key]=d.dep;
   }
   const ship=s=>{const h=s.kind==='f'?s.post:s.home;return{kind:s.kind,k:s.k,s:h.sys.key,post:h.k,earned:s.earned||0,trips:s.trips||0,hp:s.hp==null?1:+s.hp.toFixed(3),broken:broken(s),cargo:s.cargo||null,cost:s.cost||0}};
-  lsSet(SOLO_KEY,JSON.stringify({v:1,at:Date.now(),credits:Math.round(credits),inv,drillInv,lasers:laserMask(),mined:spheresMined,p:pos.toArray(),q:q.toArray(),drills,ships:fleet.concat(haulers,fighters).map(ship),dep}));
+  lsSet(SOLO_KEY,JSON.stringify({v:2,at:Date.now(),credits:Math.round(credits),inv,drillInv,lasers:laserMask(),mined:spheresMined,p:pos.toArray(),q:q.toArray(),drills,ships:fleet.concat(haulers,fighters).map(ship),dep}));
 }
 function soloLoad(){ // back to an offline game: everything as you left it; drills kept producing while you were away
   let S=null;try{S=JSON.parse(lsGet(SOLO_KEY)||'null')}catch(e){}
-  if(!S||S.v!==1)return false;
+  if(!S||(S.v!==1&&S.v!==2))return false;
+  if(S.v===1&&Array.isArray(S.p))S.p=S.p.map(x=>+x+Math.round(x/12000)*(C-12000)); // saved before the systems were spread out: keep the same spot in your system
   const away=Math.max(0,(Date.now()-(+S.at||Date.now()))/1000),num=(a,k)=>Math.max(0,Math.floor(+((a||[])[k])||0));
   credits=Math.max(0,Math.round(+S.credits||0));spheresMined=Math.max(0,+S.mined||0);
   for(let k=0;k<MATS.length;k++){inv[k]=num(S.inv,k);drillInv[k]=num(S.drillInv,k);laserOwned[k]=k===0||!!(((S.lasers|0)>>k)&1)}
@@ -3338,6 +3399,7 @@ function loop(t){
   const trWas=tradeOpen;
   if(!tradeOpen&&inp.hudBtn&&!P.hudBtn)toggleInv();
   if(inp.viewBtn&&!P.viewBtn)setView(!fpView);
+  if(inp.mapBtn&&!P.mapBtn)toggleMap();
   if(inp.tradeBtn&&!P.tradeBtn&&!(tradeOpen&&[0,1,2,4,5].includes(B.trade.g)))interact(); // on a panel button (X by default) it only opens the panel; B closes it
   if(trWas&&tradeOpen){
     if(inp.dUp&&!P.dUp)selMove(-1);
@@ -3356,11 +3418,11 @@ function loop(t){
     update(dt,fi);
   }
   if(inp.pressed&&inp.pressed.length&&(!AC||AC.state!=='running'))audioWake();
-  audioFrame(dt);tutFrame(dt);
+  audioFrame(dt);tutFrame(dt);updateMap(dt);
   pumpTex(4);
   if(fpOn())renderCockpit(dt);
   renderer.render(scene,camera);
-  if(hudMode>=1)drawMinis();
+  if(hudMode>=1||mapMode)drawMinis();
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
