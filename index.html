@@ -1715,7 +1715,9 @@ async function stCall(reducer,args,keep){
   const r=await stFetch('/v1/database/'+encodeURIComponent(STDB_DB)+'/call/'+reducer,{method:'POST',keepalive:!!keep,headers:{'Content-Type':'application/json','Authorization':'Bearer '+net.token},body:JSON.stringify(args)});
   if(!r.ok){let m='';try{m=(await r.text()).trim()}catch(e){}throw new Error(m||('Server said '+r.status))}
 }
-async function stSql(q){
+async function stSql(q){ // the server takes one statement per request, so run each in parallel and join the results
+  const parts=q.split(';').map(s=>s.trim()).filter(Boolean);
+  if(parts.length>1)return (await Promise.all(parts.map(stSql))).map(r=>r[0]);
   const r=await stFetch('/v1/database/'+encodeURIComponent(STDB_DB)+'/sql',{method:'POST',headers:{'Content-Type':'text/plain','Authorization':'Bearer '+net.token},body:q});
   if(!r.ok){let m='';try{m=(await r.text()).trim()}catch(e){}throw new Error(m||('Server said '+r.status))}
   return r.json();
