@@ -2102,6 +2102,7 @@ const r1=x=>Math.round(x*10)/10,r3=v=>[r1(v.x),r1(v.y),r1(v.z)],r4=o=>[+o.x.toFi
 const merAt=m=>m.state==='fly'&&m.to&&m.p.distanceTo(m.to.sys.center)<m.p.distanceTo(m.from.sys.center)?m.to.sys.key:m.from.sys.key;
 const postKey=e=>e.sys.key+'#'+e.k;
 const postRef=s=>{const [k,i]=String(s||'').split('#'),sys=k?sysByKey(k):null;return sys&&sys.stDefs[+i]?{sys,k:+i}:null};
+const anyPost=key=>{const s=systems.get(key);return s&&s.loaded&&s.stDefs.length?{sys:s,k:0}:null}; // fallback when a saved trade post no longer exists
 function rockHit(c,dmg){ // collect damage and send it in batches; keyed by generation so hits on a rock that already broke are dropped
   const u=c.userData;if(!stOn()||!u.id||!(dmg>0))return;
   const key=u.id+'@'+u.gen,e=rockPend.get(key);
@@ -2188,7 +2189,7 @@ function applyBotRow(r,d){
 }
 // merchants
 function merFromRow(r,d){
-  const f=postRef(d.f);if(!f)return null;
+  const f=postRef(d.f)||anyPost(r.at)||anyPost(r.id.split('~')[0]);if(!f)return null;
   const h=hstr(r.id),col=MER_COLS[h%MER_COLS.length],name=MER_NAMES[(h>>>5)%MER_NAMES.length];
   const m={id:r.id,kills:r.kills,ctl:false,merchant:true,name,col,rad:26,hp:r.hp,dead:false,rt:0,from:f,to:null,state:'dock',wait:3,p:new V3(),q:new Q(),speed:0,
     dockOff:new V3(0,0,55),stock:MATS.map(()=>0),alert:0,fireT:0,mesh:null,el:null,mk:mkMarker(col,true)};
@@ -2251,8 +2252,9 @@ function applyNpcs(rows,keys){
   for(let i=merchants.length-1;i>=0;i--){const m=merchants[i];if(m.id&&!seen.has(m.id)&&!m.ctl){if(tradeOpen&&curSt===m)closeTrade();freeMerchantMesh(m);m.mk.remove();merchants.splice(i,1)}} // flew out of sight
   for(let i=bots.length-1;i>=0;i--){const b=bots[i];if(b.id&&!seen.has(b.id)&&keys.has(b.sys.key)&&b.sys.npcAsked&&!b.ctl&&b.row){scene.remove(b.g);scene.remove(b.beam);b.el.remove();b.mats.forEach(x=>x.dispose());bots.splice(i,1)}}
   const ask=[];
-  for(const sys of loaded){ // a system nobody has visited yet: ask the database to create its miners and convoy
-    if(sys.npcAsked||!keys.has(sys.key))continue;sys.npcAsked=true;
+  const now=performance.now();
+  for(const sys of loaded){ // ask the database to create this system's miners and convoy if it has none (again every 30 s: a lost one is restarted)
+    if(!keys.has(sys.key)||(sys.npcAsked&&now-sys.npcAskT<30000))continue;sys.npcAsked=true;sys.npcAskT=now;
     sys.planets.forEach((p,pi)=>{const id=sys.key+'~b~'+pi;if(!seen.has(id))ask.push([id,sys.key,botStart(sys,pi),BOT_HP,'[]'])});
     const id=sys.key+'~m';
     if(sys.stDefs.length&&!seen.has(id)&&!merchants.some(m=>m.id===id)){const [d,st,at]=merStart(sys);ask.push([id,at,d,MER_HP,st])}

@@ -276,7 +276,9 @@ export const rockhits = spacetimedb.reducer({ data: t.string() }, (ctx, { data }
 const NPC_ID = /^-?\d{1,3},-?\d{1,3},-?\d{1,3}~(b~\d{1,2}|m)$/;
 const KEY = /^-?\d{1,4},-?\d{1,4},-?\d{1,4}$/;
 
-// Create the ones a system should have, if nobody has yet. Existing ones are left alone (a merchant may be elsewhere).
+// Create the ones a system should have, if nobody has yet. Existing ones are left alone (a merchant may be elsewhere),
+// unless nobody has run one for a minute: then it starts over from the new state, so a convoy lost somewhere nobody
+// goes comes home. Its kill count is kept, so nobody collects loot for an old kill again.
 // JSON [[id, at, data, hp0, stock], ...]
 export const npcspawn = spacetimedb.reducer({ data: t.string() }, (ctx, { data }) => {
   const p = me(ctx);
@@ -289,11 +291,13 @@ export const npcspawn = spacetimedb.reducer({ data: t.string() }, (ctx, { data }
     const [id, at, d, hp0, stock] = n;
     if (typeof id !== 'string' || !NPC_ID.test(id) || typeof at !== 'string' || !KEY.test(at)) continue;
     if (typeof d !== 'string' || d.length > 1500 || typeof stock !== 'string' || stock.length > 200 || !fin(hp0) || hp0 <= 0 || hp0 > 1000) continue;
-    if (ctx.db.npc.id.find(id)) continue;
-    ctx.db.npc.insert({
-      id, kind: id.includes('~m') ? 'm' : 'b', at, ctrl: p.nick, ts: now, data: d, hp: hp0, hp0,
-      dead: false, deadAt: 0, killer: '', kills: 0, stock, alert: 0, hold: 0,
-    });
+    const fresh = { at, ctrl: p.nick, ts: now, data: d, hp: hp0, hp0, dead: false, deadAt: 0, stock, alert: 0, hold: 0 };
+    const old = ctx.db.npc.id.find(id);
+    if (old) {
+      if (now - old.ts > 60_000) ctx.db.npc.id.update({ ...old, ...fresh });
+      continue;
+    }
+    ctx.db.npc.insert({ id, kind: id.includes('~m') ? 'm' : 'b', killer: '', kills: 0, ...fresh });
   }
 });
 
