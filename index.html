@@ -214,7 +214,7 @@ function buyDrill(k){
   if(tradeTab===2){buyShip(k);return}
   if(curSt.merchant){ // on a merchant the buy tab purchases ore from its hold, 5 at a time
     const p=Math.round(BASE[k]*curSt.sellMult[k]),n=Math.min(5,curSt.stock[k],CAP-cargo(),Math.floor(credits/p));
-    if(n<=0)return;credits-=n*p;curSt.stock[k]-=n;addInv(k,n);return;
+    if(n<=0)return;credits-=n*p;curSt.stock[k]-=n;addInv(k,n);if(stOn()&&curSt.id)stCall('npctrade',[curSt.id,k,-n]).catch(()=>{});return;
   }
   const c=drillCost(k);if(credits>=c){credits-=c;drillInv[k]++;refreshUI()}}
 function renderTrade(){
@@ -238,7 +238,7 @@ function renderTrade(){
 }
 // ---- Trade post inventory: everything dropped off at a post, by who dropped it ----
 const depo=def=>def.dep||(def.dep={player:MATS.map(()=>0),freighters:MATS.map(()=>0),haulers:MATS.map(()=>0),miners:MATS.map(()=>0)});
-function botDrop(b,def){const o=depo(def).miners;MATS.forEach((m,k)=>{o[k]+=Math.round(b.ore[k]);b.ore[k]=0})}
+function botDrop(b,def){MATS.forEach((m,k)=>{const n=Math.round(b.ore[k]);if(n>0)depoAdd(def,'miners',k,n);b.ore[k]=0})}
 function renderStockpile(){
   const d=depo(curSt.def),tot=k=>d.player[k]+d.freighters[k]+d.haulers[k]+d.miners[k];
   const sum=a=>a.reduce((x,y)=>x+y,0),col='style="width:54px;text-align:right"';
@@ -263,7 +263,7 @@ function selMove(d){selK=(selK+d+MATS.length)%MATS.length;renderTrade()}
 function sell(n){
   const k=selK;let c=Math.min(n,inv[k]);
   if(curSt.merchant)c=Math.min(c,MER_CAP-curSt.stock.reduce((a,b)=>a+b,0)); // merchants only have so much hold space
-  if(c<=0)return;credits+=c*price(curSt,k);inv[k]-=c;if(curSt.merchant)curSt.stock[k]+=c;else depoAdd(curSt.def,'player',k,c);refreshUI();
+  if(c<=0)return;credits+=c*price(curSt,k);inv[k]-=c;if(curSt.merchant){curSt.stock[k]+=c;if(stOn()&&curSt.id)stCall('npctrade',[curSt.id,k,c]).catch(()=>{})}else depoAdd(curSt.def,'player',k,c);refreshUI();
 }
 function pickMat(){let r=Math.random()*100;for(let k=0;k<MATS.length;k++){r-=MATS[k].w;if(r<=0)return k}return 0}
 
@@ -325,6 +325,7 @@ function makeRock(seed){
   g.setAttribute('color',new THREE.BufferAttribute(col,3));return g;
 }
 const ROCKGEO=[1,2,3,4,5,6].map(k=>makeRock(k*7919));
+function hstr(str){let h=2166136261;for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0} // seed from a text id
 function mulberry(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 function hash3(x,y,z){let h=Math.imul(x,374761393)^Math.imul(y,668265263)^Math.imul(z,1274126177);h=Math.imul(h^(h>>>13),1103515245);return h^(h>>>16)}
 const ROMAN=['I','II','III','IV','V','VI','VII'];
@@ -514,15 +515,17 @@ function mkMarker(col,diamond){
   const el=document.createElement('div');el.className='mk';el.style.color=hexc(col);
   el.innerHTML='<i style="background:'+hexc(col)+(diamond?'':';border-radius:50%')+'"></i><span></span>';document.body.appendChild(el);return el;
 }
-function initAsteroid(c,belt){
-  const r=Math.random(),s=r<.06?rnd(40,90):r<.22?rnd(18,40):rnd(3,13);
+function initAsteroid(c,belt,id,gen){ // seeded by the rock's slot and how many times it has broken, so every player gets the same rock
+  const R=sRnd(hstr(id)^Math.imul(gen+1,0x9E3779B1)),rn=(a,b)=>a+R()*(b-a);
+  const r=R(),s=r<.06?rn(40,90):r<.22?rn(18,40):rn(3,13);
   let tw=0;const w=MATS.map((m,k)=>{const x=m.w*(k===belt.rich?4:1);tw+=x;return x});
-  let t=Math.random()*tw,k=0;for(;k<w.length;k++){t-=w[k];if(t<=0)break}if(k>=w.length)k=0;
-  c.material=sphereMats[k];c.scale.setScalar(s);
+  let t=R()*tw,k=0;for(;k<w.length;k++){t-=w[k];if(t<=0)break}if(k>=w.length)k=0;
+  c.geometry=ROCKGEO[Math.floor(R()*ROCKGEO.length)];c.material=sphereMats[k];c.scale.setScalar(s);
   const hp=Math.max(8,s*s/8);
-  c.userData={s,k,hp,hp0:hp,total:Math.max(2,Math.round(s*.9)),given:0,belt,sys:belt.sys,off:rnd(0,6.283),rr:belt.r+rnd(-belt.width,belt.width),y:rnd(-1,1)*(belt.yr||70),rot:[rnd(0,6.28),rnd(0,6.28),rnd(0,6.28)],sp:rnd(-.35,.35)*Math.min(1,10/s)};
+  c.userData={id,gen,s,k,hp,hp0:hp,total:Math.max(2,Math.round(s*.9)),given:0,belt,sys:belt.sys,off:rn(0,6.283),rr:belt.r+rn(-belt.width,belt.width),y:rn(-1,1)*(belt.yr||70),rot:[rn(0,6.28),rn(0,6.28),rn(0,6.28)],sp:rn(-.35,.35)*Math.min(1,10/s)};
   placeAsteroid(c);
 }
+function rockScale(c){const u=c.userData;c.scale.setScalar(u.s*(.55+.45*Math.max(0,u.hp/u.hp0)))}
 function placeAsteroid(c){
   const u=c.userData,a=u.belt.ang+u.off,ce=u.belt.host?u.belt.host.mesh.position:u.sys.center;
   c.position.set(Math.cos(a)*u.rr,u.y,Math.sin(a)*u.rr).applyQuaternion(u.sys.pq).add(ce);
@@ -621,18 +624,21 @@ function buildSystem(sys){
   }
   sys.marker=mkMarker(0xffffff,false);
   orbitSystem(sys,0);
-  for(const b of sys.belts)for(let n=0;n<b.count;n++){
-    const c=new THREE.Mesh(ROCKGEO[Math.floor(Math.random()*ROCKGEO.length)],sphereMats[0]);initAsteroid(c,b);scene.add(c);spheres.push(c);sys.rocks.push(c);
-  }
-  for(const p of sys.planets)bots.push(makeBot(sys,p));
-  spawnMerchant(sys);
+  sys.rockById=new Map();
+  sys.belts.forEach((b,bi)=>{for(let n=0;n<b.count;n++){
+    const id=sys.key+'|'+bi+'|'+n,g=rockGen.get(id),c=new THREE.Mesh(ROCKGEO[0],sphereMats[0]);
+    initAsteroid(c,b,id,g?g.gen:0);if(g&&g.dmg>0){c.userData.hp=Math.max(1,c.userData.hp0-g.dmg);rockScale(c)}
+    scene.add(c);spheres.push(c);sys.rocks.push(c);sys.rockById.set(id,c);
+  }});
+  if(!stOn())localNpcs(sys); // online, the miners and merchants come from the database instead
 }
+function localNpcs(sys){for(const p of sys.planets)bots.push(makeBot(sys,p));spawnMerchant(sys)}
 function disposeSystem(sys){
   sys.loaded=false;loaded.splice(loaded.indexOf(sys),1);
   for(const o of sys.objs){scene.remove(o);o.traverse(n=>{if(n.geometry)n.geometry.dispose();if(n.material){if(n.material.map)n.material.map.dispose();n.material.dispose()}})}
   sys.objs=[];
   for(let i=spheres.length-1;i>=0;i--)if(spheres[i].userData.sys===sys){spheres[i].userData.removed=true;scene.remove(spheres[i]);spheres.splice(i,1)}
-  sys.rocks=[];removeBots(sys);
+  sys.rocks=[];sys.rockById=null;sys.npcAsked=false;removeBots(sys);
   for(const st of sys.stObjs){st.el.remove();const k=stations.indexOf(st);if(k>=0)stations.splice(k,1)}
   sys.stObjs=[];sys.marker.remove();
 }
@@ -744,7 +750,7 @@ const INFO=()=>`<h3>Controls</h3><p>Change keys and buttons in Paused \u2192 Con
 <h3>Merchants</h3><p>Large merchant ships sail between trade posts in different solar systems. They dock for a while, then head to a post in another system, and they slow down when you fly close so you can pull alongside. Get within about 90 units and press <b>${lbl('trade')}</b> to trade with one: you can sell ore at what the next post pays (minus a small cut) and buy from their hold at what their last post charged (plus a markup), which is a good way to find bargains. Moving away more than about 130 units closes the panel, and they hold still while you trade. Or shoot one (about 30 bullet hits): you take its cargo plus a 250 credit bounty, but once hit it flees at speed and returns fire, and each turret hit costs you 8 credits. A wrecked merchant returns to its home post after a minute.</p>
 <h3>Freighters</h3><p>Open a trade post and switch to the third tab (<b>${gn(4)}/${gn(5)}</b> or the left and right arrows) to buy a freighter for each ore type (Iron, Copper, Gold, Crystal, Void). The price follows the ore's value: 400 times its base price, and each extra freighter of the same type costs 1.6 times more, up to three per ore. An Iron freighter only hauls from Iron drills, and so on. Each one works on its own: it finds the solar system whose drills of its ore hold the most in total, flies to its fullest drill and lands beside it for 10 seconds to load up to 150 ore from the drills on that planet, then flies to that system\u2019s best-paying trade post for the cargo, spends 10 seconds there selling it (the money goes straight to you), and starts again. If every drill is empty it waits at its post. Freighters are never attacked and need no fuel.</p>
 <h3>Haulers</h3><p>The fourth tab of the trade panel sells large haulers, one for each ore type. The price follows the ore's value: 4000 times its base price, and each extra hauler of the same type costs 1.6 times more, up to three per ore. A hauler works out of the post where you bought it. It loads up to 1500 of its own ore from that post's inventory tab (everything you, your freighters, other haulers and the miners dropped there), sails to the nearest other solar system, sells at the best-paying post there for you, flies home and repeats. If the pile has none of its ore it waits and checks again.</p>
-<h3>Online world</h3><p>Sign in with just a name, no password. Everyone who signs in is automatically your friend. The world lives in a SpacetimeDB database, so it keeps going when you leave: your credits, cargo, upgrades and last position are saved and you resume where you stopped. Drills you place stay on their planets and keep producing (only you can collect them), and trade post inventories are shared. Press <b>${lbl('friends')}</b> or click the Friends button to see who is online and send an invite; accepting puts you beside the sender. Everyone online is visible in the same sky. Asteroids, AI miners and merchants are still different for each player, and freighters and haulers only work while their owner is online.</p>
+<h3>Online world</h3><p>Sign in with just a name, no password. Everyone who signs in is automatically your friend. The world lives in a SpacetimeDB database, so it keeps going when you leave: your credits, cargo, upgrades and last position are saved and you resume where you stopped. Drills you place stay on their planets and keep producing (only you can collect them), and trade post inventories are shared. Press <b>${lbl('friends')}</b> or click the Friends button to see who is online and send an invite; accepting puts you beside the sender. Everyone online is visible in the same sky. Asteroids, AI miners and merchant convoys are shared too: a rock one player breaks is gone for everyone, and whoever lands the final shot on a miner or convoy gets the loot. The player nearest to a miner or convoy pilots it for everyone, so they only move while someone is nearby. Freighters and haulers only work while their owner is online.</p>
 <h3>Suns</h3><p>Suns pull hard as you get close, and touching one destroys your ship. You watch the explosion, then respawn next to the nearest trade post with an empty hold and 30% fewer credits. Your drills and freighters are not affected.</p>`;
 function pItems(){
   if(pview==='info')return[['Back',()=>{pview='menu';psel=2}]];
@@ -816,7 +822,7 @@ function breakCube(c,mined){
   const u=c.userData,col=MATS[u.k].c;if(mined)spheresMined++;
   burst(c.position,0xffffff,8,40,c.scale.x*.12);
   burst(c.position,col,mined?22:12,mined?70:50,Math.max(.6,u.s*.14));
-  initAsteroid(c,c.userData.belt);
+  initAsteroid(c,u.belt,u.id,u.gen+1);
 }
 
 // ---- AI bots: roam, mine spheres, haul ore to stations ----
@@ -829,8 +835,9 @@ const BOT_NAMES=['Rook','Juno','Pike','Vega','Mox','Tarn','Ibex','Orla','Kestrel
 const BOT_COLS=[0xff6b6b,0x7ae582,0xffd166,0xb388ff,0xf78c6b,0x6bd5ff,0xff8fd8,0xc6ff6b];
 const bots=[],BOT_HP=40,BOT_HIT=4,BOT_BONUS=50;let botN=0;
 function hitBot(b,pt){
-  b.hp-=BOT_HIT;burst(pt,0xffffff,8,60,1.3);burst(pt,b.col,6,50,1.1);shake=Math.min(.6,shake+.15);
-  if(b.hp<=0)killBot(b);
+  burst(pt,0xffffff,8,60,1.3);burst(pt,b.col,6,50,1.1);shake=Math.min(.6,shake+.15);
+  if(stOn()&&b.id){npcHit(b.id,BOT_HIT);return} // online the database keeps its hull, so every player's shots count
+  b.hp-=BOT_HIT;if(b.hp<=0)killBot(b);
 }
 function killBot(b){ // player takes the bot's cargo (random ore mix, up to free hold space) plus a credit bonus
   const gp=b.g.position,take=Math.min(Math.floor(b.cargo),CAP-cargo()),got=MATS.map(()=>0);
@@ -847,7 +854,7 @@ function respawnBot(b){ // reappear somewhere in its own solar system
   b.hp=BOT_HP;b.dead=false;b.g.visible=true;b.speed=0;b.dest=null;pickDest(b,true);
 }
 function makeBot(sys,planet){ // one AI miner per planet, lives and works inside its own system
-  const col=BOT_COLS[botN%BOT_COLS.length],name=BOT_NAMES[botN%BOT_NAMES.length]+(botN>=BOT_NAMES.length?'-'+(Math.floor(botN/BOT_NAMES.length)+1):'');botN++;
+  const pi=sys.planets.indexOf(planet),id=sys.key+'~b~'+pi,h=hstr(sys.key)+pi,col=BOT_COLS[h%BOT_COLS.length],name=BOT_NAMES[h%BOT_NAMES.length];botN++;
   const g=new THREE.Group(),m=new THREE.Group();g.add(m);
   m.add(new THREE.Mesh(botBodyGeo,botBodyMat));
   const rimMat=new THREE.MeshBasicMaterial({color:col}),domeMat=new THREE.MeshStandardMaterial({color:col,metalness:.3,roughness:.3}),beamMat=new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.8});
@@ -858,7 +865,7 @@ function makeBot(sys,planet){ // one AI miner per planet, lives and works inside
   g.position.copy(planet.mesh.position).addScaledVector(new V3(rnd(-1,1),rnd(-.4,.4),rnd(-1,1)).normalize(),planet.rad+rnd(70,130));scene.add(g);
   const beam=new THREE.Mesh(beamGeo,beamMat);beam.visible=false;scene.add(beam);
   const el=document.createElement('div');el.className='bt';el.style.color=hexc(col);document.body.appendChild(el);
-  return{sys,name,g,m,beam,el,col,mats:[rimMat,domeMat,beamMat],hp:BOT_HP,dead:false,rt:0,ore:MATS.map(()=>0),state:'roam',dest:null,t:rnd(0,2),target:null,tud:null,cargo:0,speed:0,wait:0,docked:false,st:null};
+  return{id,kills:-1,ctl:false,sys,name,g,m,beam,el,col,mats:[rimMat,domeMat,beamMat],hp:BOT_HP,dead:false,rt:0,ore:MATS.map(()=>0),state:'roam',dest:null,t:rnd(0,2),target:null,tud:null,cargo:0,speed:0,wait:0,docked:false,st:null};
 }
 function removeBots(sys){
   for(let k=bots.length-1;k>=0;k--){const b=bots[k];if(b.sys!==sys)continue;
@@ -896,7 +903,8 @@ function goSell(b){
 }
 function updateBots(dt){
   for(const b of bots){
-    if(b.dead){b.rt-=dt;if(b.rt<=0)respawnBot(b);continue}
+    if(stOn()&&!b.ctl){botRemote(b,dt);continue} // another player runs this one: draw what the database says
+    if(b.dead){b.rt-=dt;if(b.rt<=0){respawnBot(b);if(stOn())b.reviving=true}continue}
     const gp=b.g.position;
     b.m.rotation.y+=dt*5;b.beam.visible=false;b.t-=dt;
     if(b.state==='roam'){
@@ -940,8 +948,8 @@ function updateBots(dt){
         steerTo(b,t.position,dt,b.chase?Math.min(170,(d-stand)*.9+10+b.tv.length()):0);
         const dirT=t.position.clone().sub(gp).normalize(),fwd=new V3(0,0,-1).applyQuaternion(b.g.quaternion);
         if(d<stand+30&&fwd.dot(dirT)>.96&&b.speed<2){ // only mine when (nearly) stationary
-          const u=t.userData,dmg=28/3*dt,gain=dmg/u.hp0*u.total;u.hp-=dmg;b.cargo+=gain;b.ore[u.k]+=gain;
-          t.scale.setScalar(u.s*(.55+.45*Math.max(0,u.hp/u.hp0)));
+          const u=t.userData,dmg=28/3*dt,gain=dmg/u.hp0*u.total;rockHit(t,dmg);u.hp-=dmg;b.cargo+=gain;b.ore[u.k]+=gain;
+          rockScale(t);
           const end=t.position.clone().addScaledVector(dirT,-rad*.9);
           setBeam(b.beam,gp.clone().addScaledVector(fwd,2.4),end,.7+.25*Math.sin(time*40));
           if(Math.random()<dt*14)burst(end,MATS[u.k].c,1,30,.6);
@@ -951,13 +959,34 @@ function updateBots(dt){
     }
     // stay out of suns, planets and moons
     eachBody((m,rad)=>{bcc.copy(gp).sub(m.position);const d=bcc.length();if(d>1e-3&&d<rad+8)gp.copy(m.position).addScaledVector(bcc,(rad+8)/d)});
-    // floating name tag
-    const p=gp.clone().add(new V3(0,5,0)).project(camera),dist=gp.distanceTo(pos);
-    if(p.z<1&&dist<2500&&Math.abs(p.x)<1.05&&Math.abs(p.y)<1.05){
-      b.el.style.display='block';b.el.style.left=((p.x*.5+.5)*innerWidth)+'px';b.el.style.top=((-p.y*.5+.5)*innerHeight)+'px';
-      b.el.textContent=b.name+' · '+(b.state==='mine'?'mining':b.state==='sell'?'trading':'cruising')+' '+Math.floor(b.cargo)+'/'+BOT_CAP;
-    }else b.el.style.display='none';
+    botTag(b);
   }
+}
+function botTag(b){ // floating name tag
+  const gp=b.g.position,p=gp.clone().add(new V3(0,5,0)).project(camera),dist=gp.distanceTo(pos);
+  if(p.z<1&&dist<2500&&Math.abs(p.x)<1.05&&Math.abs(p.y)<1.05){
+    b.el.style.display='block';b.el.style.left=((p.x*.5+.5)*innerWidth)+'px';b.el.style.top=((-p.y*.5+.5)*innerHeight)+'px';
+    b.el.textContent=b.name+' · '+(b.state==='mine'?'mining':b.state==='sell'?'trading':'cruising')+' '+Math.floor(b.cargo)+'/'+BOT_CAP;
+  }else b.el.style.display='none';
+}
+function botRemote(b,dt){
+  const d=b.net;b.beam.visible=false;
+  if(b.dead||!d||!b.np){b.g.visible=false;b.el.style.display='none';return}
+  b.g.visible=true;b.m.rotation.y+=dt*5;
+  const gp=b.g.position,st=d.dk?b.sys.stObjs[d.si]:null;
+  if(st&&ok3(d.dko))b.np.copy(st.g.position).add(bcc.fromArray(d.dko)); // docked: ride along with the moving post
+  else b.np.addScaledVector(bdp.set(0,0,-1).applyQuaternion(b.nq),(+d.s||0)*dt); // glide on between updates
+  const k=1-Math.exp(-dt*6);gp.lerp(b.np,k);b.g.quaternion.slerp(b.nq,k);
+  b.state=d.st;b.cargo=+d.c||0;b.speed=+d.s||0;b.docked=!!d.dk;
+  if(d.b&&d.tg&&b.sys.rockById){ // mining beam onto the rock it is working
+    const c=b.sys.rockById.get(d.tg);
+    if(c&&c.position.distanceTo(gp)<200){
+      const dirT=c.position.clone().sub(gp).normalize(),fwd=new V3(0,0,-1).applyQuaternion(b.g.quaternion),end=c.position.clone().addScaledVector(dirT,-c.scale.x*.45);
+      setBeam(b.beam,gp.clone().addScaledVector(fwd,2.4),end,.7+.25*Math.sin(time*40));
+      if(Math.random()<dt*14)burst(end,MATS[c.userData.k].c,1,30,.6);
+    }
+  }
+  botTag(b);
 }
 const d0=(a,b)=>a.distanceTo(b);
 
@@ -1027,10 +1056,11 @@ function freeMerchantMesh(m){
 }
 function hitMerchant(m,pt){
   if(m.dead)return;
-  m.hp-=BOT_HIT;m.alert=14;if(m.state==='dock')m.wait=Math.min(m.wait,1.5);
+  m.alert=14;if(m.state==='dock')m.wait=Math.min(m.wait,1.5);
   burst(pt,0xffffff,6,60,1.4);burst(pt,m.col,4,50,1.2);shake=Math.min(.6,shake+.1);
   if(tradeOpen&&curSt===m)closeTrade();
-  if(m.hp<=0)killMerchant(m);
+  if(stOn()&&m.id){npcHit(m.id,BOT_HIT);return} // online the database keeps its hull
+  m.hp-=BOT_HIT;if(m.hp<=0)killMerchant(m);
 }
 function killMerchant(m){ // loot: what they were hauling (up to free hold space) plus a bounty
   let left=Math.min(m.stock.reduce((a,b)=>a+b,0),CAP-cargo());
@@ -1041,10 +1071,17 @@ function killMerchant(m){ // loot: what they were hauling (up to free hold space
 }
 function updateMerchants(dt){
   for(const m of merchants){
-    if(m.dead){m.rt-=dt;if(m.rt<=0)respawnMerchant(m);continue}
-    m.alert=Math.max(0,m.alert-dt);
-    const hold=tradeOpen&&curSt===m;let dpl=m.p.distanceTo(pos);
-    if(m.state==='dock'){
+    const sim=!stOn()||m.ctl; // online, only the player running this convoy moves it; everyone else draws it
+    if(m.dead){if(sim){m.rt-=dt;if(m.rt<=0){respawnMerchant(m);if(stOn()){m.reviving=true;m.stockDirty=true}}}continue}
+    m.alert=Math.max(0,m.alert-dt);m.holdT=Math.max(0,(m.holdT||0)-dt);
+    const trading=tradeOpen&&curSt===m,hold=trading||m.holdT>0;let dpl=m.p.distanceTo(pos);
+    if(trading&&stOn()&&m.id&&!m.ctl){m.holdPing=(m.holdPing||0)-dt;if(m.holdPing<=0){m.holdPing=2;stCall('npchold',[m.id]).catch(()=>{})}} // ask its pilot to wait for us
+    if(!sim){
+      const d=m.net;
+      if(d&&d.st==='dock'&&m.from&&m.np){stationPos(m.from.sys,m.from.k,mtp);m.np.copy(mtp).add(m.dockOff)}
+      else if(d&&m.np)m.np.addScaledVector(bdp.set(0,0,-1).applyQuaternion(m.nq),(+d.s||0)*dt);
+      if(m.np){const k=1-Math.exp(-dt*4);m.p.lerp(m.np,k);m.q.slerp(m.nq,k);m.speed=d?+d.s||0:0}
+    }else if(m.state==='dock'){
       stationPos(m.from.sys,m.from.k,mtp);m.p.copy(mtp).add(m.dockOff);m.speed=0;
       if(!hold){m.wait-=dt;if(m.wait<=0){if(m.to||pickRoute(m))m.state='fly';else m.wait=3}}
     }else{
@@ -1060,7 +1097,7 @@ function updateMerchants(dt){
       m.speed+=(cap-m.speed)*Math.min(1,dt*(hold?8:cap<m.speed?2.5:.8));
       m.p.addScaledVector(new V3(0,0,-1).applyQuaternion(m.q),m.speed*dt);
       if(d<70&&!hold){ // arrived: unload, reload, pick the next trade post
-        m.from=m.to;m.to=null;m.state='dock';m.wait=rnd(12,20);m.speed=0;m.stock=genStock(stDef(m.from).mult);setMults(m);pickRoute(m);
+        m.from=m.to;m.to=null;m.state='dock';m.wait=rnd(12,20);m.speed=0;m.stock=genStock(stDef(m.from).mult);m.stockDirty=true;setMults(m);pickRoute(m);
         m.dockOff.set(rnd(-1,1),rnd(-.3,.3),rnd(-1,1)).normalize().multiplyScalar(55);
       }
     }
@@ -1068,7 +1105,7 @@ function updateMerchants(dt){
     if(dpl<MER_SHOW&&!m.mesh)m.mesh=buildMerchantMesh(m);else if(dpl>MER_SHOW*1.3&&m.mesh)freeMerchantMesh(m);
     marker(m.mk,m.p,m.name+' · '+fmt(dpl),dpl,14000);
     if(!m.mesh)continue;
-    eachBody((bd,rad)=>{bcc.copy(m.p).sub(bd.position);const d=bcc.length();if(d>1e-3&&d<rad+40)m.p.copy(bd.position).addScaledVector(bcc,(rad+40)/d)});
+    if(sim)eachBody((bd,rad)=>{bcc.copy(m.p).sub(bd.position);const d=bcc.length();if(d>1e-3&&d<rad+40)m.p.copy(bd.position).addScaledVector(bcc,(rad+40)/d)});
     m.mesh.position.copy(m.p);m.mesh.quaternion.copy(m.q);
     const fs=clamp(m.speed/250,0,1.4),fz=.1+fs*1.3;m.flame.scale.set(1,1,fz);m.flame.position.z=22.5+7*fz;m.flame.material.opacity=.15+fs*.5;
     const pr=m.p.clone().add(new V3(0,24,0)).project(camera);
@@ -1257,7 +1294,7 @@ function haulerLoad(h){ // takes up to HAUL_CAP of its own ore from the home pos
   if(n<=0)return false;
   h.cargo[k]+=n;
   const nm=['miners','freighters','haulers','player'],hd=stDef(h.home);
-  srcs.forEach((x,ix)=>{const y=Math.min(x[k],n);x[k]-=y;n-=y;if(y>0&&ix>0&&stOn()&&hd.key)stCall('depotadd',[hd.key,nm[ix],k,-y]).catch(()=>{})});
+  srcs.forEach((x,ix)=>{const y=Math.min(x[k],n);x[k]-=y;n-=y;if(y>0&&stOn()&&hd.key)stCall('depotadd',[hd.key,nm[ix],k,-y]).catch(()=>{})});
   return true;
 }
 function haulerSell(h){
@@ -1688,7 +1725,7 @@ function drawMinis(){
 const STDB_HOST_DEFAULT='https://maincloud.spacetimedb.com',STDB_DB_DEFAULT='disc-flyer';
 const _q=new URLSearchParams(location.search),STDB_HOST=(_q.get('host')||STDB_HOST_DEFAULT).replace(/\/+$/,''),STDB_DB=_q.get('db')||STDB_DB_DEFAULT;
 const net={name:'',state:'out',token:'',ident:'',skew:0,roster:[],online:new Set(),remotes:new Map(),me:null,
-  busy:{fast:false,slow:false,sync:false,save:false},t:{fast:0,slow:0,sync:0,save:0},fails:0,lastSaved:'',invInit:false,invSeen:new Set(),invDone:new Set()};
+  busy:{fast:false,slow:false,sync:false,save:false,npc:false,rock:false,nsync:false,hits:false,rflush:false,claim:false},t:{fast:0,slow:0,sync:0,save:0},fails:0,lastSaved:'',invInit:false,invSeen:new Set(),invDone:new Set()};
 const rbullets=[];let friendsOpen=false,placingDrill=false;
 const $id=id=>document.getElementById(id);
 const loginEl=$id('login'),lname=$id('lname'),lerr=$id('lerr'),fbtn=$id('fbtn'),frEl=$id('friends'),invsEl=$id('invs');
@@ -1744,7 +1781,7 @@ async function stSignIn(raw,silent){
     net.name=mine.nick;net.me=mine;net.skew=(mine.seen||Date.now())-Date.now();
     lsSet('discflyer.name',net.name);
     restoreFromRow(mine);
-    net.state='online';net.fails=0;loginEl.style.display='none';lerr.textContent='';
+    net.state='online';net.fails=0;loginEl.style.display='none';lerr.textContent='';dropLocalNpcs();
     for(const k in net.t)net.t[k]=0;
     await stSlow().catch(()=>{});await stFast().catch(()=>{});
     fleetToast('Signed in as '+net.name+(mine.spawned?' \u00b7 back where you left off':''));
@@ -1805,6 +1842,9 @@ setInterval(()=>{
   if(n-T.fast>350){T.fast=n;stFast()}
   if(n-T.slow>3000){T.slow=n;stSlow()}
   if(n-T.save>1000){T.save=n;stSave()}
+  if(n-(T.npc||0)>300){T.npc=n;stNpc()}
+  if(n-(T.rock||0)>600){T.rock=n;stRocks()}
+  if(n-(T.nsend||0)>300){T.nsend=n;stNpcSend()}
 },60);
 
 // ---- applying what the database says ----
@@ -1860,13 +1900,222 @@ function applyDepots(rows){
     const def=defByPost(r.post);if(!def)continue;
     let j;try{j=JSON.parse(r.data)}catch(e){continue}
     const d=depo(def);
-    for(const w of ['player','freighters','haulers'])if(Array.isArray(j[w])&&j[w].length===MATS.length)d[w]=j[w].map(x=>Math.max(0,+x||0));
+    for(const w of ['player','freighters','haulers','miners'])if(Array.isArray(j[w])&&j[w].length===MATS.length)d[w]=j[w].map(x=>Math.max(0,+x||0));
   }
   if(tradeOpen&&tradeTab===5&&!curSt.merchant)renderTrade();
 }
 function depoAdd(def,who,k,n){
   depo(def)[who][k]+=n;
   if(stOn()&&def.key&&n)stCall('depotadd',[def.key,who,k,Math.round(n)]).catch(()=>{});
+}
+// ---- shared asteroids, AI miners and merchant convoys ----
+// Asteroids: every player generates the same rocks; the database keeps how many times each rock slot broke and the damage on it.
+// Miners and merchants: the online player nearest to one runs it and writes its state; everyone else draws that state.
+const rockPend=new Map(),rockGen=new Map(),npcHitQ=new Map(),NPC_TAKE=1500;
+const srvMs=()=>Date.now()+net.skew;
+const r1=x=>Math.round(x*10)/10,r3=v=>[r1(v.x),r1(v.y),r1(v.z)],r4=o=>[+o.x.toFixed(4),+o.y.toFixed(4),+o.z.toFixed(4),+o.w.toFixed(4)];
+const merAt=m=>m.state==='fly'&&m.to&&m.p.distanceTo(m.to.sys.center)<m.p.distanceTo(m.from.sys.center)?m.to.sys.key:m.from.sys.key;
+const postKey=e=>e.sys.key+'#'+e.k;
+const postRef=s=>{const [k,i]=String(s||'').split('#'),sys=k?sysByKey(k):null;return sys&&sys.stDefs[+i]?{sys,k:+i}:null};
+function rockHit(c,dmg){ // collect damage and send it in batches; keyed by generation so hits on a rock that already broke are dropped
+  const u=c.userData;if(!stOn()||!u.id||!(dmg>0))return;
+  const key=u.id+'@'+u.gen,e=rockPend.get(key);
+  if(e)e[3]+=dmg;else rockPend.set(key,[u.id,u.sys.key,u.gen,dmg,u.hp0]);
+}
+function applyRocks(rows){
+  for(const r of rows){
+    if(typeof r.id!=='string')continue;
+    rockGen.set(r.id,{gen:r.gen,dmg:r.dmg});
+    const sys=systems.get(r.sys),c=sys&&sys.rockById&&sys.rockById.get(r.id);if(!c)continue;
+    const u=c.userData;
+    if(r.gen>u.gen){ // someone else broke it: show the next rock in that slot
+      if(c.position.distanceTo(pos)<2500)burst(c.position,MATS[u.k].c,12,50,Math.max(.6,u.s*.14));
+      initAsteroid(c,u.belt,u.id,r.gen);
+      if(r.dmg>0){c.userData.hp=Math.max(1,c.userData.hp0-r.dmg);rockScale(c)}
+    }else if(r.gen===u.gen){const h=u.hp0-r.dmg;if(h<u.hp){u.hp=Math.max(1,h);rockScale(c)}}
+  }
+}
+function npcHit(id,dmg){npcHitQ.set(id,(npcHitQ.get(id)||0)+dmg)}
+const npcClaimQ=new Set();
+function npcControl(row,P,canRun){ // the database says who runs it; ask to take over when nobody is, or when we are clearly nearer than its pilot
+  if(row.ctrl===net.name)return true;
+  if(!canRun)return false;
+  const cur=net.remotes.get(row.ctrl);
+  if(srvMs()-row.ts>5000||!cur||!cur.has||pos.distanceTo(P)+NPC_TAKE<cur.tp.distanceTo(P))npcClaimQ.add(row.id); // the database checks again
+  return false;
+}
+function botSer(b){
+  const d={p:r3(b.g.position),q:r4(b.g.quaternion),s:r1(b.speed||0),st:b.state,c:r1(b.cargo),o:b.ore.map(r1),w:r1(b.wait||0),dk:b.docked?1:0,b:b.beam.visible?1:0};
+  if(b.dest)d.ds=b.dest.type==='belt'?['b',b.sys.belts.indexOf(b.dest.belt),+b.dest.off.toFixed(3)]:['p',b.sys.planets.indexOf(b.dest.p),[+b.dest.dir.x.toFixed(3),+b.dest.dir.y.toFixed(3),+b.dest.dir.z.toFixed(3)]];
+  if(b.state==='mine'&&b.target&&b.target.userData.id)d.tg=b.target.userData.id;
+  if(b.st){d.si=b.sys.stObjs.indexOf(b.st);if(b.dockOff)d.dko=r3(b.dockOff)}
+  return JSON.stringify(d);
+}
+function botLoad(b,d){ // take over a miner from what its last pilot wrote
+  const sys=b.sys;
+  if(ok3(d.p))b.g.position.fromArray(d.p);if(ok3(d.q,4))b.g.quaternion.set(d.q[0],d.q[1],d.q[2],d.q[3]).normalize();
+  b.speed=+d.s||0;b.cargo=+d.c||0;if(Array.isArray(d.o))b.ore=MATS.map((m,k)=>+d.o[k]||0);b.wait=+d.w||0;
+  b.dest=null;
+  if(Array.isArray(d.ds)){
+    if(d.ds[0]==='b'&&sys.belts[d.ds[1]])b.dest={type:'belt',belt:sys.belts[d.ds[1]],off:+d.ds[2]||0};
+    else if(d.ds[0]==='p'&&sys.planets[d.ds[1]]&&ok3(d.ds[2]))b.dest={type:'planet',p:sys.planets[d.ds[1]],dir:new V3().fromArray(d.ds[2]).normalize()};
+  }
+  b.st=Number.isInteger(d.si)?sys.stObjs[d.si]||null:null;b.docked=!!d.dk&&!!b.st;b.dockOff=ok3(d.dko)?new V3().fromArray(d.dko):new V3(0,0,14);
+  b.target=null;b.tud=null;b.tp=null;b.chase=false;b.sellT=0;
+  b.state=['roam','dwell','sell','mine'].includes(d.st)?d.st:'roam';
+  if(b.state==='mine'){const c=d.tg&&sys.rockById&&sys.rockById.get(d.tg);if(c){b.target=c;b.tud=c.userData}else b.state='roam'}
+  if(b.state==='sell'&&!b.st)b.state='roam';
+  if((b.state==='roam'||b.state==='dwell')&&!b.dest)pickDest(b);
+}
+function botKilled(b,mine,d){ // the database says it was destroyed; the player who finished it gets the cargo and bonus
+  const gp=b.g.position;
+  if(mine){
+    const take=Math.min(Math.floor(+(d&&d.c)||0),CAP-cargo()),got=MATS.map(()=>0);
+    for(let n=0;n<take;n++)got[pickMat()]++;
+    got.forEach((c,k)=>addInv(k,c));credits+=BOT_BONUS;refreshUI();
+  }
+  if(gp.distanceTo(pos)<4000){burst(gp,0xffffff,14,60,1.6);burst(gp,b.col,26,90,1.8);if(mine)shake=.6}
+  b.dead=true;b.rt=4;b.g.visible=false;b.beam.visible=false;b.el.style.display='none';
+  b.cargo=0;b.ore.fill(0);b.docked=false;b.target=null;b.tud=null;b.state='roam';b.speed=0;
+}
+function netTarget(o,r,d){ // where it is now: the written position, carried forward by how old the write is
+  const age=Math.min(1.5,Math.max(0,(srvMs()-r.ts)/1000));
+  if(!o.np)o.np=new V3();if(!o.nq)o.nq=new Q();
+  if(ok3(d.q,4))o.nq.set(d.q[0],d.q[1],d.q[2],d.q[3]).normalize();
+  if(ok3(d.p))o.np.fromArray(d.p).addScaledVector(bdp.set(0,0,-1).applyQuaternion(o.nq),(+d.s||0)*age);
+}
+function applyBotRow(r,d){
+  const parts=r.id.split('~'),sys=systems.get(parts[0]);if(!sys||!sys.loaded)return;
+  let b=bots.find(x=>x.id===r.id),fresh=false;
+  if(!b){const p=sys.planets[+parts[2]];if(!p)return;b=makeBot(sys,p);bots.push(b);b.kills=r.kills;botLoad(b,d);fresh=true;if(r.dead){b.dead=true;b.g.visible=false}}
+  if(r.kills>b.kills){if(b.kills>=0&&!fresh)botKilled(b,r.killer===net.name,b.net||d);b.kills=r.kills}
+  b.row=r;b.net=d;
+  const was=b.ctl;
+  b.ctl=npcControl(r,b.g.position,sys.loaded);
+  if(b.ctl){
+    if(!was){botLoad(b,d);b.dead=r.dead;b.g.visible=!r.dead;if(r.dead)b.rt=Math.max(0,3.6-(srvMs()-r.deadAt)/1000)}
+    if(b.reviving&&!r.dead)b.reviving=false;
+  }else{
+    netTarget(b,r,d);
+    if(!r.dead&&b.dead){b.dead=false;b.reviving=false;b.g.position.copy(b.np)}
+    if(r.dead)b.dead=true;
+  }
+}
+// merchants
+function merFromRow(r,d){
+  const f=postRef(d.f);if(!f)return null;
+  const h=hstr(r.id),col=MER_COLS[h%MER_COLS.length],name=MER_NAMES[(h>>>5)%MER_NAMES.length];
+  const m={id:r.id,kills:r.kills,ctl:false,merchant:true,name,col,rad:26,hp:r.hp,dead:false,rt:0,from:f,to:null,state:'dock',wait:3,p:new V3(),q:new Q(),speed:0,
+    dockOff:new V3(0,0,55),stock:MATS.map(()=>0),alert:0,fireT:0,mesh:null,el:null,mk:mkMarker(col,true)};
+  m.g={position:m.p};merLoad(m,d);return m;
+}
+function merSer(m){return JSON.stringify({p:r3(m.p),q:r4(m.q),s:r1(m.speed||0),st:m.state,f:postKey(m.from),t:m.to?postKey(m.to):'',w:r1(m.wait||0),dko:r3(m.dockOff)})}
+function merLoad(m,d){
+  const f=postRef(d.f);if(f)m.from=f;m.to=d.t?postRef(d.t):null;
+  if(ok3(d.p))m.p.fromArray(d.p);if(ok3(d.q,4))m.q.set(d.q[0],d.q[1],d.q[2],d.q[3]).normalize();
+  m.speed=+d.s||0;m.wait=+d.w||0;if(ok3(d.dko))m.dockOff.fromArray(d.dko);
+  m.state=d.st==='fly'&&m.to?'fly':'dock';setMults(m);
+}
+function merKilled(m,mine){
+  if(mine){
+    let left=Math.min(m.stock.reduce((a,b)=>a+b,0),CAP-cargo());
+    for(let k=0;k<MATS.length&&left>0;k++){const n=Math.min(m.stock[k],left);left-=n;addInv(k,n)}
+    credits+=MER_BONUS;refreshUI();
+  }
+  if(m.p.distanceTo(pos)<6000){burst(m.p,0xffffff,40,140,4);burst(m.p,m.col,50,170,4);burst(m.p,0xffb347,30,110,3);if(mine)shake=1}
+  if(tradeOpen&&curSt===m)closeTrade();
+  m.dead=true;m.rt=60;m.stock=MATS.map(()=>0);freeMerchantMesh(m);m.mk.style.display='none';
+}
+function applyMerRow(r,d){
+  let m=merchants.find(x=>x.id===r.id),fresh=false;
+  if(!m){m=merFromRow(r,d);if(!m)return;merchants.push(m);fresh=true;if(r.dead){m.dead=true;m.mk.style.display='none'}}
+  try{const st=JSON.parse(r.stock);if(Array.isArray(st)&&st.length===MATS.length&&!(m.ctl&&m.stockDirty))m.stock=st.map(x=>Math.max(0,+x||0))}catch(e){}
+  m.row=r;m.net=d;m.hp=r.hp;
+  const now=srvMs();if(r.alert>now)m.alert=Math.max(m.alert,(r.alert-now)/1000);
+  m.holdT=r.hold>now?(r.hold-now)/1000:0;
+  if(r.kills>m.kills){if(!fresh)merKilled(m,r.killer===net.name);m.kills=r.kills}
+  const was=m.ctl;
+  const as=systems.get(r.at);
+  m.ctl=npcControl(r,m.p,!!(as&&as.loaded)); // we can run it once the system it is filed under is loaded here
+  if(m.ctl){
+    if(!was){merLoad(m,d);if(!m.to&&m.state==='dock')pickRoute(m);m.dead=r.dead;if(r.dead)m.rt=Math.max(0,55.5-(now-r.deadAt)/1000)}
+    if(m.reviving&&!r.dead)m.reviving=false;
+  }else{
+    const f=postRef(d.f);if(f)m.from=f;m.to=d.t?postRef(d.t):null;if(ok3(d.dko))m.dockOff.fromArray(d.dko);m.state=d.st==='fly'?'fly':'dock';
+    if(m.from)setMults(m);
+    netTarget(m,r,d);
+    if(!r.dead&&m.dead){m.dead=false;m.reviving=false;m.p.copy(m.np)}
+    if(r.dead&&!m.dead){m.dead=true;freeMerchantMesh(m);m.mk.style.display='none'}
+  }
+}
+function botStart(sys,pi){ // a new miner near its planet, for the database to create
+  const p=sys.planets[pi],dir=new V3(rnd(-1,1),rnd(-.4,.4),rnd(-1,1)).normalize(),at=planetPosOf(sys,p,new V3()).addScaledVector(dir,p.rad+rnd(70,130));
+  return JSON.stringify({p:r3(at),q:[0,0,0,1],s:0,st:'roam',c:0,o:[0,0,0,0,0],w:0,dk:0,b:0});
+}
+function merStart(sys){ // a new convoy docked at one of this system's trade posts
+  const k=Math.floor(Math.random()*sys.stDefs.length),dko=new V3(rnd(-1,1),rnd(-.3,.3),rnd(-1,1)).normalize().multiplyScalar(55),p=stationPos(sys,k,new V3()).add(dko);
+  return [JSON.stringify({p:r3(p),q:r4(new Q().setFromEuler(new THREE.Euler(0,rnd(0,6.28),0))),s:0,st:'dock',f:sys.key+'#'+k,t:'',w:r1(rnd(4,10)),dko:r3(dko)}),JSON.stringify(genStock(sys.stDefs[k].mult)),sys.key];
+}
+function applyNpcs(rows,keys){
+  const seen=new Set();
+  for(const r of rows){
+    if(typeof r.id!=='string')continue;seen.add(r.id);
+    let d;try{d=JSON.parse(r.data)}catch(e){continue}if(!d)continue;
+    if(r.kind==='b')applyBotRow(r,d);else applyMerRow(r,d);
+  }
+  for(let i=merchants.length-1;i>=0;i--){const m=merchants[i];if(m.id&&!seen.has(m.id)&&!m.ctl){if(tradeOpen&&curSt===m)closeTrade();freeMerchantMesh(m);m.mk.remove();merchants.splice(i,1)}} // flew out of sight
+  for(let i=bots.length-1;i>=0;i--){const b=bots[i];if(b.id&&!seen.has(b.id)&&keys.has(b.sys.key)&&b.sys.npcAsked&&!b.ctl&&b.row){scene.remove(b.g);scene.remove(b.beam);b.el.remove();b.mats.forEach(x=>x.dispose());bots.splice(i,1)}}
+  const ask=[];
+  for(const sys of loaded){ // a system nobody has visited yet: ask the database to create its miners and convoy
+    if(sys.npcAsked||!keys.has(sys.key))continue;sys.npcAsked=true;
+    sys.planets.forEach((p,pi)=>{const id=sys.key+'~b~'+pi;if(!seen.has(id))ask.push([id,sys.key,botStart(sys,pi),BOT_HP,'[]'])});
+    const id=sys.key+'~m';
+    if(sys.stDefs.length&&!seen.has(id)&&!merchants.some(m=>m.id===id)){const [d,st,at]=merStart(sys);ask.push([id,at,d,MER_HP,st])}
+  }
+  if(ask.length)stCall('npcspawn',[JSON.stringify(ask)]).then(()=>{net.t.npc=0}).catch(()=>{});
+}
+async function stNpc(){
+  if(net.busy.npc||!stOn())return;net.busy.npc=true;
+  try{
+    const keys=new Set(loaded.map(s=>s.key)),qs=[...keys].map(k=>"SELECT * FROM npc WHERE at = '"+k+"'");
+    qs.push("SELECT * FROM npc WHERE ctrl = '"+net.name+"'");
+    const res=await stSql(qs.join(';')),rows=new Map();
+    for(const x of res)for(const r of rowsOf(x))rows.set(r.id,r);
+    if(stOn())applyNpcs([...rows.values()],keys);
+  }catch(e){}finally{net.busy.npc=false}
+}
+async function stRocks(){
+  if(net.busy.rock||!stOn()||!loaded.length)return;net.busy.rock=true;
+  try{const res=await stSql(loaded.map(s=>"SELECT * FROM rock WHERE sys = '"+s.key+"'").join(';'));for(const x of res)applyRocks(rowsOf(x))}
+  catch(e){}finally{net.busy.rock=false}
+}
+function stNpcSend(){
+  if(!stOn())return;
+  if(rockPend.size&&!net.busy.rflush){
+    const list=[...rockPend.values()].map(e=>[e[0],e[1],e[2],Math.round(e[3]*100)/100,Math.round(e[4]*1000)/1000]);rockPend.clear();
+    net.busy.rflush=true;stCall('rockhits',[JSON.stringify(list)]).catch(()=>{}).finally(()=>{net.busy.rflush=false});
+  }
+  if(npcClaimQ.size&&!net.busy.claim){
+    const list=[...npcClaimQ];npcClaimQ.clear();
+    net.busy.claim=true;stCall('npcclaim',[JSON.stringify(list)]).then(()=>{net.t.npc=0}).catch(()=>{}).finally(()=>{net.busy.claim=false});
+  }
+  if(npcHitQ.size&&!net.busy.hits){
+    const list=[...npcHitQ.entries()];npcHitQ.clear();
+    net.busy.hits=true;stCall('npchits',[JSON.stringify(list)]).then(()=>{net.t.npc=0}).catch(()=>{}).finally(()=>{net.busy.hits=false});
+  }
+  if(net.busy.nsync)return;
+  const list=[],dirty=[],far=performance.now()-(net.farT||0)>2000;if(far)net.farT=performance.now();
+  for(const b of bots)if(b.ctl&&b.id)list.push([b.id,b.sys.key,botSer(b),b.reviving?1:0,null]);
+  for(const m of merchants)if(m.ctl&&m.id&&(far||m.p.distanceTo(pos)<MER_SHOW||m.stockDirty||m.reviving)){
+    list.push([m.id,merAt(m),merSer(m),m.reviving?1:0,m.stockDirty?JSON.stringify(m.stock):null]);if(m.stockDirty)dirty.push(m);
+  }
+  if(!list.length)return;
+  net.busy.nsync=true;
+  stCall('npcsync',[JSON.stringify(list)]).then(()=>dirty.forEach(m=>{m.stockDirty=false})).catch(()=>{}).finally(()=>{net.busy.nsync=false});
+}
+function dropLocalNpcs(){ // signing in: the offline miners and convoys give way to the shared ones
+  for(const sys of loaded){removeBots(sys);sys.npcAsked=false}
+  for(let i=merchants.length-1;i>=0;i--){const m=merchants[i];if(m.id)continue;if(tradeOpen&&curSt===m)closeTrade();freeMerchantMesh(m);m.mk.remove();merchants.splice(i,1)}
 }
 // ---- freighters and haulers: remembered by the database, run by their owner while online ----
 function claimFleetRow(r){
@@ -2064,8 +2313,8 @@ function update(dt,i){
     beam.material.color.setHex(canMine?MATS[tgt.userData.k].c:MATS[topLaser()].c); // cutting: that ore's colour; otherwise your best ore's colour
     beam.material.opacity=tgt?(canMine?.85:.35):.3;
     if(canMine&&cargo()<CAP){
-      const u=tgt.userData;u.hp-=40*dt;u.pd=(u.pd||0)+40*dt;giveYield(tgt);
-      tgt.scale.setScalar(u.s*(.55+.45*Math.max(0,u.hp/u.hp0)));
+      const u=tgt.userData;rockHit(tgt,40*dt);u.hp-=40*dt;u.pd=(u.pd||0)+40*dt;giveYield(tgt);
+      rockScale(tgt);
       sparkT-=dt;if(sparkT<=0){sparkT=.025;burst(end,MATS[u.k].c,6,65,1);burst(end,0xffffff,2,90,.6)}
       if(u.hp<=0)breakCube(tgt,true);
     }
@@ -2105,7 +2354,7 @@ function update(dt,i){
     for(const c of spheres){
       ssw.copy(c.position).sub(sp0);const st2=sl>0?clamp(ssw.dot(ssg)/sl,0,1):0;
       if(ssw.addScaledVector(ssg,-st2).length()<c.scale.x*.5+2){ // swept test so fast bullets can't skip small rocks
-        hit=true;c.userData.hp-=3;
+        hit=true;rockHit(c,3);c.userData.hp-=3;
         if(c.userData.hp<=0)breakCube(c,false);else{burst(b.position,0xffffff,7,55,1.3);burst(b.position,MATS[c.userData.k].c,5,45,1.1);shake=Math.min(.6,shake+.06)}
         break;
       }

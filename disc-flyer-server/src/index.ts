@@ -42,7 +42,7 @@ const depot = table(
   { name: 'depot', public: true },
   {
     post: t.string().primaryKey(), // "x,y,z#stationIndex"
-    data: t.string(), // JSON {player:[5],freighters:[5],haulers:[5]}
+    data: t.string(), // JSON {player:[5],freighters:[5],haulers:[5],miners:[5]}
   }
 );
 
@@ -71,7 +71,42 @@ const invites = table(
   }
 );
 
-const spacetimedb = schema({ player, drill, depot, fleet, invites });
+// Asteroids are generated the same way by every player from a seed. Only rocks someone has hit get a row:
+// `gen` counts how many times that rock slot has broken (each break makes a new rock), `dmg` is damage so far.
+const rock = table(
+  { name: 'rock', public: true },
+  {
+    id: t.string().primaryKey(), // "x,y,z|belt|n"
+    sys: t.string(), // solar system key, so players can fetch only the systems they have loaded
+    gen: t.u32(),
+    dmg: t.f64(),
+  }
+);
+
+// AI miners and merchant convoys. The online player nearest to one simulates it and writes `data`;
+// everyone else draws it from here. Hits, kills, stock and trading pauses are kept by the server.
+const npc = table(
+  { name: 'npc', public: true },
+  {
+    id: t.string().primaryKey(), // miners "x,y,z~b~planet", merchants "x,y,z~m"
+    kind: t.string(), // 'b' miner or 'm' merchant
+    at: t.string(), // key of the solar system grid cell it is in now
+    ctrl: t.string(), // name of the player simulating it
+    ts: t.f64(), // server ms of the last state write
+    data: t.string(), // JSON state written by the controller
+    hp: t.f64(),
+    hp0: t.f64(),
+    dead: t.bool(),
+    deadAt: t.f64(),
+    killer: t.string(),
+    kills: t.u32(), // goes up by one per kill, so the killer collects the loot exactly once
+    stock: t.string(), // merchants: JSON ore they carry
+    alert: t.f64(), // merchants: server ms until which they shoot back
+    hold: t.f64(), // merchants: server ms until which they wait for a trading player
+  }
+);
+
+const spacetimedb = schema({ player, drill, depot, fleet, invites, rock, npc });
 export default spacetimedb;
 
 const nowMs = (ctx: { timestamp: { microsSinceUnixEpoch: bigint } }) => Number(ctx.timestamp.microsSinceUnixEpoch / 1000n);
@@ -186,9 +221,10 @@ export const depotadd = spacetimedb.reducer(
   { post: t.string(), who: t.string(), k: t.u32(), n: t.i32() },
   (ctx, { post, who, k, n }) => {
     me(ctx);
-    if (!['player', 'freighters', 'haulers'].includes(who) || k > 4 || post.length > 50) throw new SenderError('Bad deposit');
+    if (!['player', 'freighters', 'haulers', 'miners'].includes(who) || k > 4 || post.length > 50) throw new SenderError('Bad deposit');
     const row = ctx.db.depot.post.find(post);
-    const data: Record<string, number[]> = row ? JSON.parse(row.data) : { player: [0, 0, 0, 0, 0], freighters: [0, 0, 0, 0, 0], haulers: [0, 0, 0, 0, 0] };
+    const data: Record<string, number[]> = row ? JSON.parse(row.data) : {};
+    if (!Array.isArray(data[who])) data[who] = [0, 0, 0, 0, 0];
     data[who][k] = Math.max(0, (data[who][k] || 0) + n);
     const json = JSON.stringify(data);
     if (row) ctx.db.depot.post.update({ post, data: json });
@@ -214,4 +250,144 @@ export const fleetearn = spacetimedb.reducer({ id: t.u32(), earned: t.f64(), tri
   const f = ctx.db.fleet.id.find(id);
   if (!f || f.owner !== p.nick || !fin(earned) || earned < f.earned) throw new SenderError('Not your ship');
   ctx.db.fleet.id.update({ ...f, earned, trips });
+});
+
+// ---- Shared asteroids ----
+// A batch of hits: JSON [[id, sys, gen, dmg, hp0], ...]. Hits on an older generation are ignored (that rock already broke).
+export const rockhits = spacetimedb.reducer({ data: t.string() }, (ctx, { data }) => {
+  me(ctx);
+  if (data.length > 20000) throw new SenderError('Too much at once');
+  const list = JSON.parse(data);
+  if (!Array.isArray(list)) throw new SenderError('Bad hits');
+  for (const h of list.slice(0, 200)) {
+    if (!Array.isArray(h)) continue;
+    const [id, sys, gen, dmg, hp0] = h;
+    if (typeof id !== 'string' || typeof sys !== 'string' || id.length > 60 || sys.length > 40 || !id.startsWith(sys + '|')) continue;
+    if (!fin(gen, dmg, hp0) || gen < 0 || dmg <= 0 || dmg > 1e5 || hp0 <= 0 || hp0 > 1e5) continue;
+    const row = ctx.db.rock.id.find(id) ?? ctx.db.rock.insert({ id, sys, gen: 0, dmg: 0 });
+    if (gen !== row.gen) continue;
+    const total = row.dmg + dmg;
+    if (total >= hp0 - 1e-6) ctx.db.rock.id.update({ ...row, gen: row.gen + 1, dmg: 0 });
+    else ctx.db.rock.id.update({ ...row, dmg: total });
+  }
+});
+
+// ---- Shared AI miners and merchants ----
+const NPC_ID = /^-?\d{1,3},-?\d{1,3},-?\d{1,3}~(b~\d{1,2}|m)$/;
+const KEY = /^-?\d{1,4},-?\d{1,4},-?\d{1,4}$/;
+
+// Create the ones a system should have, if nobody has yet. Existing ones are left alone (a merchant may be elsewhere).
+// JSON [[id, at, data, hp0, stock], ...]
+export const npcspawn = spacetimedb.reducer({ data: t.string() }, (ctx, { data }) => {
+  const p = me(ctx);
+  if (data.length > 40000) throw new SenderError('Too much at once');
+  const list = JSON.parse(data);
+  if (!Array.isArray(list)) throw new SenderError('Bad spawn');
+  const now = nowMs(ctx);
+  for (const n of list.slice(0, 40)) {
+    if (!Array.isArray(n)) continue;
+    const [id, at, d, hp0, stock] = n;
+    if (typeof id !== 'string' || !NPC_ID.test(id) || typeof at !== 'string' || !KEY.test(at)) continue;
+    if (typeof d !== 'string' || d.length > 1500 || typeof stock !== 'string' || stock.length > 200 || !fin(hp0) || hp0 <= 0 || hp0 > 1000) continue;
+    if (ctx.db.npc.id.find(id)) continue;
+    ctx.db.npc.insert({
+      id, kind: id.includes('~m') ? 'm' : 'b', at, ctrl: p.nick, ts: now, data: d, hp: hp0, hp0,
+      dead: false, deadAt: 0, killer: '', kills: 0, stock, alert: 0, hold: 0,
+    });
+  }
+});
+
+// The controller's state for the ones it simulates. JSON [[id, at, data, revive, stock|null], ...].
+// revive brings a dead one back once its respawn time has passed; stock is sent when a merchant reloads.
+export const npcsync = spacetimedb.reducer({ data: t.string() }, (ctx, { data }) => {
+  const p = me(ctx);
+  if (data.length > 60000) throw new SenderError('Too much at once');
+  const list = JSON.parse(data);
+  if (!Array.isArray(list)) throw new SenderError('Bad sync');
+  const now = nowMs(ctx);
+  for (const n of list.slice(0, 60)) {
+    if (!Array.isArray(n)) continue;
+    const [id, at, d, revive, stock] = n;
+    if (typeof id !== 'string' || typeof at !== 'string' || !KEY.test(at) || typeof d !== 'string' || d.length > 1500) continue;
+    const row = ctx.db.npc.id.find(id);
+    if (!row || row.ctrl !== p.nick) continue; // only the player running it may move it; others ask with npcclaim
+    const next = { ...row, ts: now, at, data: d };
+    if (revive && row.dead && now - row.deadAt >= (row.kind === 'm' ? 55_000 : 3_500)) {
+      next.dead = false; next.hp = row.hp0; next.alert = 0; next.hold = 0;
+    }
+    if (typeof stock === 'string' && stock.length <= 200) next.stock = stock;
+    ctx.db.npc.id.update(next);
+  }
+});
+
+// Ask to run some of them: JSON [id, ...]. Granted when nobody is running it (no update for 5 s, or its pilot went
+// offline) or when the asker is clearly nearer than its pilot, measured here so every player gets the same answer.
+const NPC_TAKE = 1500;
+export const npcclaim = spacetimedb.reducer({ data: t.string() }, (ctx, { data }) => {
+  const p = me(ctx);
+  if (data.length > 5000) throw new SenderError('Too much at once');
+  const list = JSON.parse(data);
+  if (!Array.isArray(list)) throw new SenderError('Bad claim');
+  const now = nowMs(ctx);
+  for (const id of list.slice(0, 60)) {
+    if (typeof id !== 'string') continue;
+    const row = ctx.db.npc.id.find(id);
+    if (!row || row.ctrl === p.nick) continue;
+    let grant = now - row.ts > 5_000;
+    if (!grant) {
+      const c = ctx.db.player.nick.find(row.ctrl);
+      if (!c || now - c.seen > 12_000) grant = true;
+      else {
+        let at: number[] | null = null;
+        try { const d = JSON.parse(row.data); if (Array.isArray(d.p) && d.p.length === 3 && fin(d.p[0], d.p[1], d.p[2])) at = d.p; } catch { at = null; }
+        if (at) {
+          const dist = (q: PlayerRow) => Math.hypot(q.px - at![0], q.py - at![1], q.pz - at![2]);
+          grant = dist(p) + NPC_TAKE < dist(c);
+        }
+      }
+    }
+    if (grant) ctx.db.npc.id.update({ ...row, ctrl: p.nick, ts: now });
+  }
+});
+
+// Shots that hit them: JSON [[id, dmg], ...]. The shot that finishes one makes the shooter its killer.
+export const npchits = spacetimedb.reducer({ data: t.string() }, (ctx, { data }) => {
+  const p = me(ctx);
+  if (data.length > 5000) throw new SenderError('Too much at once');
+  const list = JSON.parse(data);
+  if (!Array.isArray(list)) throw new SenderError('Bad hits');
+  const now = nowMs(ctx);
+  for (const h of list.slice(0, 50)) {
+    if (!Array.isArray(h)) continue;
+    const [id, dmg] = h;
+    if (typeof id !== 'string' || !fin(dmg) || dmg <= 0 || dmg > 500) continue;
+    const row = ctx.db.npc.id.find(id);
+    if (!row || row.dead) continue;
+    const hp = row.hp - dmg;
+    const next = { ...row, hp };
+    if (row.kind === 'm') { next.alert = now + 14_000; next.hold = 0; }
+    if (hp <= 0) { next.hp = 0; next.dead = true; next.deadAt = now; next.killer = p.nick; next.kills = row.kills + 1; }
+    ctx.db.npc.id.update(next);
+  }
+});
+
+// Buying from or selling to a merchant changes what it carries, for everyone.
+export const npctrade = spacetimedb.reducer({ id: t.string(), k: t.u32(), n: t.i32() }, (ctx, { id, k, n }) => {
+  me(ctx);
+  const row = ctx.db.npc.id.find(id);
+  if (!row || row.kind !== 'm' || row.dead || k > 4) throw new SenderError('No such merchant');
+  let st: number[];
+  try { st = JSON.parse(row.stock); } catch { st = [0, 0, 0, 0, 0]; }
+  if (!Array.isArray(st) || st.length !== 5) st = [0, 0, 0, 0, 0];
+  st[k] = Math.max(0, Math.round((+st[k] || 0) + n));
+  ctx.db.npc.id.update({ ...row, stock: JSON.stringify(st) });
+});
+
+// A player trading with a merchant asks it to wait a few more seconds.
+export const npchold = spacetimedb.reducer({ id: t.string() }, (ctx, { id }) => {
+  me(ctx);
+  const row = ctx.db.npc.id.find(id);
+  if (!row || row.kind !== 'm' || row.dead) return;
+  if (nowMs(ctx) < row.alert) return; // an attacked convoy won't stop for anyone
+  ctx.db.npc.id.update({ ...row, hold: nowMs(ctx) + 4_000 });
 });
