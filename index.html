@@ -165,7 +165,7 @@ const MATS=[
 const CAP=120;let credits=0;
 const hexc=c=>'#'+c.toString(16).padStart(6,'0');
 const inv=MATS.map(()=>0),invEl=[],popT=[],drillInv=MATS.map(()=>0);
-const DRILL_T=2.5,DRILL_CAP=60,MAXD=8; // one ore per 2.5 s, holds 60, up to 8 drills per planet
+const DRILL_T=2.5,DRILL_CAP=60,MAXD=8; // one ore per 2.5 s, holds 60, up to 8 drills per planet for each player
 let tradeTab=0,spWas=false,landNote='',landToastT=0;
 const laserOwned=MATS.map((m,k)=>k===0); // you start with an iron-only mining laser; the other ores are upgrades
 const laserCost=k=>Math.round(BASE[k]*120);
@@ -739,7 +739,7 @@ const INFO=()=>`<h3>Controls</h3><p>Change keys and buttons in Paused \u2192 Con
 <h3>Gravity</h3><p>Suns pull harder the closer you get, so thrust away before you fall in. Planets pull gently inside the orbit of their outermost moon.</p>
 <h3>Landing</h3><p>Hover level above a planet or moon and slow below about 90 u/s and the landing magnet pulls you down. Once landed you can spin and shoot but not move. Gas or up lifts off. Hitting a surface any other way, or a sun, bounces you off.</p>
 <h3>Trade posts</h3><p>Release the thrust inside a post's rings and you float along with it. Any thrust sets you free. The last tab of the trade panel is the post's inventory: everything dropped off there by you, your freighters and the AI miners.</p>
-<h3>Mining drills</h3><p>Every planet has one ore type, shown by the colour of its orbit line and in the landing prompt. Buy drills for each ore at a trade post (left/right switches to the drill shop), land on a planet of the matching type and press <b>${lbl('trade')}</b> to place one in front of you. Land near a drill and press it again to collect what it produced: one ore every 2.5 seconds, up to 60, even while you are away. Up to 8 drills per planet. Drills are not saved if you reload the page.</p>
+<h3>Mining drills</h3><p>Every planet has one ore type, shown by the colour of its orbit line and in the landing prompt. Buy drills for each ore at a trade post (left/right switches to the drill shop), land on a planet of the matching type and press <b>${lbl('trade')}</b> to place one in front of you. Land near a drill and press it again to collect what it produced: one ore every 2.5 seconds, up to 60, even while you are away. Each player can place up to 8 drills on every planet; other players' drills don't count against yours. Drills are not saved if you reload the page.</p>
 <h3>AI miners</h3><p>Every planet has a miner that stops next to a rock to mine it in its own system, sells at trade posts for ten seconds, then goes back out. They compete with you for ore. Bullets bend slightly toward a nearby miner you're roughly aiming at. Shoot one down (about ten bullet hits) to take its cargo plus a bonus. It respawns elsewhere in its system a few seconds later.</p>
 <h3>Merchants</h3><p>Large merchant ships sail between trade posts in different solar systems. They dock for a while, then head to a post in another system, and they slow down when you fly close so you can pull alongside. Get within about 90 units and press <b>${lbl('trade')}</b> to trade with one: you can sell ore at what the next post pays (minus a small cut) and buy from their hold at what their last post charged (plus a markup), which is a good way to find bargains. Moving away more than about 130 units closes the panel, and they hold still while you trade. Or shoot one (about 30 bullet hits): you take its cargo plus a 250 credit bounty, but once hit it flees at speed and returns fire, and each turret hit costs you 8 credits. A wrecked merchant returns to its home post after a minute.</p>
 <h3>Freighters</h3><p>Open a trade post and switch to the third tab (<b>${gn(4)}/${gn(5)}</b> or the left and right arrows) to buy a freighter for each ore type (Iron, Copper, Gold, Crystal, Void). The price follows the ore's value: 400 times its base price, and each extra freighter of the same type costs 1.6 times more, up to three per ore. An Iron freighter only hauls from Iron drills, and so on. Each one works on its own: it finds the solar system whose drills of its ore hold the most in total, flies to its fullest drill and lands beside it for 10 seconds to load up to 150 ore from the drills on that planet, then flies to that system\u2019s best-paying trade post for the cargo, spends 10 seconds there selling it (the money goes straight to you), and starts again. If every drill is empty it waits at its post. Freighters are never attacked and need no fuel.</p>
@@ -1386,9 +1386,10 @@ function landInteract(){
   }
   const k=pl.res;
   if(drillInv[k]<=0){note('You need a '+MATS[k].n+' drill \u00b7 buy one at a trade post');return}
-  if(pl.drills.length>=MAXD){note('No room for more drills on this planet');return}
+  const mine=pl.drills.filter(x=>!x.owner||x.owner===net.name); // the limit is per player: other players' drills never use up yours
+  if(mine.length>=MAXD){note('You already have '+MAXD+' drills on this planet');return}
   const fl=new V3(0,0,-1).applyQuaternion(landed.lq),dir=landed.lp.clone().addScaledVector(fl,6).normalize(),ppos=dir.clone().multiplyScalar(pl.rad);
-  if(pl.drills.some(x=>x.pos.distanceTo(ppos)<7)){note('Too close to another drill');return}
+  if(mine.some(x=>x.pos.distanceTo(ppos)<7)){note('Too close to another of your drills');return}
   const quat=new Q().setFromUnitVectors(new V3(0,1,0),dir);
   if(stOn()){ // placed in the shared world: it appears for everyone once the database has it
     const sys=loaded.find(sy=>sy.planets.includes(pl));if(!sys||placingDrill)return;

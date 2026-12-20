@@ -160,9 +160,10 @@ export const placedrill = spacetimedb.reducer(
     const p = me(ctx);
     if (a.k > 4 || a.planet > 12 || a.sys.length > 40) throw new SenderError('Bad drill');
     if (!fin(a.px, a.py, a.pz, a.qx, a.qy, a.qz, a.qw)) throw new SenderError('Bad drill');
-    let onPlanet = 0;
-    for (const d of ctx.db.drill.iter()) if (d.sys === a.sys && d.planet === a.planet) onPlanet++;
-    if (onPlanet >= 8) throw new SenderError('No room for more drills on this planet');
+    // The limit is per player and per planet: other players' drills never use up yours.
+    let mineHere = 0;
+    for (const d of ctx.db.drill.iter()) if (d.sys === a.sys && d.planet === a.planet && d.owner === p.nick) mineHere++;
+    if (mineHere >= 8) throw new SenderError('You already have 8 drills on this planet');
     ctx.db.drill.insert({
       id: 0, sys: a.sys, planet: a.planet, k: a.k, owner: p.nick,
       px: a.px, py: a.py, pz: a.pz, qx: a.qx, qy: a.qy, qz: a.qz, qw: a.qw,
@@ -203,7 +204,7 @@ export const buyfleet = spacetimedb.reducer(
     if (!['f', 'h'].includes(kind) || k > 4 || post > 3 || sys.length > 40) throw new SenderError('Bad ship');
     let same = 0;
     for (const f of ctx.db.fleet.iter()) if (f.owner === p.nick && f.kind === kind && f.k === k) same++;
-    if (same >= 3) throw new SenderError('Fleet limit reached');
+    if (same >= 3) throw new SenderError('Fleet limit reached'); // per player: 3 of each kind for each ore
     ctx.db.fleet.insert({ id: 0, owner: p.nick, kind, k, sys, post, earned: 0, trips: 0 });
   }
 );
