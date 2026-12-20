@@ -66,6 +66,12 @@ body:not(.hm1):not(.hm2) .mini{display:none!important}
 .pb{flex:none}.pb.row{display:flex;justify-content:space-between;gap:12px;padding:8px 14px;font-size:15px}.pb em{font-style:normal;color:var(--dim);font-size:14px}
 .pb{display:block;width:100%;padding:12px 16px;margin:7px 0;border-radius:8px;background:rgba(255,255,255,.07);color:var(--hud);border:2px solid transparent;font:inherit;font-size:17px;text-align:left;cursor:pointer}
 .pb.sel,.pb:hover{border-color:var(--accent);background:rgba(92,242,255,.16)}
+#tut{left:12px;top:calc(50% - 150px);width:min(290px,78vw);border-left:3px solid var(--accent);z-index:15;font-size:13.5px}
+#tut h4{margin:0 0 4px;font-size:15px;color:var(--accent)}
+#tut p{margin:0 0 6px}
+#tut .pg{color:#6dffb0;font-weight:700}
+#tut .ft{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:var(--dim)}
+#tut a{color:var(--dim);text-decoration:underline;cursor:pointer}
 #land{left:50%;bottom:calc(140px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:none;max-width:92vw;text-align:center}
 .bt{position:fixed;transform:translate(-50%,-100%);font-size:11px;pointer-events:none;text-shadow:0 0 4px #000;white-space:nowrap;display:none}
 #login{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:rgba(3,6,14,.82);backdrop-filter:blur(3px)}
@@ -898,6 +904,7 @@ const INFO=()=>`<h3>Controls</h3><p>Change keys and buttons in Paused \u2192 Con
 <h3>Keyboard</h3><p><b>${kn(B.gas.k)}</b> gas · <b>${kn(B.back.k)}</b> reverse · <b>${kn(B.up.k)}</b> up · <b>${kn(B.down.k)}</b> down · <b>${kn(B.pull.k)}/${kn(B.dive.k)}/${kn(B.turnL.k)}/${kn(B.turnR.k)}</b> pull up / dive / turn left / turn right · <b>${kn(B.rollL.k)}/${kn(B.rollR.k)}</b> roll · <b>${kn(B.lookU.k)}${kn(B.lookD.k)}${kn(B.lookL.k)}${kn(B.lookR.k)}</b> look</p>
 <p><b>${kn(B.fire.k)}</b> bullets · <b>${kn(B.laser.k)}</b> mining laser · <b>${kn(B.boost.k)}</b> hyperdrive · <b>${kn(B.hud.k)}</b> cycle HUD view · <b>${kn(B.trade.k)}</b> trade · <b>Esc</b> or <b>P</b> pause</p>
 <h3>Cockpit view</h3><p>Press <b>${lbl('view')}</b> (or pick View in the pause menu) to sit inside the ship. You look out through the canopy over the hull, with no crosshair: aim with the nose. The dashboard carries the HUD: cargo and credits on the left, a 3D compass, the speed dial with heading and what you are mining in the middle, the nearest contact, and your status on the right. The throttle lever moves with your thrust. The look controls turn your head. Press it again for the chase camera.</p>
+<h3>Tutorial</h3><p>A short tutorial runs on your first flight: fly, mine, sell, buy a drill and place it. Restart or skip it from <b>Tutorial</b> in the pause menu.</p>
 <h3>Sound</h3><p>Engine, weapons, mining, landings, trading and explosions all have sound. It starts after your first key press, click or tap. Pick <b>Sound</b> in the pause menu to choose High, Medium, Low or Off.</p>
 <h3>HUD views</h3><p>${lbl('hud')} cycles three views. <b>1</b> blank. <b>2</b> inventory box with cargo and credits, orbit lines, system, trade post and planet markers, plus a 3D compass and a viewer for the nearest trade post, which blinks on the compass. <b>3</b> flight view: transparent speed dial with peak marker, bot name tags, 3D compass (N, E, S, W, sun and nearest trade post), a viewer for the nearest miner, which blinks on the compass, plus the mining target readout and trade and landing prompts.</p>
 <h3>Mining and trading</h3><p>Aim at a sphere and hold the laser to mine it. You start with an iron-only laser: buy an upgrade for each other ore on the fifth trade tab. The beam shows the colour of the ore it is cutting, or your most valuable ore when it is not on a rock. Bullets only chip rocks and give no ore. Cargo holds 120 units. Fly into a trade post (within about 48 units) and open trade to sell ore. The game keeps running while you trade, so stay close: drift more than about 70 units from the post and the panel closes. Prices differ between posts, so haul ore to where it pays best.</p>
@@ -914,9 +921,9 @@ const INFO=()=>`<h3>Controls</h3><p>Change keys and buttons in Paused \u2192 Con
 <h3>Suns</h3><p>Suns pull hard as you get close, and touching one destroys your ship. You watch the explosion, then respawn next to the nearest trade post with an empty hold and 30% fewer credits. Your drills and freighters are not affected.</p>`;
 function pItems(){
   if(pview==='info')return[['Back',()=>{pview='menu';psel=2}]];
-  if(pview==='quit')return[['Cancel',()=>{pview='menu';psel=5}],['Quit game',doQuit]];
+  if(pview==='quit')return[['Cancel',()=>{pview='menu';psel=6}],['Quit game',doQuit]];
   if(pview==='controls')return ACT.map((a,n)=>['<span>'+a[1]+'</span><em>'+(listen===n?'press a key'+(DEF[a[0]].g!=null?' or button':'')+'\u2026':bindTxt(a[0]))+'</em>',()=>{listen=n}]).concat([['Reset to defaults',resetBinds],['Back',()=>{pview='menu';psel=1}]]);
-  return[['Resume',togglePause],['Controls',()=>{pview='controls';psel=0}],['Info',()=>{pview='info';psel=0}],['View \u00b7 '+(fpView?'Cockpit':'Chase'),()=>setView(!fpView)],['Sound \u00b7 '+VOLN[sfxVolI],()=>{audioWake();setVolume(sfxVolI+1)}],['Quit',()=>{pview='quit';psel=0}]];
+  return[['Resume',togglePause],['Controls',()=>{pview='controls';psel=0}],['Info',()=>{pview='info';psel=0}],['View \u00b7 '+(fpView?'Cockpit':'Chase'),()=>setView(!fpView)],['Sound \u00b7 '+VOLN[sfxVolI],()=>{audioWake();setVolume(sfxVolI+1)}],[tutStep>=0?'Tutorial \u00b7 Skip':'Tutorial \u00b7 Restart',()=>{if(tutStep>=0)tutFinish();else{tutStart();togglePause()}}],['Quit',()=>{pview='quit';psel=0}]];
 }
 function renderPause(){
   const it=pItems();
@@ -936,7 +943,7 @@ function pauseMove(d){
   if(pview==='info'){const e=document.getElementById('pinfo');if(e)e.scrollTop+=d*90;return}
   const n=pItems().length;psel=(psel+d+n)%n;sfx.click();renderPause();
 }
-function pauseBack(){if(pview==='menu')togglePause();else{psel=pview==='quit'?5:pview==='controls'?1:2;pview='menu';renderPause()}}
+function pauseBack(){if(pview==='menu')togglePause();else{psel=pview==='quit'?6:pview==='controls'?1:2;pview='menu';renderPause()}}
 function pauseNav(inp,P){
   if(inp.dUp&&!P.dUp)pauseMove(-1);
   if(inp.dDown&&!P.dDown)pauseMove(1);
@@ -2027,6 +2034,55 @@ function renderCockpit(dt){
 }
 document.body.classList.toggle('fp',fpView);
 
+// ---- Opening tutorial: a few short steps for a first flight. Each ticks off when you do it; a marker shows where to go.
+// Skip it from the card or the pause menu; restart it from the pause menu. ----
+const tutEl=document.createElement('div');tutEl.id='tut';tutEl.className='hud';tutEl.style.display='none';document.body.appendChild(tutEl);
+const tutMk=mkMarker(0x6dffb0,true);tutMk.style.display='none';
+let tutStep=-1,tutT=0,tutBase=null,tutHtml='',tutDone=false;
+try{tutDone=localStorage.getItem('discflyer.tut')==='done'}catch(e){}
+const homeSys=()=>systems.get('0,0,0');
+const ownDrills=()=>{let n=0;const h=homeSys();if(h)for(const p of h.planets)for(const d of p.drills)if(!d.owner||d.owner===net.name)n++;return n};
+const nearestPost=()=>{let b=null,bd=1e18;for(const st of stations){const d=st.g.position.distanceTo(pos);if(d<bd){bd=d;b=st}}return b};
+function tutRock(){ // the nearest rock your lasers can cut
+  let b=null,bd=3500;for(const c of spheres){const u=c.userData;if(!laserOwned[u.k]||!(u.hp>0))continue;const d=c.position.distanceTo(pos);if(d<bd){bd=d;b=c}}return b;
+}
+function tutDrillPlanet(){const h=homeSys();if(!h)return null;const k=drillInv.findIndex(n=>n>0);return k<0?null:h.planets.find(p=>p.res===k)||null}
+const steer=()=>[B.dive.k,B.turnL.k,B.pull.k,B.turnR.k].map(kn).join('');
+const TUT=[
+  {t:'Fly',start(){tutBase=pos.clone()},
+   x:()=>`Hold <b>${lbl('gas')}</b> to thrust. Steer with the left stick or <b>${steer()}</b>, roll with <b>${lbl('rollL')}</b> / <b>${lbl('rollR')}</b>, look around with the right stick or arrows.`,
+   p:()=>'Distance flown '+Math.min(200,Math.round(pos.distanceTo(tutBase)))+' / 200',done:()=>pos.distanceTo(tutBase)>=200},
+  {t:'Mine an asteroid',start(){tutBase=cargo()},
+   x:()=>`Point your nose at a rock and hold <b>${lbl('laser')}</b>. You start with the iron laser, so look for grey iron rocks; other ores need laser upgrades from a trade post.`,
+   p:()=>'Ore mined '+Math.min(10,cargo()-tutBase)+' / 10',to:()=>{const c=tutRock();return c&&[c.position,'Rock to mine']},done:()=>cargo()-tutBase>=10},
+  {t:'Sell your ore',start(){tutBase=credits},
+   x:()=>`Fly to the trade post and float inside its rings, then press <b>${lbl('trade')}</b>. Hold <b>A</b> / <b>Space</b> to sell one at a time, or <b>X</b> / <b>Enter</b> to sell all of the selected ore.`,
+   to:()=>{const s=nearestPost();return s&&[s.g.position,s.name]},done:()=>credits>tutBase},
+  {t:'Buy a drill',start(){},
+   x:()=>`Drills mine a planet for you while you fly. In the trade post, press <b>\u2190</b> / <b>\u2192</b> (or <b>LB</b> / <b>RB</b>) for the drill shop and buy one. Your home system has a planet for every ore; an iron drill costs ${drillCost(0)}.`,
+   p:()=>credits<drillCost(0)?'Credits '+credits+' / '+drillCost(0)+' \u00b7 mine and sell a bit more':'You can afford a drill',
+   to:()=>{const s=nearestPost();return s&&[s.g.position,s.name]},done:()=>drillInv.some(n=>n>0)},
+  {t:'Place your drill',start(){tutBase=ownDrills()},
+   x:()=>{const p=tutDrillPlanet();return `Fly to <b>${p?p.name:'the matching planet'}</b>${p?' ('+MATS[p.res].n+')':''}. Come in slow with the disc level over the surface and the landing magnet sets you down. Then press <b>${lbl('trade')}</b> to place the drill.`},
+   to:()=>{const p=tutDrillPlanet();return p&&p.mesh&&[p.mesh.position,p.name]},done:()=>ownDrills()>tutBase},
+  {t:'You are all set',start(){},
+   x:()=>`Your drill fills up over time: land next to it and press <b>${lbl('trade')}</b> to collect. <b>${lbl('fire')}</b> fires bullets at rocks and AI miners, <b>${lbl('boost')}</b> is hyperdrive for long trips, and keep clear of suns: their pull is strong. The pause menu has controls and more info.`,
+   done:()=>tutT>16},
+];
+function tutStart(){tutDone=false;tutGo(0)}
+function tutGo(i){tutStep=i;tutT=0;tutHtml='';if(TUT[i]){TUT[i].start();tutEl.style.display='block'}else tutFinish()}
+function tutFinish(){tutDone=true;tutStep=-1;tutEl.style.display='none';tutMk.style.display='none';try{localStorage.setItem('discflyer.tut','done')}catch(e){}}
+tutEl.addEventListener('click',e=>{if(e.target&&e.target.dataset.skip!=null)tutFinish()});
+function tutFrame(dt){
+  if(tutDone){if(tutStep>=0)tutFinish();return}
+  if(tutStep<0){if(loginEl.style.display!=='none'||paused)return;tutGo(0)} // first flight: begins once the sign-in screen is closed
+  const s=TUT[tutStep];tutT+=dt;
+  if(dying<=0&&s.done()){sfx.collect();tutGo(tutStep+1);return}
+  const last=tutStep===TUT.length-1,h='<h4>'+s.t+'</h4><p>'+s.x()+'</p>'+(s.p?'<p class="pg">'+s.p()+'</p>':'')+
+    '<div class="ft"><span>'+(last?'Tutorial done':'Step '+(tutStep+1)+' of '+(TUT.length-1))+'</span><a data-skip>'+(last?'Close':'Skip tutorial')+'</a></div>';
+  if(h!==tutHtml){tutHtml=h;tutEl.innerHTML=h}
+  const to=s.to&&s.to();if(to){const d=to[0].distanceTo(pos);marker(tutMk,to[0],to[1]+' \u00b7 '+fmt(d),d,1e9)}else tutMk.style.display='none';
+}
 // ---- Online: SpacetimeDB (persistent shared world). Sign in with a name, no password; everyone who signs in is a friend. ----
 // Talks to the database over its HTTP API (no build step needed, works from a static GitHub Pages file).
 // Set these two to your published database, or override with ?db=NAME and &host=URL in the page address.
@@ -2109,6 +2165,7 @@ function restoreFromRow(r){
     for(let k=0;k<MATS.length;k++){inv[k]=Math.max(0,Math.floor(+a[k]||0));drillInv[k]=Math.max(0,Math.floor(+b[k]||0));laserOwned[k]=k===0||!!((r.lasers>>k)&1)}
   }catch(e){}
   net.lastSaved=snapState();refreshUI();
+  if(credits>0||cargo()>0||drillInv.some(n=>n>0))tutFinish(); // returning player: no tutorial
   if(r.spawned&&[r.px,r.py,r.pz,r.qx,r.qy,r.qz,r.qw].every(Number.isFinite)){
     teleportTo(new V3(r.px,r.py,r.pz),new Q(r.qx,r.qy,r.qz,r.qw).normalize(),true);
   }
@@ -2786,7 +2843,7 @@ function loop(t){
     update(dt,fi);
   }
   if(inp.pressed&&inp.pressed.length&&(!AC||AC.state!=='running'))audioWake();
-  audioFrame(dt);
+  audioFrame(dt);tutFrame(dt);
   pumpTex(4);
   if(fpOn())renderCockpit(dt);
   renderer.render(scene,camera);
