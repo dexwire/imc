@@ -154,13 +154,21 @@ export const sync = spacetimedb.reducer(
   }
 );
 
+// Five whole, non-negative counts: anything else (a broken number arrives as null) is stored as 0.
+const counts = (json: string) => {
+  let a: unknown;
+  try { a = JSON.parse(json); } catch { a = null; }
+  const l = Array.isArray(a) ? a : [];
+  return JSON.stringify([0, 1, 2, 3, 4].map(k => { const v = Number(l[k]); return Number.isFinite(v) && v > 0 ? Math.floor(v) : 0; }));
+};
+
 // Your progress: credits, cargo, drills in hand and laser upgrades.
 export const savestate = spacetimedb.reducer(
   { credits: t.f64(), inv: t.string(), drills: t.string(), lasers: t.u32() },
   (ctx, a) => {
     const p = me(ctx);
     if (!fin(a.credits) || a.credits < 0 || a.inv.length > 200 || a.drills.length > 200) throw new SenderError('Bad state');
-    ctx.db.player.owner.update({ ...p, credits: a.credits, inv: a.inv, drills: a.drills, lasers: a.lasers, seen: nowMs(ctx) });
+    ctx.db.player.owner.update({ ...p, credits: a.credits, inv: counts(a.inv), drills: counts(a.drills), lasers: a.lasers, seen: nowMs(ctx) });
   }
 );
 

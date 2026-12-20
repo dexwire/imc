@@ -255,10 +255,11 @@ const laserOwned=MATS.map((m,k)=>k===0); // you start with an iron-only mining l
 const laserCost=k=>Math.round(BASE[k]*120);
 const topLaser=()=>{for(let k=MATS.length-1;k>=0;k--)if(laserOwned[k])return k;return 0};
 const drillCost=k=>Math.round(BASE[k]*75);
-const drillStored=d=>Math.min(DRILL_CAP,Math.floor(Math.max(0,time-d.t0)/DRILL_T));
+const drillStored=d=>Number.isFinite(d.t0)?Math.min(DRILL_CAP,Math.floor(Math.max(0,time-d.t0)/DRILL_T)):0;
 const cargo=()=>inv.reduce((a,b)=>a+b,0);
-function refreshUI(){if(invOpen)renderInv();if(tradeOpen)renderTrade()}
-function addInv(k,n){if(n<=0)return;inv[k]+=n;refreshUI()}
+function refreshUI(){for(let k=0;k<MATS.length;k++){if(!Number.isFinite(inv[k]))inv[k]=0;if(!Number.isFinite(drillInv[k]))drillInv[k]=0}if(!Number.isFinite(credits))credits=0; // mend any bad number
+  if(invOpen)renderInv();if(tradeOpen)renderTrade()}
+function addInv(k,n){if(!(n>0))return;inv[k]=(Number.isFinite(inv[k])?inv[k]:0)+Math.floor(n);refreshUI()}
 const sphereMats=MATS.map(m=>new THREE.MeshStandardMaterial({color:m.c,emissive:m.c,emissiveIntensity:m.e*.45,roughness:.9,metalness:.1,flatShading:true,vertexColors:true}));
 let invOpen=false,spheresMined=0,tradeOpen=false,curSt=null,dockSt=null,selK=0,sellT=0,prev={};
 const tradeEl=document.getElementById('trade'),dockEl=document.getElementById('dock');
@@ -824,10 +825,10 @@ const stg=new THREE.BufferGeometry();stg.setAttribute('position',new THREE.Buffe
 const stars=new THREE.Points(stg,new THREE.PointsMaterial({color:0xffffff,size:1.6,sizeAttenuation:false,fog:false,transparent:true,opacity:.8,depthWrite:false}));
 stars.frustumCulled=false;scene.add(stars);
 // ---- Dust ----
-const DN=500,DR=70,dpos=new Float32Array(DN*3);
+const DN=150,DR=70,dpos=new Float32Array(DN*3);
 for(let i=0;i<DN*3;i++)dpos[i]=rnd(-DR,DR);
 const dg=new THREE.BufferGeometry();dg.setAttribute('position',new THREE.BufferAttribute(dpos,3));
-const dust=new THREE.Points(dg,new THREE.PointsMaterial({color:0xbfe6ff,size:.5,transparent:true,opacity:.7}));
+const dust=new THREE.Points(dg,new THREE.PointsMaterial({color:0xbfe6ff,size:.4,transparent:true,opacity:.45,depthWrite:false}));
 dust.frustumCulled=false;scene.add(dust);
 
 // ---- Input ----
@@ -2068,7 +2069,9 @@ async function stSql(q){ // the server takes one statement per request, so run e
 function rowsOf(res){ // turn the SQL result (schema + rows of arrays) into plain objects
   if(!res)return [];
   const cols=((res.schema&&res.schema.elements)||[]).map(e=>{const n=e.name;return n&&typeof n==='object'?n.some:n});
-  return (res.rows||[]).map(row=>{if(!Array.isArray(row))return row;const o={};cols.forEach((c,i)=>{o[c]=row[i]});return o});
+  // the database spells some column names in snake case (t0 comes back as t_0, deadAt as dead_at): give each row both spellings
+  const alias=cols.map(c=>typeof c==='string'&&c.includes('_')?c.replace(/_([a-z0-9])/g,(m,x)=>x.toUpperCase()):null);
+  return (res.rows||[]).map(row=>{if(!Array.isArray(row))return row;const o={};cols.forEach((c,i)=>{o[c]=row[i];if(alias[i]&&!(alias[i] in o))o[alias[i]]=row[i]});return o});
 }
 
 // ---- sign in ----
@@ -2567,6 +2570,9 @@ netUI();
 function update(dt,i){
   time+=dt;animateSuns();
   updateWorld(dt);trackBodies(dt);deathStep(dt);
+  // ride along with the trade post you float in: done before flight and camera, so the ship never lags its post by a frame
+  if(carrySt&&!stations.includes(carrySt))carrySt=null;
+  for(const st of stations){if(!st.last)st.last=st.g.position.clone();bcc.copy(st.g.position).sub(st.last);st.last.copy(st.g.position);if(carrySt===st)pos.add(bcc)}
   const r=(a,ang)=>{tmp.setFromAxisAngle(a,ang);q.multiply(tmp)};
   if(landed)landedStep(dt,i,r);else{r(X,i.ly*1.7*dt);r(Y,-i.lx*1.5*dt);r(Z,i.roll*3.4*dt);q.normalize()}
   const fwd=new V3(0,0,-1).applyQuaternion(q),upv=new V3(0,1,0).applyQuaternion(q);
@@ -2613,20 +2619,21 @@ function update(dt,i){
   camera.fov+=((72+Math.min(34,speed*.1)+camPush*9)-camera.fov)*Math.min(1,dt*6);camera.updateProjectionMatrix();stars.position.copy(camera.position);
   }
 
-  // find what the disc is aiming at
+  // find what the disc is aiming at; in the cockpit the line runs from your eyes, so what you mine sits in the middle of the view
+  const fpAimOn=fpOn(),aimO=fpAimOn?EYE.clone().applyQuaternion(q).add(pos):pos;
   let tgt=null,tt=1e9;
   for(const c of spheres){
-    const d=c.position.clone().sub(pos),t=d.dot(fwd),rad=c.scale.x*.52;
+    const d=c.position.clone().sub(aimO),t=d.dot(fwd),rad=c.scale.x*.52;
     if(t<0||t-rad>LR)continue;
     if(d.addScaledVector(fwd,-t).length()<rad&&t<tt){tt=t;tgt=c}
   }
-  const muzzle=pos.clone().add(new V3(0,-.5,-2.6).applyQuaternion(q));
+  const muzzle=fpAimOn?aimO.clone().add(new V3(0,-.42,-1.5).applyQuaternion(q)):pos.clone().add(new V3(0,-.5,-2.6).applyQuaternion(q)); // cockpit: rises from just behind the dashboard
 
   // mining laser
   laserState=i.laser?(tgt&&laserOwned[tgt.userData.k]&&cargo()<CAP?2:1):0;
   if(i.laser){
-    const end=tgt?pos.clone().addScaledVector(fwd,Math.max(3,tt-tgt.scale.x*.5)):muzzle.clone().addScaledVector(fwd,120);
-    const len=end.distanceTo(muzzle),w=1+.4*Math.sin(time*50);
+    const end=tgt?aimO.clone().addScaledVector(fwd,Math.max(3,tt-tgt.scale.x*.5)):muzzle.clone().addScaledVector(fwd,120);
+    const len=end.distanceTo(muzzle),w=(1+.4*Math.sin(time*50))*(fpAimOn?.4:1); // thinner from the cockpit, where it starts close to your eyes
     beam.visible=true;beam.position.copy(muzzle).add(end).multiplyScalar(.5);beam.lookAt(end);
     beam.scale.set(w,w,len);
     const canMine=tgt&&laserOwned[tgt.userData.k];
@@ -2701,14 +2708,11 @@ function update(dt,i){
   // stations: wrap, markers, docking range
   camera.updateMatrixWorld();dockSt=null;let dockD=1e9;
   const fly=Math.max(i.gas,i.boost,i.back,i.up,i.down)>.2;
-  if(carrySt&&!stations.includes(carrySt))carrySt=null;
   for(const st of stations){
     st.g.rotation.y+=dt*.3;st.g.rotation.z+=dt*.15;
     const dist=st.g.position.distanceTo(pos);
-    // inside the rings with no thrust: float along with the trade post until the player flies again
-    if(!st.last)st.last=st.g.position.clone();
-    bcc.copy(st.g.position).sub(st.last);st.last.copy(st.g.position);
-    if(carrySt===st){pos.add(bcc);if(fly||dist>26)carrySt=null}
+    // inside the rings with no thrust: float along with the trade post (moved above) until the player flies again
+    if(carrySt===st){if(fly||dist>26)carrySt=null}
     else if(!carrySt&&!fly&&!landed&&dist<20)carrySt=st;
     if(dist<48&&dist<dockD){dockD=dist;dockSt=st}
     marker(st.el,st.g.position,st.name+' · '+fmt(dist),dist,9000);
