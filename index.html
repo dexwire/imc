@@ -12,7 +12,6 @@ html,body{height:100%;margin:0;background:#060b1a;overflow:hidden;font-family:"T
 body>canvas{display:block;position:fixed;inset:0;width:100%;height:100%;z-index:0}
 .hud,.mk,.bt,#cross{z-index:10}
 .hud{position:fixed;background:var(--panel);border-radius:10px;padding:8px 12px;font-size:14px;line-height:1.5;backdrop-filter:blur(4px)}
-#inv{top:calc(10px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);display:flex;gap:6px;padding:6px;max-width:96vw;flex-wrap:wrap;justify-content:center}
 .chip{display:flex;align-items:center;gap:7px;padding:4px 10px;border-radius:7px;background:rgba(255,255,255,.06);transition:transform .15s,background .15s}
 .chip.pop{transform:scale(1.12);background:rgba(255,255,255,.22)}
 .chip i{width:12px;height:12px;border-radius:3px;display:block}
@@ -20,8 +19,6 @@ body>canvas{display:block;position:fixed;inset:0;width:100%;height:100%;z-index:
 .chip b{font-size:18px;min-width:1.6ch;text-align:right}
 #stats{bottom:calc(12px + env(safe-area-inset-bottom,0px));right:12px;text-align:right;font-size:13px;color:var(--dim)}
 #stats b{font-size:24px;color:var(--accent)}
-#help{bottom:calc(12px + env(safe-area-inset-bottom,0px));left:12px;color:var(--dim);font-size:13px}
-#help span{color:var(--hud);font-weight:700}
 #cross{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:var(--accent);opacity:.7;pointer-events:none}
 #tgt{position:fixed;left:50%;top:calc(50% + 22px);transform:translateX(-50%);padding:3px 10px;font-size:13px;display:none;white-space:nowrap}
 #invp,#trade{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);min-width:min(360px,90vw);display:none;padding:16px 20px;background:rgba(6,12,26,.88)}
@@ -71,7 +68,6 @@ body:not(.hm1):not(.hm2) .mini{display:none!important}
 .pb.sel,.pb:hover{border-color:var(--accent);background:rgba(92,242,255,.16)}
 #land{left:50%;bottom:calc(140px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:none;max-width:92vw;text-align:center}
 .bt{position:fixed;transform:translate(-50%,-100%);font-size:11px;pointer-events:none;text-shadow:0 0 4px #000;white-space:nowrap;display:none}
-@media (max-width:700px){#help{display:none}}
 #login{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:rgba(3,6,14,.82);backdrop-filter:blur(3px)}
 #login .panel{background:rgba(6,12,26,.95);border-radius:14px;padding:22px 26px;width:min(380px,92vw)}
 #login h2{margin:0 0 8px;color:var(--accent);font-size:22px}
@@ -165,7 +161,7 @@ const MATS=[
   {n:'Void',c:0xb388ff,w:6,e:.5}];
 const CAP=120;let credits=0;
 const hexc=c=>'#'+c.toString(16).padStart(6,'0');
-const inv=MATS.map(()=>0),invEl=[],popT=[],drillInv=MATS.map(()=>0);
+const inv=MATS.map(()=>0),drillInv=MATS.map(()=>0);
 const DRILL_T=2.5,DRILL_CAP=60,MAXD=8; // one ore per 2.5 s, holds 60, up to 8 drills per planet for each player
 let tradeTab=0,spWas=false,landNote='',landToastT=0;
 const laserOwned=MATS.map((m,k)=>k===0); // you start with an iron-only mining laser; the other ores are upgrades
@@ -259,7 +255,6 @@ function openTrade(){
   tradeEl.style.display='block';beam.visible=false;tgtEl.style.display='none';dockEl.style.display='none';renderTrade();
 }
 function closeTrade(){tradeOpen=false;tradeEl.style.display='none'}
-function toggleTrade(){tradeOpen?closeTrade():openTrade()}
 function selMove(d){selK=(selK+d+MATS.length)%MATS.length;renderTrade()}
 function sell(n){
   const k=selK;let c=Math.min(n,inv[k]);
@@ -275,7 +270,6 @@ const model=new THREE.Group();disc.add(model);
 const topMat=new THREE.MeshStandardMaterial({color:0xdfe8f2,metalness:.75,roughness:.28,side:THREE.DoubleSide});
 const belMat=new THREE.MeshStandardMaterial({color:0x2a3340,metalness:.8,roughness:.35,side:THREE.DoubleSide});
 const glowMat=new THREE.MeshBasicMaterial({color:0x5cf2ff});
-const emitMat=new THREE.MeshBasicMaterial({color:0x5cf2ff,transparent:true,opacity:.8,side:THREE.DoubleSide});
 const nozMat=new THREE.MeshBasicMaterial({color:0xff9a3c});
 const yTop=r=>.32*Math.pow(1-Math.pow(r/2.2,2.2),.55),yBot=r=>-.26*Math.pow(1-Math.pow(r/2.2,2),.6);
 {
@@ -328,7 +322,7 @@ function makeRock(seed){
 const ROCKGEO=[1,2,3,4,5,6].map(k=>makeRock(k*7919));
 function hstr(str){let h=2166136261;for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0} // seed from a text id
 function mulberry(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
-function hash3(x,y,z){let h=Math.imul(x,374761393)^Math.imul(y,668265263)^Math.imul(z,1274126177);h=Math.imul(h^(h>>>13),1103515245);return h^(h>>>16)}
+function sysHash(x,y,z){let h=Math.imul(x,374761393)^Math.imul(y,668265263)^Math.imul(z,1274126177);h=Math.imul(h^(h>>>13),1103515245);return h^(h>>>16)}
 const ROMAN=['I','II','III','IV','V','VI','VII'];
 const SYL=['ka','ro','ven','tis','lum','or','xa','dru','mel','zan','phi','que','ar','nes'];
 const STN=['Haven','Dredge','Kite','Ember','Lantern','Anvil','Drift','Beacon','Harbor','Foundry'];
@@ -347,7 +341,7 @@ const STC=[0x5cf2ff,0xff9a3c,0x6dffb0,0xff6b9a,0xffd166,0xb388ff];
 let nearSys=null;
 
 function genSystem(cx,cy,cz){
-  const rng=mulberry(hash3(cx,cy,cz)),R=(a,b)=>a+rng()*(b-a),pick=a=>a[Math.floor(rng()*a.length)];
+  const rng=mulberry(sysHash(cx,cy,cz)),R=(a,b)=>a+rng()*(b-a),pick=a=>a[Math.floor(rng()*a.length)];
   const origin=!cx&&!cy&&!cz;
   if(!origin&&rng()<.18)return null; // empty space
   const center=origin?new V3(0,0,-2600):new V3(cx*C+R(-2000,2000),cy*C+R(-2000,2000),cz*C+R(-2000,2000));
@@ -495,11 +489,6 @@ function moonTex(m){
     const s=(.68+.5*fbm3(dx*3,dy*3,dz*3,sd,4))*(.9+.2*fbm3(dx*9,dy*9,dz*9,sd+4,3))*craterShade(cr,dx,dy,dz);
     o[0]=base[0]*s;o[1]=base[1]*s;o[2]=base[2]*s;
   },hexc(m.col));
-}
-function bandTex(col){
-  const cv=document.createElement('canvas');cv.width=8;cv.height=128;const g=cv.getContext('2d'),base=new THREE.Color(col);
-  for(let y=0;y<128;y+=4){g.fillStyle='#'+base.clone().multiplyScalar(.55+Math.random()*.45).getHexString();g.fillRect(0,y,8,4)}
-  return new THREE.CanvasTexture(cv);
 }
 function moonMesh(m){
   const geo=new THREE.IcosahedronGeometry(m.rad,3),pa=geo.attributes.position,v=new V3();
@@ -866,10 +855,10 @@ function breakCube(c,mined){
 }
 
 // ---- AI bots: roam, mine spheres, haul ore to stations ----
-const BOT_CAP=45,BOTS_DEF=[['Rook',0xff6b6b],['Juno',0x7ae582],['Pike',0xffd166],['Vega',0xb388ff],['Mox',0xf78c6b]];
-const botBodyGeo=new THREE.CylinderGeometry(2.2,2.2,.35,24),botRimGeo=new THREE.TorusGeometry(2.2,.16,8,32);
-const botDomeGeo=new THREE.SphereGeometry(1,16,8,0,Math.PI*2,0,Math.PI/2),botNoseGeo=new THREE.ConeGeometry(.35,1,8);
-const botNoseMat=new THREE.MeshBasicMaterial({color:0xff9a3c}),botBodyMat=new THREE.MeshStandardMaterial({color:0xcfd8e3,metalness:.7,roughness:.35});
+const BOT_CAP=45;
+const botRimGeo=new THREE.TorusGeometry(2.2,.16,8,32);
+const botDomeGeo=new THREE.SphereGeometry(1,16,8,0,Math.PI*2,0,Math.PI/2);
+const botBodyMat=new THREE.MeshStandardMaterial({color:0xcfd8e3,metalness:.7,roughness:.35});
 const tmpM=new THREE.Matrix4(),desQ=new Q(),UPV=new V3(0,1,0);
 const bSph=new THREE.SphereGeometry(1,20,12),bCyl=new THREE.CylinderGeometry(1,1,1,14),bBox=new THREE.BoxGeometry(1,1,1),bCone=new THREE.ConeGeometry(1,1,12);
 const bDarkMat=new THREE.MeshStandardMaterial({color:0x3a4350,metalness:.6,roughness:.5}),bEngMat=new THREE.MeshBasicMaterial({color:0xffb347});
@@ -892,7 +881,7 @@ function makeBotModel(rimMat,domeMat){ // mining drone: fixed hull with canopy, 
 }
 const BOT_NAMES=['Rook','Juno','Pike','Vega','Mox','Tarn','Ibex','Orla','Kestrel','Dune','Nova','Ferro','Lyra','Quill'];
 const BOT_COLS=[0xff6b6b,0x7ae582,0xffd166,0xb388ff,0xf78c6b,0x6bd5ff,0xff8fd8,0xc6ff6b];
-const bots=[],BOT_HP=40,BOT_HIT=4,BOT_BONUS=50;let botN=0;
+const bots=[],BOT_HP=40,BOT_HIT=4,BOT_BONUS=50;
 function hitBot(b,pt){
   burst(pt,0xffffff,8,60,1.3);burst(pt,b.col,6,50,1.1);shake=Math.min(.6,shake+.15);
   if(stOn()&&b.id){npcHit(b.id,BOT_HIT);return} // online the database keeps its hull, so every player's shots count
@@ -913,7 +902,7 @@ function respawnBot(b){ // reappear somewhere in its own solar system
   b.hp=BOT_HP;b.dead=false;b.g.visible=true;b.speed=0;b.dest=null;pickDest(b,true);
 }
 function makeBot(sys,planet){ // one AI miner per planet, lives and works inside its own system
-  const pi=sys.planets.indexOf(planet),id=sys.key+'~b~'+pi,h=hstr(sys.key)+pi,col=BOT_COLS[h%BOT_COLS.length],name=BOT_NAMES[h%BOT_NAMES.length];botN++;
+  const pi=sys.planets.indexOf(planet),id=sys.key+'~b~'+pi,h=hstr(sys.key)+pi,col=BOT_COLS[h%BOT_COLS.length],name=BOT_NAMES[h%BOT_NAMES.length];
   const rimMat=new THREE.MeshBasicMaterial({color:col}),domeMat=new THREE.MeshStandardMaterial({color:col,metalness:.3,roughness:.3}),beamMat=new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.8});
   const {g,m}=makeBotModel(rimMat,domeMat);
   g.scale.setScalar(.85);
@@ -941,7 +930,7 @@ const bcc=new V3(),bdp=new V3();
 function beltPoint(b,off,out){const a=b.ang+off,ce=b.host?b.host.mesh.position:b.sys.center;return out.set(Math.cos(a)*b.r,0,Math.sin(a)*b.r).applyQuaternion(b.sys.pq).add(ce)}
 function destPos(b,out){const d=b.dest;return d.type==='planet'?out.copy(d.p.mesh.position).addScaledVector(d.dir,d.p.rad+90):beltPoint(d.belt,d.off,out)}
 function pickDest(b,force){ // wander between planets and asteroid fields of this system
-  const sys=b.sys,old=b.dest;
+  const sys=b.sys;
   if(sys.belts.length&&(force||Math.random()<.55)){b.dest={type:'belt',belt:sys.belts[Math.floor(Math.random()*sys.belts.length)],off:rnd(0,6.28)}}
   else{b.dest={type:'planet',p:sys.planets[Math.floor(Math.random()*sys.planets.length)],dir:new V3(rnd(-1,1),rnd(-.4,.4),rnd(-1,1)).normalize()}}
   b.state='roam';b.docked=false;b.sellT=0;
@@ -1104,7 +1093,7 @@ function buildMerchantMesh(m){
   m.el=document.createElement('div');m.el.className='bt';m.el.style.color=hexc(m.col);document.body.appendChild(m.el);
   return g;
 }
-const merCyl=new THREE.CylinderGeometry(1,1,1,18),merSph=new THREE.SphereGeometry(1,16,10);
+const merCyl=new THREE.CylinderGeometry(1,1,1,18);
 function shipMats(col){
   const hull=new THREE.MeshStandardMaterial({color:0xb8c2cc,metalness:.65,roughness:.4}),dark=new THREE.MeshStandardMaterial({color:0x2a313b,metalness:.6,roughness:.55});
   const cm=new THREE.MeshStandardMaterial({color:col,metalness:.35,roughness:.5,emissive:col,emissiveIntensity:.14}),glow=new THREE.MeshBasicMaterial({color:0x5cf2ff});
@@ -1255,7 +1244,7 @@ function miniMerchantModel(col){
 }
 
 // ---- Player freighters: bought at a trade post; haul ore from your drills to the best-paying post, forever ----
-const SHIP_MAX=3,SHIP_CAP=150,SHIP_COL=0x6dffb0,SHIP_WAIT=10,fleet=[];let shipN=0,fleetRT=0,ftoastT=0;
+const SHIP_MAX=3,SHIP_CAP=150,SHIP_WAIT=10,fleet=[];let fleetRT=0,ftoastT=0;
 const roman=n=>['','I','II','III','IV','V','VI','VII','VIII','IX','X'][n]||String(n);
 const shipCount=k=>fleet.filter(s=>s.k===k).length; // one freighter line per ore type, up to SHIP_MAX of each
 const shipCost=k=>Math.round(BASE[k]*400*Math.pow(1.6,shipCount(k))); // 400x the ore's base price, 1.6x more for each extra of the same type
@@ -1371,7 +1360,7 @@ function updateFleet(dt){
 function buyShip(k){
   if(!curSt||curSt.merchant||shipCount(k)>=SHIP_MAX)return;
   const c=shipCost(k),si=curSt.sys.stObjs.indexOf(curSt);if(credits<c||si<0)return;
-  credits-=c;shipN++;
+  credits-=c;
   const s={name:MATS[k].n+' Freighter '+roman(shipCount(k)+1),k,col:MATS[k].c,p:new V3(),q:new Q(),speed:0,state:'dock',wait:3,post:{sys:curSt.sys,k:si},tgt:null,cargo:MATS.map(()=>0),earned:0,
     dockOff:new V3(rnd(-1,1),rnd(-.3,.3),rnd(-1,1)).normalize().multiplyScalar(45),mesh:null,el:null,mk:mkMarker(MATS[k].c,true)};
   stationPos(s.post.sys,si,s.p);s.p.add(s.dockOff);fleet.push(s);fleetBought(s,'f');
@@ -1389,7 +1378,7 @@ function renderShipShop(){
   tradeEl.innerHTML=h;
 }
 // ---- Large haulers: one per ore type, bought at a trade post; they load their ore from that post's inventory, sail to the nearest other solar system, sell there and return ----
-const HAUL_MAX=3,HAUL_CAP=1500,HAUL_WAIT=10,haulers=[];let haulN=0; // one hauler line per ore type, up to HAUL_MAX of each
+const HAUL_MAX=3,HAUL_CAP=1500,HAUL_WAIT=10,haulers=[]; // one hauler line per ore type, up to HAUL_MAX of each
 const haulCount=k=>haulers.filter(h=>h.k===k).length;
 const haulCost=k=>Math.round(BASE[k]*4000*Math.pow(1.6,haulCount(k))); // 4000x the ore's base price, 1.6x more for each extra of the same type
 function nearestSys(from){let b=null,bd=1e18;for(const sy of systems.values()){if(!sy||sy===from||!sy.stDefs.length)continue;const d=sy.center.distanceTo(from.center);if(d<bd){bd=d;b=sy}}return b}
@@ -1419,7 +1408,6 @@ function haulStatus(h){
 }
 function updateHaulers(dt){
   for(const h of haulers){
-    let skipPush=false;
     if(h.state==='load'){
       stationPos(h.home.sys,h.home.k,fa);h.p.copy(fa).add(h.dockOff);h.speed=0;
       h.wait-=dt;
@@ -1453,7 +1441,7 @@ function updateHaulers(dt){
 function buyHauler(k){
   if(!curSt||curSt.merchant||haulCount(k)>=HAUL_MAX)return;
   const c=haulCost(k),si=curSt.sys.stObjs.indexOf(curSt);if(credits<c||si<0)return;
-  credits-=c;haulN++;
+  credits-=c;
   const h={name:MATS[k].n+' Hauler '+roman(haulCount(k)+1),k,col:MATS[k].c,home:{sys:curSt.sys,k:si},dest:null,p:new V3(),q:new Q(),speed:0,state:'load',wait:3,cargo:MATS.map(()=>0),earned:0,trips:0,
     dockOff:new V3(rnd(-1,1),rnd(-.3,.3),rnd(-1,1)).normalize().multiplyScalar(70),mesh:null,el:null,mk:mkMarker(MATS[k].c,true)};
   stationPos(curSt.sys,si,h.p);h.p.add(h.dockOff);haulers.push(h);fleetBought(h,'h');
@@ -1555,15 +1543,14 @@ function trackBodies(dt){eachBody(m=>{const u=m.userData,v=u.bv||(u.bv=new V3())
   if(u.last&&dt>0){v.copy(m.position).sub(u.last).divideScalar(dt);if(v.length()>60)v.set(0,0,0)}else v.set(0,0,0);
   (u.last||(u.last=new V3())).copy(m.position)})}
 // ---- Gravity: suns pull hard the closer you get, planets pull gently inside their moons' orbits ----
-const gdrift=new V3();let gHint='';
+const gdrift=new V3();
 function gravityPull(){
-  gdrift.set(0,0,0);gHint='';
+  gdrift.set(0,0,0);
   for(const sys of loaded){
     const ce=sys.center;if(ce.distanceTo(pos)>9500)continue;
     const dd=ce.distanceTo(pos),Rg=sys.sunR*7;
     if(dd<Rg){const t=clamp((Rg-dd)/(Rg-sys.sunR),0,1),sp=110*t*t;
-      gdrift.addScaledVector(rv.copy(ce).sub(pos).normalize(),sp);
-      if(sp>25)gHint='Strong gravity from the sun of '+sys.name+' · thrust away';}
+      gdrift.addScaledVector(rv.copy(ce).sub(pos).normalize(),sp)}
     for(const p of sys.planets){
       if(!p.mesh)continue;
       let Rp=p.rad*3.2;for(const m of p.moons)Rp=Math.max(Rp,m.orb+m.rad+p.rad*.5);
@@ -1900,7 +1887,7 @@ function drawFpScreens(){
     if(landed||carrySt)fpText(g,landed?'LANDED':'FLOATING WITH '+carrySt.name.toUpperCase(),272,446,22,'#6dffb0','center');
     S.tex.needsUpdate=true}
   {const S=fpScreens.stat,g=S.g;fpPanel(g,480,480,'STATUS');
-    const rows=[['PILOT',stOn()?net.name:'offline'],['ONLINE',stOn()?String(net.online.size)+' friends':'\u2014'],['DRILLS',MATS.map((m,k)=>drillInv[k]).join(' / ')],['LASERS',laserOwned.filter(Boolean).length+' of '+MATS.length+' \u00b7 best '+MATS[topLaser()].n],['FLEET',fleet.length+' freighters'],['HAULERS',String(haulers.length)]];
+    const rows=[['PILOT',stOn()?net.name:'offline'],['ONLINE',stOn()?String(net.online.size)+' friends':'\u2014'],['DRILLS',drillInv.join(' / ')],['LASERS',laserOwned.filter(Boolean).length+' of '+MATS.length+' \u00b7 best '+MATS[topLaser()].n],['FLEET',fleet.length+' freighters'],['HAULERS',String(haulers.length)]];
     rows.forEach((r,k)=>{const y=100+k*58;fpText(g,r[0],28,y,22,'#8aa8c4');fpText(g,r[1],452,y,28,'#e6f3ff','right',true)});
     S.tex.needsUpdate=true}
   fpCaption(fpScreens.cmpTx,fpCmpTxt||hdgEl.textContent);fpCaption(fpScreens.conTx,fpConTxt);
@@ -2458,7 +2445,7 @@ function update(dt,i){
   const r=(a,ang)=>{tmp.setFromAxisAngle(a,ang);q.multiply(tmp)};
   if(landed)landedStep(dt,i,r);else{r(X,i.ly*1.7*dt);r(Y,-i.lx*1.5*dt);r(Z,i.roll*3.4*dt);q.normalize()}
   const fwd=new V3(0,0,-1).applyQuaternion(q),upv=new V3(0,1,0).applyQuaternion(q);
-  const g=Math.max(i.gas,i.boost);if(landed||carrySt||dying>0){gdrift.set(0,0,0);gHint=''}else gravityPull();
+  const g=Math.max(i.gas,i.boost);if(landed||carrySt||dying>0)gdrift.set(0,0,0);else gravityPull();
   const tv=fwd.clone().multiplyScalar(g*140*(1+i.boost*4.5)-i.back*60).addScaledVector(upv,(i.up-i.down)*50).add(gdrift);
   if(landed){speed=0;camPush*=.9}else{
   // distinct accel (slow surge) vs decel (quicker brake, soft stop)
@@ -2478,7 +2465,7 @@ function update(dt,i){
   }
   model.rotation.y+=dt*(4+speed*.05);
   const gg=landed?0:g,fs=.05+gg*1.4+(landed?0:i.boost*2);
-  flame.scale.set(1,1,fs);flame.position.z=2.15+1.5*fs;flame.material.opacity=gg*.7;flame.visible=gg>.02; // nothing at idle, so no faint ovalshipFx(gg);
+  flame.scale.set(1,1,fs);flame.position.z=2.15+1.5*fs;flame.material.opacity=gg*.7;flame.visible=gg>.02;shipFx(gg); // nothing at idle, so no faint oval
 
   // camera
   camQ.slerp(q,1-Math.exp(-dt*5));
