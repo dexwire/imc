@@ -265,37 +265,77 @@ function pickMat(){let r=Math.random()*100;for(let k=0;k<MATS.length;k++){r-=MAT
 
 // ---- Disc ----
 const disc=new THREE.Group();scene.add(disc);
-const model=new THREE.Group();disc.add(model);
-// Clean lens-shaped saucer: silver top, graphite belly, one glowing seam, a glass canopy. Only the saucer spins.
-const topMat=new THREE.MeshStandardMaterial({color:0xdfe8f2,metalness:.75,roughness:.28,side:THREE.DoubleSide});
-const belMat=new THREE.MeshStandardMaterial({color:0x2a3340,metalness:.8,roughness:.35,side:THREE.DoubleSide});
+// Lens-shaped saucer, built to read well from behind: silver hull with panel seams, a dark rotor band whose glowing
+// arcs spin with your speed, a framed glass canopy with a spine and fins behind it, orange chevrons pointing forward,
+// gun barrels at the front corners, engine vents at the back and small red/green running lights on the sides.
+const topMat=new THREE.MeshStandardMaterial({color:0xe4ebf3,metalness:.22,roughness:.38,side:THREE.DoubleSide});
+const deckMat=new THREE.MeshStandardMaterial({color:0xaebccb,metalness:.25,roughness:.4,side:THREE.DoubleSide});
+const belMat=new THREE.MeshStandardMaterial({color:0x3a4553,metalness:.35,roughness:.45,side:THREE.DoubleSide});
+const seamMat=new THREE.MeshStandardMaterial({color:0x161c24,metalness:.4,roughness:.6});
+const accMat=new THREE.MeshStandardMaterial({color:0xff8a3c,metalness:.25,roughness:.4,emissive:0x2a1000});
 const glowMat=new THREE.MeshBasicMaterial({color:0x5cf2ff});
 const nozMat=new THREE.MeshBasicMaterial({color:0xff9a3c});
-const yTop=r=>.32*Math.pow(1-Math.pow(r/2.2,2.2),.55),yBot=r=>-.26*Math.pow(1-Math.pow(r/2.2,2),.6);
-{
-  const N=28,tp=[],bt=[];
-  for(let i=0;i<=N;i++){const r=2.2*i/N;bt.push(new THREE.Vector2(Math.max(r,.001),yBot(r)))}
-  for(let i=N;i>=0;i--){const r=2.2*i/N;tp.push(new THREE.Vector2(Math.max(r,.001),yTop(r)))}
-  model.add(new THREE.Mesh(new THREE.LatheGeometry(tp,72),topMat));
-  model.add(new THREE.Mesh(new THREE.LatheGeometry(bt,72),belMat));
+const ventMat=new THREE.MeshBasicMaterial({color:0x2a6a78}),ventIdle=new THREE.MeshBasicMaterial({color:0x3f9fb3}),strobeMat=new THREE.MeshBasicMaterial({color:0xffffff});
+const yTop=r=>.32*Math.pow(Math.max(0,1-Math.pow(r/2.2,2.2)),.55),yBot=r=>-.26*Math.pow(Math.max(0,1-Math.pow(r/2.2,2)),.6);
+const UPY=new V3(0,1,0);
+function onHull(o,x,z,lift,yaw){ // sit a part on the upper hull, tilted with its slope, turned by yaw
+  const r=Math.hypot(x,z),dr=r>1e-3?(yTop(Math.min(2.19,r+.01))-yTop(Math.max(0,r-.01)))/.02:0,n=new V3(r>1e-3?-dr*x/r:0,1,r>1e-3?-dr*z/r:0).normalize();
+  o.position.set(x,yTop(r)+(lift||0),z);o.quaternion.setFromUnitVectors(UPY,n).multiply(new Q().setFromAxisAngle(UPY,yaw||0));return o;
 }
-const rim=new THREE.Mesh(new THREE.TorusGeometry(2.2,.07,10,72),glowMat);rim.rotation.x=Math.PI/2;model.add(rim);
-for(let k=0;k<6;k++){ // glowing slits: they make the spin read as a pinwheel
-  const a=k/6*6.2832,sl=new THREE.Mesh(new THREE.BoxGeometry(.09,.03,.7),glowMat);
-  sl.rotation.order='YXZ';sl.rotation.set(.16,a,0);sl.position.set(Math.sin(a)*1.6,yTop(1.6)+.015,Math.cos(a)*1.6);model.add(sl);
+function hullBand(r0,r1,f,mat,N){const pts=[];for(let i=N;i>=0;i--){const r=r0+(r1-r0)*i/N;pts.push(new THREE.Vector2(Math.max(r,.001),f(r)))}return new THREE.Mesh(new THREE.LatheGeometry(pts,72),mat)}
+function buildHull(inside){ // inside: the still copy you look out over from the cockpit (no canopy, belly or lights)
+  const g=new THREE.Group(),add=(geo,mat,par)=>{const o=new THREE.Mesh(geo,mat);(par||g).add(o);return o};
+  const box=(w,h,d,mat)=>add(new THREE.BoxGeometry(w,h,d),mat);
+  g.add(hullBand(1.93,2.2,yTop,topMat,8),hullBand(1.58,1.93,r=>yTop(r)-.004,belMat,6),hullBand(1.25,1.58,yTop,topMat,6),hullBand(0,1.25,yTop,deckMat,10));
+  const seam=(r,t,mat)=>{const s=add(new THREE.TorusGeometry(r,t,6,72),mat||seamMat);s.rotation.x=Math.PI/2;s.position.y=yTop(r)+.002;return s};
+  seam(1.58,.016);seam(1.93,.016);seam(1.25,.01);
+  const lip=add(new THREE.TorusGeometry(2.2,.05,8,72),topMat);lip.rotation.x=Math.PI/2;
+  for(let k=0;k<8;k++){const a=(k+.5)/8*6.2832;onHull(box(.016,.01,.3,seamMat),Math.sin(a)*1.41,Math.cos(a)*1.41,.002,a)} // radial panel seams
+  for(const sx of [-1,1]){
+    onHull(box(.07,.012,.5,accMat),sx*.2,-1.38,.006,-sx*.55); // chevron pointing forward
+    onHull(box(.05,.012,.32,accMat),sx*.16,-1.78,.006,-sx*.55);
+    onHull(box(.15,.07,.32,topMat),sx*1.3,-1.66,.03,0); // gun housing and barrel (bullets leave at x 1.3, z -2)
+    const bl=add(new THREE.CylinderGeometry(.035,.035,.42,10),seamMat);bl.rotation.x=Math.PI/2;bl.position.set(sx*1.3,.04,-1.82);
+    if(!inside){const tip=add(new THREE.CylinderGeometry(.042,.042,.05,10),nozMat);tip.rotation.x=Math.PI/2;tip.position.set(sx*1.3,.04,-2.03)}
+  }
+  // spine from the canopy back, ending in two small canted fins, and the engine housing on the rear lip
+  onHull(box(.3,.08,.8,topMat),0,1.2,.03,0);
+  for(const sx of [-1,1]){const f=onHull(box(.02,.16,.26,accMat),sx*.12,1.5,.1,0);f.rotateZ(sx*.45)}
+  onHull(box(.95,.06,.22,topMat),0,1.98,.025,0);onHull(box(.97,.02,.05,seamMat),0,2.08,.045,0);
+  if(!inside){
+    for(let k=0;k<3;k++){const v=box(.3,.03,.02,ventMat);v.position.set((k-1)*.3,yTop(2.05)+.03,2.1)} // engine vents: glow with thrust
+    // canopy: tinted glass on a collar, with the pilot inside
+    const cg=new THREE.Group();cg.position.y=yTop(.98)-.01;cg.scale.set(1,.72,1);g.add(cg);
+    add(new THREE.SphereGeometry(.98,36,16,0,Math.PI*2,0,Math.PI/2),new THREE.MeshStandardMaterial({color:0x9adfff,metalness:.15,roughness:.05,transparent:true,opacity:.38,emissive:0x12406a,depthWrite:false}),cg);
+    const ring=add(new THREE.TorusGeometry(.99,.045,8,48),belMat);ring.rotation.x=Math.PI/2;ring.position.y=yTop(.98);
+    box(.36,.16,.2,seamMat).position.set(0,yTop(.2)+.08,.12);add(new THREE.SphereGeometry(.12,14,10),seamMat).position.set(0,yTop(.2)+.3,.12);box(.62,.1,.24,seamMat).position.set(0,yTop(.5)+.06,-.55);
+    box(.5,.012,.02,glowMat).position.set(0,yTop(.5)+.115,-.5);
+    // belly: dark underside, a glowing lift ring and emitter, seam rings, the laser emitter under the nose
+    g.add(hullBand(0,2.2,yBot,belMat,24));
+    const lr=add(new THREE.TorusGeometry(1.25,.035,6,64),glowMat);lr.rotation.x=Math.PI/2;lr.position.y=yBot(1.25)-.006;
+    const em=add(new THREE.CircleGeometry(.2,24),glowMat);em.rotation.x=Math.PI/2;em.position.y=yBot(0)-.008;
+    for(const r of [.6,1.85]){const s=add(new THREE.TorusGeometry(r,.014,6,64),seamMat);s.rotation.x=Math.PI/2;s.position.y=yBot(r)-.003}
+    const le=add(new THREE.CylinderGeometry(.06,.09,.12,10),seamMat);le.position.set(0,yBot(1.9)-.04,-1.9);
+    add(new THREE.SphereGeometry(.04,8,6),glowMat).position.set(0,yBot(1.9)-.1,-1.9);
+    // running lights: red to port, green to starboard, a white strobe at the back
+    add(new THREE.SphereGeometry(.045,8,6),new THREE.MeshBasicMaterial({color:0xff3b3b})).position.set(-2.24,.01,0);
+    add(new THREE.SphereGeometry(.045,8,6),new THREE.MeshBasicMaterial({color:0x3bff7a})).position.set(2.24,.01,0);
+    add(new THREE.SphereGeometry(.04,8,6),strobeMat).position.set(0,.03,2.25);
+    // the rotor: six glowing arcs in the dark band spin with your speed
+    const spin=new THREE.Group();spin.name='spin';g.add(spin);
+    for(let k=0;k<6;k++){const a=add(new THREE.TorusGeometry(1.755,.028,6,14,.46),glowMat,spin);a.rotation.set(Math.PI/2,0,k/6*6.2832);a.position.y=yTop(1.755)+.006}
+  }
+  return g;
 }
-const dome=new THREE.Mesh(new THREE.SphereGeometry(1,32,16,0,Math.PI*2,0,Math.PI/2),new THREE.MeshStandardMaterial({color:0x6fc3ff,metalness:.1,roughness:.05,transparent:true,opacity:.55,emissive:0x0b3a66}));
-dome.scale.set(1,.8,1);dome.position.y=yTop(1)-.01;model.add(dome);
-const collar=new THREE.Mesh(new THREE.TorusGeometry(1,.06,8,40),belMat);collar.rotation.x=Math.PI/2;collar.position.y=yTop(1);model.add(collar);
-model.add(new THREE.Mesh(new THREE.SphereGeometry(.28,12,8),new THREE.MeshBasicMaterial({color:0xbff3ff})).translateY(yTop(1)+.12));
-// fixed parts: two gun ports where bullets leave, and the thrust sheet
-for(const sx of [-1,1]){const gp=new THREE.Mesh(new THREE.SphereGeometry(.09,8,6),nozMat);gp.position.set(sx*1.3,.02,-1.88);disc.add(gp)}
+const model=buildHull(false);disc.add(model);
+const shipSpin=model.getObjectByName('spin');
 const flame=new THREE.Mesh(new THREE.ConeGeometry(.7,3,16),new THREE.MeshBasicMaterial({color:0x5cf2ff,transparent:true,opacity:.6}));
 flame.geometry.rotateX(Math.PI/2);flame.geometry.scale(2.2,.1,1);disc.add(flame); // flat sheet of thrust
 const flame2=new THREE.Mesh(new THREE.ConeGeometry(.32,2.4,12),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.85}));
 flame2.geometry.rotateX(Math.PI/2);flame2.geometry.scale(2,.09,1);flame2.position.z=-.3;flame.add(flame2);
-function shipFx(gg){ // the white core of the thrust sheet shimmers
+function shipFx(gg){ // the white core of the thrust sheet shimmers, the vents brighten with thrust, the strobe blinks
   flame2.material.opacity=.7+.2*Math.sin(time*40);
+  ventMat.color.setRGB(.16+.2*gg,.42+.5*gg,.47+.53*gg);strobeMat.color.setScalar(time%1.4<.07?1:.12);
 }
 // ---- Procedural solar systems (seeded per grid cell, streamed in around the player) ----
 const BASE=[4,7,18,32,65];
@@ -1818,29 +1858,23 @@ function setView(v){
 }
 const EYE=new V3(0,.96,.12),cockpit=new THREE.Group();cockpit.visible=false;disc.add(cockpit);
 const cabin=new THREE.Group();cabin.position.y=.3;cockpit.add(cabin); // seat, dashboard and canopy frame sit above the hull
-const fpLights=[],fpScreens={};let fpLever=null;
+const fpScreens={};let fpLever=null;
 {
   const ck=(geo,mat,x,y,z,par)=>{const o=new THREE.Mesh(geo,mat);o.position.set(x,y,z);(par||cabin).add(o);return o};
   const dash=new THREE.MeshStandardMaterial({color:0x1b222c,metalness:.55,roughness:.55,emissive:0x0a111b}),trim=new THREE.MeshStandardMaterial({color:0x3b4757,metalness:.7,roughness:.35,emissive:0x0b121c});
-  const bez=new THREE.MeshStandardMaterial({color:0x0b0f15,metalness:.3,roughness:.25}),edge=new THREE.MeshBasicMaterial({color:0x5cf2ff});
-  // the hull you look out over (a still copy: the real saucer spins)
-  {const N=28,tp=[];for(let i=N;i>=0;i--){const r=2.2*i/N;tp.push(new THREE.Vector2(Math.max(r,.001),yTop(r)))}cockpit.add(new THREE.Mesh(new THREE.LatheGeometry(tp,72),topMat))}
-  const rim2=ck(new THREE.TorusGeometry(2.2,.07,10,72),glowMat,0,0,0,cockpit);rim2.rotation.x=Math.PI/2;
-  for(let k=0;k<6;k++){const a=(k+.5)/6*6.2832,sl=new THREE.Mesh(new THREE.BoxGeometry(.09,.03,.7),glowMat);sl.rotation.order='YXZ';sl.rotation.set(.16,a,0);sl.position.set(Math.sin(a)*1.6,yTop(1.6)+.015,Math.cos(a)*1.6);cockpit.add(sl)}
-  const collar=ck(new THREE.TorusGeometry(1,.06,8,40),belMat,0,yTop(1),0,cockpit);collar.rotation.x=Math.PI/2;
+  const bez=new THREE.MeshStandardMaterial({color:0x0b0f15,metalness:.3,roughness:.25});
+  cockpit.add(buildHull(true)); // the hull you look out over: same shape as outside, without its lights
   // canopy frame and a faint tint of glass overhead
   const tube=(pts,r)=>cabin.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(a=>new V3(...a))),32,r,8,false),trim));
   for(const sx of [-1,1])tube([[sx*.88,.46,-.72],[sx*.86,.95,-.52],[sx*.66,1.3,-.05],[sx*.42,1.42,.55]],.034);
   tube([[-.86,.95,-.52],[-.45,1.12,-.6],[0,1.17,-.63],[.45,1.12,-.6],[.86,.95,-.52]],.026);
   tube([[0,1.17,-.63],[0,1.42,-.1],[0,1.47,.6]],.022);
   const glass=ck(new THREE.SphereGeometry(1.7,40,14,0,Math.PI*2,0,Math.PI/2),new THREE.MeshBasicMaterial({color:0x6fc3ff,transparent:true,opacity:.045,side:THREE.BackSide,depthWrite:false}),0,.3,0);glass.renderOrder=-1;
-  // dashboard: a console body, a tilted face with five screens, a glare shield with status lights
+  // dashboard: a console body, a tilted face with five screens, a glare shield
   ck(new THREE.BoxGeometry(1.84,.34,.52),dash,0,-.06,-.86);
   const face=new THREE.Group();face.position.set(0,.31,-.64);face.rotation.x=-.45;cabin.add(face);
   ck(new THREE.BoxGeometry(1.76,.44,.05),dash,0,0,-.03,face);
-  ck(new THREE.BoxGeometry(1.78,.012,.02),edge,0,-.222,0,face);
   const shield=ck(new THREE.BoxGeometry(1.8,.014,.11),trim,0,.232,.045,face);shield.rotation.x=.45;
-  for(let k=0;k<9;k++)fpLights.push(ck(new THREE.BoxGeometry(.05,.018,.012),new THREE.MeshBasicMaterial({color:0x2a3440}),-.4+k*.1,.198,.002,face));
   const screen=(key,w,h,x,y,cw,chh)=>{
     ck(new THREE.BoxGeometry(w+.03,h+.03,.02),bez,x,y,-.006,face);
     let tex,cv=null,g=null;
@@ -1854,20 +1888,18 @@ const fpLights=[],fpScreens={};let fpLever=null;
   screen('fly',.34,.3,0,0,544,480);
   screen('con',.28,.22,.33,.04);screen('conTx',.28,.07,.33,-.115,512,128);
   screen('stat',.3,.3,.66,0,480,480);
-  // side consoles: buttons on the left, a throttle lever on the right that follows your thrust
+  // side consoles, and a throttle lever on the right that follows your thrust
   for(const sx of [-1,1]){const b=ck(new THREE.BoxGeometry(.26,.2,.62),dash,sx*.84,.33,-.16);b.rotation.z=-sx*.28}
-  for(let k=0;k<6;k++)ck(new THREE.BoxGeometry(.045,.02,.045),new THREE.MeshBasicMaterial({color:[0x5cf2ff,0xffb347,0x6dffb0][k%3]}),-.82+(k%2)*.08,.45-(k%2)*.02,-.34+Math.floor(k/2)*.1).rotation.z=.28;
   fpLever=new THREE.Group();fpLever.position.set(.8,.44,-.14);cabin.add(fpLever);
   ck(new THREE.CylinderGeometry(.012,.012,.22,8),trim,0,.11,0,fpLever);ck(new THREE.SphereGeometry(.035,12,8),new THREE.MeshStandardMaterial({color:0xff9a3c,emissive:0x552200}),0,.23,0,fpLever);
 }
-function fpPanel(g,W,H,title){ // screen background: deep blue, faint grid, a title bar
+function fpPanel(g,W,H,title){ // screen background: deep blue, a quiet frame, a title
   g.setTransform(1,0,0,1,0,0);g.fillStyle='#04101e';g.fillRect(0,0,W,H);
-  g.strokeStyle='rgba(92,242,255,.07)';g.lineWidth=1;for(let x=0;x<W;x+=32){g.beginPath();g.moveTo(x,0);g.lineTo(x,H);g.stroke()}for(let y=0;y<H;y+=32){g.beginPath();g.moveTo(0,y);g.lineTo(W,y);g.stroke()}
-  g.strokeStyle='rgba(92,242,255,.55)';g.lineWidth=4;g.strokeRect(6,6,W-12,H-12);
-  if(title){g.fillStyle='#5cf2ff';g.font='bold 30px Trebuchet MS,sans-serif';g.textAlign='left';g.textBaseline='top';g.fillText(title,24,20);g.fillStyle='rgba(92,242,255,.35)';g.fillRect(24,58,W-48,3)}
+  g.strokeStyle='rgba(92,242,255,.22)';g.lineWidth=3;g.strokeRect(5,5,W-10,H-10);
+  if(title){g.fillStyle='#5cf2ff';g.font='bold 28px Trebuchet MS,sans-serif';g.textAlign='left';g.textBaseline='top';g.fillText(title,24,22);g.fillStyle='rgba(92,242,255,.18)';g.fillRect(24,60,W-48,2)}
 }
 function fpText(g,t,x,y,size,col,al,bold){g.fillStyle=col||'#e6f3ff';g.font=(bold?'bold ':'')+size+'px Trebuchet MS,sans-serif';g.textAlign=al||'left';g.textBaseline='middle';g.fillText(t,x,y)}
-function fpCaption(sc,t){const g=sc.g;g.setTransform(1,0,0,1,0,0);g.fillStyle='#04101e';g.fillRect(0,0,512,128);g.strokeStyle='rgba(92,242,255,.45)';g.lineWidth=4;g.strokeRect(4,4,504,120);
+function fpCaption(sc,t){const g=sc.g;g.setTransform(1,0,0,1,0,0);g.fillStyle='#04101e';g.fillRect(0,0,512,128);g.strokeStyle='rgba(92,242,255,.22)';g.lineWidth=3;g.strokeRect(4,4,504,120);
   const ls=String(t).split('\n').slice(0,2);ls.forEach((l,k)=>{let sz=ls.length>1?32:34;g.font=(k?'':'bold ')+sz+'px Trebuchet MS,sans-serif';const w=g.measureText(l).width;if(w>476)sz=Math.max(16,Math.floor(sz*476/w));fpText(g,l,256,ls.length>1?42+k*44:64,sz,k?'#8aa8c4':'#e6f3ff','center',!k)});sc.tex.needsUpdate=true}
 function drawFpScreens(){
   const tot=cargo();
@@ -1883,6 +1915,7 @@ function drawFpScreens(){
     let a='',ac='#8aa8c4';
     if(fpAim){const m=MATS[fpAim.k];if(fpAim.need){a=m.n.toUpperCase()+' DEPOSIT \u00b7 NEEDS '+m.n.toUpperCase()+' LASER';ac='#ffb347'}else{a=(fpAim.laser?'MINING ':'')+m.n.toUpperCase()+' \u00b7 '+fpAim.pct+'% LEFT';ac=hexc(m.c)}}
     if(tot>=CAP){a='CARGO FULL \u00b7 SELL AT A TRADE POST';ac='#ff7a7a'}
+    if(sunNear()){a='SUN PROXIMITY \u00b7 TURN AWAY';ac='#ff7a7a'}
     fpText(g,a||'NO TARGET',272,404,a?26:24,ac,'center',!!a);
     if(landed||carrySt)fpText(g,landed?'LANDED':'FLOATING WITH '+carrySt.name.toUpperCase(),272,446,22,'#6dffb0','center');
     S.tex.needsUpdate=true}
@@ -1892,11 +1925,10 @@ function drawFpScreens(){
     S.tex.needsUpdate=true}
   fpCaption(fpScreens.cmpTx,fpCmpTxt||hdgEl.textContent);fpCaption(fpScreens.conTx,fpConTxt);
 }
+const sunNear=()=>!!nearSys&&nearSys.center.distanceTo(pos)-nearSys.sunR<1200;
 function renderCockpit(dt){
   fpGdt+=dt;fpT-=dt;if(fpT<=0){fpT=.1;drawFpScreens()}
   if(fpLever)fpLever.rotation.x=-.55*fpThrottle; // forward with gas, back with reverse
-  const warn=cargo()>=CAP||(nearSys&&nearSys.center.distanceTo(pos)-nearSys.sunR<1200),boost=hudState==='BOOST';
-  fpLights.forEach((l,k)=>{const on=Math.sin(time*(warn?9:2)+k*.8)>(warn?-.2:.3);l.material.color.setHex(!on?0x1c2530:warn?0xff4d4d:boost?0xff9a3c:k%3===1?0x6dffb0:0x5cf2ff)});
   // the compass and contact viewers render into their dashboard screens
   const prevRT=renderer.getRenderTarget();renderer.setClearColor(0x050a18,1);
   for(const [k,sc] of [['cmpRT',cmp],['conRT',con]]){const rt=fpScreens[k];sc.cam.aspect=320/252;sc.cam.updateProjectionMatrix();renderer.setRenderTarget(rt);renderer.clear();renderer.render(sc.sc,sc.cam)}
@@ -2353,16 +2385,17 @@ const hashStr=s=>[...s].reduce((a,ch)=>(a*31+ch.charCodeAt(0))|0,7)>>>0;
 function addRemote(n){
   if(!n||n===net.name||net.remotes.has(n))return;
   const col=new THREE.Color().setHSL((hashStr(n)%360)/360,.8,.62).getHex();
-  const g=new THREE.Group(),mdl=model.clone();g.add(mdl);
+  const g=new THREE.Group(),mdl=model.clone(),acc=new THREE.MeshStandardMaterial({color:col,metalness:.25,roughness:.4}); // their chevrons and fin edges in their colour
+  mdl.traverse(o=>{if(o.material===accMat)o.material=acc;else if(o.material===ventMat)o.material=ventIdle});g.add(mdl);
   const ring=new THREE.Mesh(new THREE.TorusGeometry(2.8,.08,6,48),new THREE.MeshBasicMaterial({color:col}));ring.rotation.x=Math.PI/2;ring.position.y=-.35;g.add(ring);
   g.visible=false;scene.add(g);
   const el=document.createElement('div');el.className='pt';el.style.color=hexc(col);document.body.appendChild(el);
-  net.remotes.set(n,{n,g,mdl,ring,el,mk:mkMarker(col,true),col,tp:new V3(),tq:new Q(),vl:new V3(),has:false,vis:true,fire:false,fireT:0,sp:0});
+  net.remotes.set(n,{n,g,mdl,spin:mdl.getObjectByName('spin'),acc,ring,el,mk:mkMarker(col,true),col,tp:new V3(),tq:new Q(),vl:new V3(),has:false,vis:true,fire:false,fireT:0,sp:0});
   fleetToast(n+' is flying nearby');netUI();
 }
 function removeRemote(n,silent){
   const r=net.remotes.get(n);if(!r)return;
-  net.remotes.delete(n);scene.remove(r.g);r.ring.geometry.dispose();r.ring.material.dispose();r.el.remove();r.mk.remove();
+  net.remotes.delete(n);scene.remove(r.g);r.ring.geometry.dispose();r.ring.material.dispose();r.acc.dispose();r.el.remove();r.mk.remove();
   if(!silent)fleetToast(n+' signed off');
   netUI();
 }
@@ -2393,7 +2426,7 @@ function netTick(dt,firing){
     if(!r.has)continue;
     r.tp.addScaledVector(r.vl,dt); // glide on between updates
     const k=1-Math.exp(-dt*9);r.g.position.lerp(r.tp,k);r.g.quaternion.slerp(r.tq,k);
-    r.g.visible=r.vis;r.mdl.rotation.y+=dt*(4+r.sp*.05);
+    r.g.visible=r.vis;r.spin.rotation.y+=dt*(4+r.sp*.05);
     const dist=r.g.position.distanceTo(pos);
     if(!r.vis){r.mk.style.display='none';r.el.style.display='none';continue}
     if(r.fire&&dist<3000){r.fireT-=dt;if(r.fireT<=0){r.fireT=.09;fireSide=-fireSide;const f=new V3(0,0,-1).applyQuaternion(r.g.quaternion);spawnRBullet(r.g.position.clone().add(new V3(fireSide*1.3,0,-2).applyQuaternion(r.g.quaternion)),f.multiplyScalar(260).add(r.vl))}}
@@ -2465,7 +2498,7 @@ function update(dt,i){
   for(let s=0;s<nS&&!landed;s++){pos.addScaledVector(vel,dt/nS).addScaledVector(bump,dt/nS);contactPass(dt/nS,upv)}
   bump.multiplyScalar(Math.exp(-dt*2.2));noMag-=dt}
   }
-  model.rotation.y+=dt*(4+speed*.05);
+  shipSpin.rotation.y+=dt*(4+speed*.05);
   const gg=landed?0:g,fs=.05+gg*1.4+(landed?0:i.boost*2);
   flame.scale.set(1,1,fs);flame.position.z=2.15+1.5*fs;flame.material.opacity=gg*.7;flame.visible=gg>.02;shipFx(gg); // nothing at idle, so no faint oval
 
@@ -2481,7 +2514,7 @@ function update(dt,i){
     camera.quaternion.copy(q).multiply(lookQ);
     camera.fov+=((74+camPush*2.5)-camera.fov)*Math.min(1,dt*6);camera.updateProjectionMatrix();stars.position.copy(camera.position);
   }else{
-  const off=new V3(0,2.4,8.5).multiplyScalar(1+camPush*.16+deathPull).applyQuaternion(lookQ).applyQuaternion(camQ);
+  const off=new V3(0,2.2,7.6).multiplyScalar(1+camPush*.16+deathPull).applyQuaternion(lookQ).applyQuaternion(camQ);
   camera.position.copy(pos).add(off);
   eachBody((m,rad)=>{const d=camera.position.distanceTo(m.position);if(d>0&&d<rad+1.5){cc.copy(camera.position).sub(m.position).multiplyScalar((rad+1.5)/d);camera.position.copy(m.position).add(cc)}});
   if(shake>.01){camera.position.add(new V3(rnd(-1,1),rnd(-1,1),rnd(-1,1)).multiplyScalar(shake));shake*=Math.exp(-dt*12)}else shake=0;
