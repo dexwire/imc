@@ -311,8 +311,9 @@ function renderDrillShop(){
   tradeEl.innerHTML=h;
 }
 function buyDrill(k){
-  if(tradeTab===6)return;
-  if(tradeTab===5){buyLaser(k);return}
+  if(tradeTab===7)return;
+  if(tradeTab===6){buyLaser(k);return}
+  if(tradeTab===5){repairShip(repairList()[k]);return}
   if(tradeTab===4){buyFighter(k);return}
   if(tradeTab===3){buyHauler(k);return}
   if(tradeTab===2){buyShip(k);return}
@@ -326,8 +327,9 @@ function renderTrade(){
   if(tradeTab===2){renderShipShop();return}
   if(tradeTab===3){renderHaulShop();return}
   if(tradeTab===4){renderFightShop();return}
-  if(tradeTab===5){renderLaserShop();return}
-  if(tradeTab===6){renderStockpile();return}
+  if(tradeTab===5){renderRepairs();return}
+  if(tradeTab===6){renderLaserShop();return}
+  if(tradeTab===7){renderStockpile();return}
   if(tradeTab===1){renderDrillShop();return}
   const st=curSt;
   let h='<h2>'+st.name+' · Sell ore</h2>';
@@ -363,7 +365,7 @@ function openTrade(){
   tradeEl.style.display='block';beam.visible=false;tgtEl.style.display='none';dockEl.style.display='none';renderTrade();
 }
 function closeTrade(){if(tradeOpen)sfx.close();tradeOpen=false;tradeEl.style.display='none'}
-function selMove(d){selK=(selK+d+MATS.length)%MATS.length;sfx.click();renderTrade()}
+function selMove(d){const n=tradeTab===5&&!curSt.merchant?Math.max(1,repairList().length):MATS.length;selK=(selK+d+n)%n;sfx.click();renderTrade()} // the Repairs tab lists ships, the others list ores
 function sell(n){
   const k=selK;let c=Math.min(n,inv[k]);
   if(curSt.merchant)c=Math.min(c,MER_CAP-curSt.stock.reduce((a,b)=>a+b,0)); // merchants only have so much hold space
@@ -924,7 +926,7 @@ const INFO=()=>`<h3>Controls</h3><p>Change keys and buttons in Paused \u2192 Con
 <h3>Tutorial</h3><p>A short tutorial runs on your first flight: fly, mine, sell, buy a drill and place it. Restart or skip it from <b>Tutorial</b> in the pause menu.</p>
 <h3>Sound</h3><p>Engine, weapons, mining, landings, trading and explosions all have sound. It starts after your first key press, click or tap. Pick <b>Sound</b> in the pause menu to choose High, Medium, Low or Off.</p>
 <h3>HUD views</h3><p>${lbl('hud')} cycles three views. <b>1</b> blank. <b>2</b> inventory box with cargo and credits, orbit lines, system, trade post and planet markers, plus a 3D compass and a viewer for the nearest trade post, which blinks on the compass. <b>3</b> flight view: transparent speed dial with peak marker, bot name tags, 3D compass (N, E, S, W, sun and nearest trade post), a viewer for the nearest miner, which blinks on the compass, plus the mining target readout and trade and landing prompts.</p>
-<h3>Mining and trading</h3><p>Aim at a sphere and hold the laser to mine it. You start with an iron-only laser: buy an upgrade for each other ore on the sixth trade tab. The beam shows the colour of the ore it is cutting, or your most valuable ore when it is not on a rock. Bullets only chip rocks and give no ore. Cargo holds 120 units. Fly into a trade post (within about 48 units) and open trade to sell ore. The game keeps running while you trade, so stay close: drift more than about 70 units from the post and the panel closes. Prices differ between posts, so haul ore to where it pays best.</p>
+<h3>Mining and trading</h3><p>Aim at a sphere and hold the laser to mine it. You start with an iron-only laser: buy an upgrade for each other ore on the seventh trade tab. The beam shows the colour of the ore it is cutting, or your most valuable ore when it is not on a rock. Bullets only chip rocks and give no ore. Cargo holds 120 units. Fly into a trade post (within about 48 units) and open trade to sell ore. The game keeps running while you trade, so stay close: drift more than about 70 units from the post and the panel closes. Prices differ between posts, so haul ore to where it pays best.</p>
 <h3>Solar systems</h3><p>Each sun has planets on their own orbits, all within a band around one shared plane. Planets can have up to four moons depending on their size, and moons orbit their planet. Orbit lines show for the nearest system only. Asteroid belts, debris fields and rock rings are rich in different ores.</p>
 <h3>Gravity</h3><p>Suns pull harder the closer you get, so thrust away before you fall in. Planets pull gently inside the orbit of their outermost moon.</p>
 <h3>Landing</h3><p>Hover level above a planet or moon and slow below about 90 u/s and the landing magnet pulls you down. Once landed you can spin and shoot but not move. Gas or up lifts off. Hitting a surface any other way, or a sun, bounces you off.</p>
@@ -937,7 +939,7 @@ const INFO=()=>`<h3>Controls</h3><p>Change keys and buttons in Paused \u2192 Con
 <h3>Pirates</h3><p>Pirates lurk in the empty space between solar systems and now and then jump a hauler on its run. They circle it and shoot until it is crippled, then take a quarter of its ore and leave. They break off near a solar system, and they shoot at you too if you fly close or fire at them. Shoot one down for a bounty that grows with its ore tier.</p>
 <h3>Pirate bosses</h3><p>Now and then, while you cruise through the empty space between solar systems, a pirate flagship shows up ahead of you. Bosses never appear inside a system. Its marker shows from far away so friends can come and help. It stays near where it appeared and fires volleys at anyone close (each hit costs 20 credits). Bosses come in five ore tiers, tougher and richer the higher: the bounty runs from 3000 to 15000 credits. Online, everyone fights the same boss and the bounty is split equally between every pilot who hit it, even if you had to leave before it fell. A boss nobody beats leaves after 15 minutes.</p>
 <h3>Escort fighters</h3><p>The fifth tab sells escort fighters, one line per ore. A fighter guards a hauler of its own ore (iron fighters guard iron haulers), so you need that hauler first, and you can own one fighter per hauler. It flies beside its hauler, docks with it, and attacks pirates that come near, usually driving them off (you get half the bounty for any it shoots down). Pirates sometimes turn on the fighter instead.</p>
-<h3>Damage and repairs</h3><p>Pirate fire wears down a hauler's or fighter's hull. Light damage is patched up for free while it is docked. Below ${Math.round(HULL_RET*100)}% hull it breaks off, flies back to its trade post and waits there. Repair it at any trade post: select its ore in the Haulers or Fighters tab and press <b>X</b> / <b>Enter</b>. A repair costs half the ship's price.</p>
+<h3>Damage and repairs</h3><p>Pirate fire wears down a hauler's or fighter's hull. Light damage is patched up for free while it is docked. Below ${Math.round(HULL_RET*100)}% hull it breaks off, flies back to its trade post and waits there. Repair it at any trade post on the <b>Repairs</b> tab (after Fighters): pick the ship and press <b>A</b> / <b>Space</b> or <b>X</b> / <b>Enter</b>. A repair costs half of what you paid for that ship.</p>
 <h3>Saving</h3><p>Your progress is always saved. Online, the database keeps it. Offline, it is kept in this browser: choose <b>Play offline</b> to carry on where you stopped. Quitting from the pause menu saves first.</p>
 <h3>Online world</h3><p>Sign in with just a name, no password. Everyone who signs in is automatically your friend. The world lives in a SpacetimeDB database, so it keeps going when you leave: your credits, cargo, upgrades and last position are saved and you resume where you stopped. Drills you place stay on their planets and keep producing (only you can collect them), and trade post inventories are shared. Press <b>${lbl('friends')}</b> or click the Friends button to see who is online and send an invite; accepting puts you beside the sender. Everyone online is visible in the same sky. Asteroids, AI miners and merchant convoys are shared too: a rock one player breaks is gone for everyone, and whoever lands the final shot on a miner or convoy gets the loot. The player nearest to a miner or convoy pilots it for everyone, so they only move while someone is nearby. Freighters and haulers only work while their owner is online.</p>
 <h3>Suns</h3><p>Suns pull hard as you get close, and touching one destroys your ship. You watch the explosion, then respawn next to the nearest trade post with an empty hold and 30% fewer credits. Your drills and freighters are not affected.</p>`;
@@ -1627,7 +1629,7 @@ function renderHaulShop(){
   });
   h+='<div class="foot"><span>Haulers <b>'+haulers.length+'</b></span><span>Credits <b>'+credits+'</b></span><span>Hold <b>'+HAUL_CAP+'</b> each</span></div>';
   for(const x of haulers)h+='<div class="foot"><span style="color:'+hexc(x.col)+'">'+x.name+'</span><span>'+haulStatus(x)+' \u00b7 '+x.cargo.reduce((a,b)=>a+b,0)+'/'+HAUL_CAP+'</span><span>hull <b'+(x.hp<HULL_RET?' style="color:#ff7a7a"':'')+'>'+hullPct(x)+'</b></span><span>earned <b>'+x.earned+'</b></span></div>';
-  h+='<div class="foot"><span>A / Space buy \u00b7 X / Enter repair \u00b7 LB/RB or \u2190/\u2192 switch tab \u00b7 B / '+kn(B.trade.k)+' close<br>It works out of the post where you buy it: it loads up to '+HAUL_CAP+' of its own ore from that post\u2019s inventory, sails to the nearest other solar system, sells at the best-paying post there (you get the credits), flies back and repeats. Pirates sometimes jump it between systems: guard it with a fighter.</span></div>';
+  h+='<div class="foot"><span>A / Space / X / Enter buy \u00b7 LB/RB or \u2190/\u2192 switch tab \u00b7 B / '+kn(B.trade.k)+' close<br>It works out of the post where you buy it: it loads up to '+HAUL_CAP+' of its own ore from that post\u2019s inventory, sails to the nearest other solar system, sells at the best-paying post there (you get the credits), flies back and repeats. Pirates sometimes jump it between systems: guard it with a fighter.</span></div>';
   tradeEl.innerHTML=h;
 }
 // ---- Hull damage and repairs: a hauler or fighter that gets too damaged breaks off, flies home and waits there until you
@@ -1649,21 +1651,29 @@ function shipRetreat(s){ // too damaged: head home for repairs
 }
 function shipDocked(s){ // reached home while retreating
   s.state='repair';s.speed=0;s.dockOff.set(rnd(-1,1),rnd(-.3,.3),rnd(-1,1)).normalize().multiplyScalar(s.fighter?55:70);
-  fleetToast(s.name+' is docked at '+stDef(s.home).name+' \u00b7 repair it at any trade post for '+repairCost(s)+' cr');shipHpSave(s,true);
+  fleetToast(s.name+' is docked at '+stDef(s.home).name+' \u00b7 repair it in the Repairs tab of any trade post for '+repairCost(s)+' cr');shipHpSave(s,true);
 }
-function repairSel(k){ // in the Haulers or Fighters tab: repairs every ship of the selected ore that is waiting at its post
-  const list=(tradeTab===3?haulers:fighters).filter(s=>s.k===k&&s.state==='repair');
-  if(!list.length){note('No '+MATS[k].n+' '+(tradeTab===3?'hauler':'fighter')+' is waiting for repairs');return}
-  let n=0;
-  for(const s of list){
-    const c=repairCost(s);if(credits<c)break;
-    credits-=c;s.hp=1;n++;
-    if(s.fighter)s.state='escort';else{s.state=s.dest&&s.cargo.reduce((a,b)=>a+b,0)>0?'out':'load';s.wait=3;s.raid=Math.random()<PIR_CHANCE}
-    shipHpSave(s,true);
-  }
-  if(n){sfx.buy();fleetToast(n+' '+MATS[k].n+(tradeTab===3?' hauler':' fighter')+(n>1?'s':'')+' repaired \u00b7 back to work')}
-  else note('Not enough credits: the repair costs '+repairCost(list[0])+' cr');
-  refreshUI();
+const repairList=()=>haulers.concat(fighters).filter(broken); // ships waiting for repairs, or on their way back for one
+function repairShip(s){ // Repairs tab: fix one ship for half of what you paid for it
+  if(!s)return;
+  if(s.state!=='repair'){note(s.name+' is still flying back to '+stDef(s.home).name);return}
+  const c=repairCost(s);if(credits<c){note('Not enough credits: repairing '+s.name+' costs '+c+' cr');return}
+  credits-=c;s.hp=1;
+  if(s.fighter)s.state='escort';else{s.state=s.dest&&s.cargo.reduce((a,b)=>a+b,0)>0?'out':'load';s.wait=3;s.raid=Math.random()<PIR_CHANCE}
+  shipHpSave(s,true);sfx.buy();fleetToast(s.name+' repaired for '+c+' cr \u00b7 back to work');
+  selK=Math.max(0,Math.min(selK,repairList().length-1));refreshUI();
+}
+function renderRepairs(){
+  const list=repairList();if(selK>=list.length)selK=Math.max(0,list.length-1);
+  let h='<h2>'+curSt.name+' \u00b7 Repairs</h2>';
+  if(!list.length)h+='<div class="row" style="color:var(--dim)"><span style="width:auto">No ships need repairs</span></div>';
+  list.forEach((x,i)=>{
+    const ready=x.state==='repair',c=repairCost(x);
+    h+='<div class="row'+(i===selK?' sel':'')+'"><i style="background:'+hexc(x.col)+'"></i><span style="width:150px">'+x.name+'</span><em style="width:150px;font-style:normal;color:var(--dim)">'+(ready?'waiting at its post':'flying back')+' \u00b7 hull '+hullPct(x)+'</em><b style="flex:1;text-align:right'+(ready?'':';color:var(--dim)')+'">'+c+' cr</b></div>';
+  });
+  h+='<div class="foot"><span>Credits <b>'+credits+'</b></span><span>Repair cost: half of what you paid for the ship</span></div>';
+  h+='<div class="foot"><span>A / Space / X / Enter repair selected \u00b7 D-pad / arrows select \u00b7 LB/RB or \u2190/\u2192 switch tab \u00b7 B / '+kn(B.trade.k)+' close<br>A hauler or fighter below '+Math.round(HULL_RET*100)+'% hull flies home to its trade post and waits there until you repair it, from any trade post. Light damage mends for free while a ship is docked.</span></div>';
+  tradeEl.innerHTML=h;
 }
 
 // ---- Pirates: raiders that lurk in the empty space between solar systems and now and then jump a hauler on its run.
@@ -1864,7 +1874,7 @@ function renderFightShop(){
   });
   h+='<div class="foot"><span>Fighters <b>'+fighters.length+'</b></span><span>Credits <b>'+credits+'</b></span></div>';
   for(const f of fighters)h+='<div class="foot"><span style="color:'+hexc(f.col)+'">'+f.name+'</span><span>'+fightStatus(f)+'</span><span>hull <b'+(f.hp<HULL_RET?' style="color:#ff7a7a"':'')+'>'+hullPct(f)+'</b></span></div>';
-  h+='<div class="foot"><span>A / Space buy \u00b7 X / Enter repair \u00b7 LB/RB or \u2190/\u2192 switch tab \u00b7 B / '+kn(B.trade.k)+' close<br>Pirates lurk between solar systems and now and then attack a hauler on its run. A fighter guards a hauler of its own ore (buy that hauler first; one fighter per hauler), flies beside it and drives pirates off (half the bounty for any it shoots down). A ship below '+Math.round(HULL_RET*100)+'% hull flies home and waits for a repair, which costs half its price.</span></div>';
+  h+='<div class="foot"><span>A / Space / X / Enter buy \u00b7 LB/RB or \u2190/\u2192 switch tab \u00b7 B / '+kn(B.trade.k)+' close<br>Pirates lurk between solar systems and now and then attack a hauler on its run. A fighter guards a hauler of its own ore (buy that hauler first; one fighter per hauler), flies beside it and drives pirates off (half the bounty for any it shoots down). A ship below '+Math.round(HULL_RET*100)+'% hull flies home and waits for a repair in the Repairs tab (half what you paid for it).</span></div>';
   tradeEl.innerHTML=h;
 }
 // ---- Pirate bosses: a big flagship turns up now and then in the empty space between solar systems, never inside one.
@@ -2038,8 +2048,8 @@ function renderLaserShop(){
   h+='<div class="foot"><span>A / Space / X / Enter buy \u00b7 LB/RB or \u2190/\u2192 switch tab \u00b7 B / '+kn(B.trade.k)+' close<br>Your laser can only mine ores you own an upgrade for. The beam takes the colour of the ore it is cutting, and shows your most valuable ore when it is not on a rock.</span></div>';
   tradeEl.innerHTML=h;
 }
-function tabX(k){if(!curSt.merchant&&(tradeTab===3||tradeTab===4)){repairSel(k);return}if(tradeTab)buyDrill(k);else sell(inv[k])} // X / Enter: sell all, buy, or repair in the hauler and fighter tabs
-function cycleTab(d){const n=curSt&&curSt.merchant?2:7;tradeTab=(tradeTab+d+n)%n;selK=0;sfx.click();renderTrade()}
+function tabX(k){if(tradeTab)buyDrill(k);else sell(inv[k])} // X / Enter: sell all on the first tab, otherwise the same as A / Space
+function cycleTab(d){const n=curSt&&curSt.merchant?2:8;tradeTab=(tradeTab+d+n)%n;selK=0;sfx.click();renderTrade()}
 
 const fmt=d=>d>1000?(d/1000).toFixed(1)+'km':Math.round(d)+'m';
 function marker(el,wp,text,dist,maxD){
@@ -2827,7 +2837,7 @@ function applyDepots(rows){
     const d=depo(def);
     for(const w of ['player','freighters','haulers','miners'])if(Array.isArray(j[w])&&j[w].length===MATS.length)d[w]=j[w].map(x=>Math.max(0,+x||0));
   }
-  if(tradeOpen&&tradeTab===6&&!curSt.merchant)renderTrade();
+  if(tradeOpen&&tradeTab===7&&!curSt.merchant)renderTrade();
 }
 function depoAdd(def,who,k,n){
   depo(def)[who][k]+=n;
