@@ -17,3 +17,16 @@ Testing locally: `spacetime start`, publish to it, then open the page with
 ?host=http://127.0.0.1:3000&db=my-disc-flyer
 
 Updating later: edit src/index.ts and publish again with the same name. Adding columns needs care, see the SpacetimeDB migration docs.
+
+## Where it runs now
+
+Published to SpacetimeDB Maincloud as `disc-flyer` (dashboard: https://spacetimedb.com/disc-flyer).
+`index.html` already points there (`STDB_DB_DEFAULT='disc-flyer'`), so no page settings are needed.
+
+To update the server after editing `src/index.ts`, log in to the CLI with the same SpacetimeDB account
+that published it, then from this folder:
+
+    spacetime publish -s maincloud disc-flyer
+
+Names are tied to the browser that first used them (its saved key). The same name from another
+browser or device is refused with "That name is taken".
