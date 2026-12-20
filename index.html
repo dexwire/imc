@@ -299,8 +299,9 @@ function renderDrillShop(){
   tradeEl.innerHTML=h;
 }
 function buyDrill(k){
-  if(tradeTab===5)return;
-  if(tradeTab===4){buyLaser(k);return}
+  if(tradeTab===6)return;
+  if(tradeTab===5){buyLaser(k);return}
+  if(tradeTab===4){buyFighter(k);return}
   if(tradeTab===3){buyHauler(k);return}
   if(tradeTab===2){buyShip(k);return}
   if(curSt.merchant){ // on a merchant the buy tab purchases ore from its hold, 5 at a time
@@ -312,8 +313,9 @@ function renderTrade(){
   if(curSt.merchant){renderMerchant();return}
   if(tradeTab===2){renderShipShop();return}
   if(tradeTab===3){renderHaulShop();return}
-  if(tradeTab===4){renderLaserShop();return}
-  if(tradeTab===5){renderStockpile();return}
+  if(tradeTab===4){renderFightShop();return}
+  if(tradeTab===5){renderLaserShop();return}
+  if(tradeTab===6){renderStockpile();return}
   if(tradeTab===1){renderDrillShop();return}
   const st=curSt;
   let h='<h2>'+st.name+' · Sell ore</h2>';
@@ -509,8 +511,8 @@ function genSystem(cx,cy,cz){
     const fr=R(1200,Math.max(1500,r));
     sys.belts.push({r:fr,w:R(8,14)/fr,width:R(250,450),count:Math.floor(R(10,17)),rich:Math.floor(rng()*MATS.length),ang:R(0,6.28),sys,yr:140});
   }
-  const ns=origin?1:1+Math.floor(rng()*2);
-  for(let k=0;k<ns;k++){
+  if(!origin)rng(); // this used to pick how many posts a system had: still drawn so every system keeps its old layout
+  for(let k=0;k<1;k++){ // one trade post per solar system
     const p=origin?sys.planets[0]:pick(sys.planets),orb=p.rad*(p.ring?2.8:2.0)+50;
     sys.stDefs.push({planet:p,name:pick(STN)+' '+name.split('-')[0],col:pick(STC),orb,ang:R(0,6.28),w:R(6,9)/orb,mult:MATS.map(()=>R(.5,1.7))});
   }
@@ -859,7 +861,7 @@ addEventListener('keydown',e=>{
   if(e.code===B.hud.k){if(!e.repeat&&!tradeOpen)toggleInv();return}
   if(e.code===B.trade.k&&!e.repeat)interact();
   if(e.code==='Escape'){if(tradeOpen)closeTrade();else if(invOpen)setHud(0)}
-  if(tradeOpen&&!e.repeat){if(e.code==='ArrowUp')selMove(-1);if(e.code==='ArrowDown')selMove(1);if(e.code==='Enter'){if(tradeTab)buyDrill(selK);else sell(inv[selK])}if(e.code==='ArrowLeft'||e.code==='ArrowRight'){cycleTab(e.code==='ArrowLeft'?-1:1)}}
+  if(tradeOpen&&!e.repeat){if(e.code==='ArrowUp')selMove(-1);if(e.code==='ArrowDown')selMove(1);if(e.code==='Enter')tabX(selK);if(e.code==='ArrowLeft'||e.code==='ArrowRight'){cycleTab(e.code==='ArrowLeft'?-1:1)}}
 keys[e.code]=true;if(/^(Space|Arrow)/.test(e.code))e.preventDefault()});
 addEventListener('keyup',e=>{keys[e.code]=false});
 addEventListener('blur',()=>{for(const k in keys)keys[k]=false});
@@ -907,16 +909,20 @@ const INFO=()=>`<h3>Controls</h3><p>Change keys and buttons in Paused \u2192 Con
 <h3>Tutorial</h3><p>A short tutorial runs on your first flight: fly, mine, sell, buy a drill and place it. Restart or skip it from <b>Tutorial</b> in the pause menu.</p>
 <h3>Sound</h3><p>Engine, weapons, mining, landings, trading and explosions all have sound. It starts after your first key press, click or tap. Pick <b>Sound</b> in the pause menu to choose High, Medium, Low or Off.</p>
 <h3>HUD views</h3><p>${lbl('hud')} cycles three views. <b>1</b> blank. <b>2</b> inventory box with cargo and credits, orbit lines, system, trade post and planet markers, plus a 3D compass and a viewer for the nearest trade post, which blinks on the compass. <b>3</b> flight view: transparent speed dial with peak marker, bot name tags, 3D compass (N, E, S, W, sun and nearest trade post), a viewer for the nearest miner, which blinks on the compass, plus the mining target readout and trade and landing prompts.</p>
-<h3>Mining and trading</h3><p>Aim at a sphere and hold the laser to mine it. You start with an iron-only laser: buy an upgrade for each other ore on the fifth trade tab. The beam shows the colour of the ore it is cutting, or your most valuable ore when it is not on a rock. Bullets only chip rocks and give no ore. Cargo holds 120 units. Fly into a trade post (within about 48 units) and open trade to sell ore. The game keeps running while you trade, so stay close: drift more than about 70 units from the post and the panel closes. Prices differ between posts, so haul ore to where it pays best.</p>
+<h3>Mining and trading</h3><p>Aim at a sphere and hold the laser to mine it. You start with an iron-only laser: buy an upgrade for each other ore on the sixth trade tab. The beam shows the colour of the ore it is cutting, or your most valuable ore when it is not on a rock. Bullets only chip rocks and give no ore. Cargo holds 120 units. Fly into a trade post (within about 48 units) and open trade to sell ore. The game keeps running while you trade, so stay close: drift more than about 70 units from the post and the panel closes. Prices differ between posts, so haul ore to where it pays best.</p>
 <h3>Solar systems</h3><p>Each sun has planets on their own orbits, all within a band around one shared plane. Planets can have up to four moons depending on their size, and moons orbit their planet. Orbit lines show for the nearest system only. Asteroid belts, debris fields and rock rings are rich in different ores.</p>
 <h3>Gravity</h3><p>Suns pull harder the closer you get, so thrust away before you fall in. Planets pull gently inside the orbit of their outermost moon.</p>
 <h3>Landing</h3><p>Hover level above a planet or moon and slow below about 90 u/s and the landing magnet pulls you down. Once landed you can spin and shoot but not move. Gas or up lifts off. Hitting a surface any other way, or a sun, bounces you off.</p>
-<h3>Trade posts</h3><p>Release the thrust inside a post's rings and you float along with it. Any thrust sets you free. The last tab of the trade panel is the post's inventory: everything dropped off there by you, your freighters and the AI miners.</p>
+<h3>Trade posts</h3><p>Release the thrust inside a post's rings and you float along with it. Any thrust sets you free. Each solar system has one trade post. The last tab of the trade panel is the post's inventory: everything dropped off there by you, your freighters and the AI miners.</p>
 <h3>Mining drills</h3><p>Every planet has one ore type, shown by the colour of its orbit line and in the landing prompt. Buy drills for each ore at a trade post (left/right switches to the drill shop), land on a planet of the matching type and press <b>${lbl('trade')}</b> to place one in front of you. Land near a drill and press it again to collect what it produced: one ore every 2.5 seconds, up to 60, even while you are away. Each player can place up to 8 drills on every planet; other players' drills don't count against yours. Drills are not saved if you reload the page.</p>
 <h3>AI miners</h3><p>Every planet has a miner that stops next to a rock to mine it in its own system, sells at trade posts for ten seconds, then goes back out. They compete with you for ore. Bullets bend slightly toward a nearby miner you're roughly aiming at. Shoot one down (about ten bullet hits) to take its cargo plus a bonus. It respawns elsewhere in its system a few seconds later.</p>
 <h3>Merchants</h3><p>Large merchant ships sail between trade posts in different solar systems. They dock for a while, then head to a post in another system, and they slow down when you fly close so you can pull alongside. Get within about 90 units and press <b>${lbl('trade')}</b> to trade with one: you can sell ore at what the next post pays (minus a small cut) and buy from their hold at what their last post charged (plus a markup), which is a good way to find bargains. Moving away more than about 130 units closes the panel, and they hold still while you trade. Or shoot one (about 30 bullet hits): you take its cargo plus a 250 credit bounty, but once hit it flees at speed and returns fire, and each turret hit costs you 8 credits. A wrecked merchant returns to its home post after a minute.</p>
 <h3>Freighters</h3><p>Open a trade post and switch to the third tab (<b>${gn(4)}/${gn(5)}</b> or the left and right arrows) to buy a freighter for each ore type (Iron, Copper, Gold, Crystal, Void). The price follows the ore's value: 400 times its base price, and each extra freighter of the same type costs 1.6 times more, up to three per ore. An Iron freighter only hauls from Iron drills, and so on. Each one works on its own: it finds the solar system whose drills of its ore hold the most in total, flies to its fullest drill and lands beside it for 10 seconds to load up to 150 ore from the drills on that planet, then flies to that system\u2019s best-paying trade post for the cargo, spends 10 seconds there selling it (the money goes straight to you), and starts again. If every drill is empty it waits at its post. Freighters are never attacked and need no fuel.</p>
 <h3>Haulers</h3><p>The fourth tab of the trade panel sells large haulers, one for each ore type. The price follows the ore's value: 4000 times its base price, and each extra hauler of the same type costs 1.6 times more, up to three per ore. A hauler works out of the post where you bought it. It loads up to 1500 of its own ore from that post's inventory tab (everything you, your freighters, other haulers and the miners dropped there), sails to the nearest other solar system, sells at the best-paying post there for you, flies home and repeats. If the pile has none of its ore it waits and checks again.</p>
+<h3>Pirates</h3><p>Pirates lurk in the empty space between solar systems and now and then jump a hauler on its run. They circle it and shoot until it is crippled, then take a quarter of its ore and leave. They break off near a solar system, and they shoot at you too if you fly close or fire at them. Shoot one down for a bounty that grows with its ore tier.</p>
+<h3>Escort fighters</h3><p>The fifth tab sells escort fighters, one line per ore. A fighter guards a hauler of its own ore (iron fighters guard iron haulers), so you need that hauler first, and you can own one fighter per hauler. It flies beside its hauler, docks with it, and attacks pirates that come near, usually driving them off (you get half the bounty for any it shoots down). Pirates sometimes turn on the fighter instead.</p>
+<h3>Damage and repairs</h3><p>Pirate fire wears down a hauler's or fighter's hull. Light damage is patched up for free while it is docked. Below ${Math.round(HULL_RET*100)}% hull it breaks off, flies back to its trade post and waits there. Repair it at any trade post: select its ore in the Haulers or Fighters tab and press <b>X</b> / <b>Enter</b>. A repair costs half the ship's price.</p>
+<h3>Saving</h3><p>Your progress is always saved. Online, the database keeps it. Offline, it is kept in this browser: choose <b>Play offline</b> to carry on where you stopped. Quitting from the pause menu saves first.</p>
 <h3>Online world</h3><p>Sign in with just a name, no password. Everyone who signs in is automatically your friend. The world lives in a SpacetimeDB database, so it keeps going when you leave: your credits, cargo, upgrades and last position are saved and you resume where you stopped. Drills you place stay on their planets and keep producing (only you can collect them), and trade post inventories are shared. Press <b>${lbl('friends')}</b> or click the Friends button to see who is online and send an invite; accepting puts you beside the sender. Everyone online is visible in the same sky. Asteroids, AI miners and merchant convoys are shared too: a rock one player breaks is gone for everyone, and whoever lands the final shot on a miner or convoy gets the loot. The player nearest to a miner or convoy pilots it for everyone, so they only move while someone is nearby. Freighters and haulers only work while their owner is online.</p>
 <h3>Suns</h3><p>Suns pull hard as you get close, and touching one destroys your ship. You watch the explosion, then respawn next to the nearest trade post with an empty hold and 30% fewer credits. Your drills and freighters are not affected.</p>`;
 function pItems(){
@@ -928,7 +934,7 @@ function pItems(){
 function renderPause(){
   const it=pItems();
   ptitle.textContent=pview==='info'?'Info':pview==='quit'?'Quit game?':pview==='controls'?'Controls':'Paused';
-  let h=pview==='info'?'<div id="pinfo">'+INFO()+'</div>':pview==='quit'?'<p>Your cargo and credits will be lost and the game restarts.</p>':pview==='controls'?'<p>Select an action, then press the new key or controller button. Esc or Start cancels. Enter, P, Esc, Start and the sticks are fixed.</p>':'';
+  let h=pview==='info'?'<div id="pinfo">'+INFO()+'</div>':pview==='quit'?'<p>Your progress is saved: credits, cargo, drills, ships and where you are. The game restarts and you carry on from here'+(stOn()?' when you sign in.':' when you choose Play offline.')+'</p>':pview==='controls'?'<p>Select an action, then press the new key or controller button. Esc or Start cancels. Enter, P, Esc, Start and the sticks are fixed.</p>':'';
   const btns=it.map((x,k)=>'<button class="pb'+(k===psel?' sel':'')+(pview==='controls'&&k<ACT.length?' row':'')+'" onclick="pauseAct('+k+')">'+x[0]+'</button>').join('');
   h+=pview==='controls'?'<div id="pinfo">'+btns+'</div>':btns;
   pbody.innerHTML=h;
@@ -951,7 +957,7 @@ function pauseNav(inp,P){
   if(inp.a&&!P.a)pauseAct(psel);
   if(inp.b&&!P.b)pauseBack();
 }
-function doQuit(){try{window.close()}catch(e){}location.reload()}
+function doQuit(){saveAll();setTimeout(()=>{try{window.close()}catch(e){}location.reload()},300)} // progress is saved first (online in the database, offline in this browser)
 
 // ---- Effects ----
 const fxMats={},fxGeo=new THREE.BoxGeometry(1,1,1),fx=[];
@@ -1438,8 +1444,9 @@ function fleetSell(s){
 function shipFly(s,pt,dt,cap,snap){
   fdir.copy(pt).sub(s.p);const d=fdir.length();if(d<1e-3)return d;fdir.divideScalar(d);
   tmpM.lookAt(new V3(),fdir,Math.abs(fdir.y)>.99?new V3(0,0,1):UPV);desQ.setFromRotationMatrix(tmpM);
-  s.q.slerp(desQ,1-Math.exp(-dt*(s.mesh&&d>600?.9:3)));
-  s.speed+=(cap-s.speed)*Math.min(1,dt*(cap<s.speed?2.5:.8));
+  const ag=s.agile||1; // fighters and pirates turn and accelerate faster than cargo ships
+  s.q.slerp(desQ,1-Math.exp(-dt*(s.mesh&&d>600?.9:3)*ag));
+  s.speed+=(cap-s.speed)*Math.min(1,dt*(cap<s.speed?2.5:.8)*ag);
   s.p.addScaledVector(new V3(0,0,-1).applyQuaternion(s.q),s.speed*dt);
   if(snap&&d<snap)s.p.lerp(pt,1-Math.exp(-dt*3)); // close in: glide exactly onto the moving target
   return d;
@@ -1522,8 +1529,9 @@ const haulCost=k=>Math.round(BASE[k]*4000*Math.pow(1.6,haulCount(k))); // 4000x 
 function nearestSys(from){let b=null,bd=1e18;for(const sy of systems.values()){if(!sy||sy===from||!sy.stDefs.length)continue;const d=sy.center.distanceTo(from.center);if(d<bd){bd=d;b=sy}}return b}
 function haulerLoad(h){ // takes up to HAUL_CAP of its own ore from the home post's inventory
   const d=depo(stDef(h.home)),srcs=[d.miners,d.freighters,d.haulers,d.player],k=h.k;
-  let have=srcs.reduce((a,x)=>a+x[k],0),n=Math.min(HAUL_CAP,have);
-  if(n<=0)return false;
+  const aboard=h.cargo.reduce((a,b)=>a+b,0);
+  let have=srcs.reduce((a,x)=>a+x[k],0),n=Math.min(HAUL_CAP-aboard,have);
+  if(n<=0)return aboard>0; // still carrying ore from before: go and sell that
   h.cargo[k]+=n;
   const nm=['miners','freighters','haulers','player'],hd=stDef(h.home);
   srcs.forEach((x,ix)=>{const y=Math.min(x[k],n);x[k]-=y;n-=y;if(y>0&&stOn()&&hd.key)stCall('depotadd',[hd.key,nm[ix],k,-y]).catch(()=>{})});
@@ -1538,6 +1546,8 @@ function haulerSell(h){
 }
 function haulStatus(h){
   switch(h.state){
+    case'retreat':return 'damaged \u00b7 returning to '+stDef(h.home).name;
+    case'repair':return 'awaiting repair at '+stDef(h.home).name+' \u00b7 '+repairCost(h)+' cr';
     case'load':return 'loading at '+stDef(h.home).name+' ('+Math.ceil(h.wait)+'s)';
     case'out':return 'hauling to '+stDef(h.dest).name;
     case'sell':return 'selling at '+stDef(h.dest).name+' ('+Math.ceil(h.wait)+'s)';
@@ -1547,21 +1557,29 @@ function haulStatus(h){
 function updateHaulers(dt){
   for(const h of haulers){
     if(h.state==='load'){
-      stationPos(h.home.sys,h.home.k,fa);h.p.copy(fa).add(h.dockOff);h.speed=0;
+      stationPos(h.home.sys,h.home.k,fa);h.p.copy(fa).add(h.dockOff);h.speed=0;h.hp=Math.min(1,h.hp+dt*HULL_FIX);
       h.wait-=dt;
       if(h.wait<=0){
         const ds=nearestSys(h.home.sys);
-        if(ds&&haulerLoad(h)){h.dest=bestPost(ds,h.cargo);h.state='out'}else h.wait=5; // nothing to carry yet (or nowhere to go): check again soon
+        if(ds&&haulerLoad(h)){h.dest=bestPost(ds,h.cargo);h.state='out';h.raid=Math.random()<PIR_CHANCE}else h.wait=5; // nothing to carry yet (or nowhere to go): check again soon
       }
+    }else if(h.state==='retreat'){ // badly damaged: home for repairs
+      stationPos(h.home.sys,h.home.k,fa);const d=h.p.distanceTo(fa);shipFly(h,fa,dt,Math.min(420,d*.5+25),0);
+      if(d<70)shipDocked(h);
+    }else if(h.state==='repair'){
+      stationPos(h.home.sys,h.home.k,fa);h.p.copy(fa).add(h.dockOff);h.speed=0;
     }else if(h.state==='out'||h.state==='back'){
+      if(h.hp<HULL_RET){shipRetreat(h);continue}
+      if(h.raid&&inDeepSpace(h)){h.raid=false;spawnPirates(h)} // jumped by pirates between the systems
       const tgt=h.state==='out'?h.dest:h.home;
       stationPos(tgt.sys,tgt.k,fa);const d=h.p.distanceTo(fa);
-      shipFly(h,fa,dt,Math.min(520,d*.5+25),0);
+      shipFly(h,fa,dt,Math.min(h.hitT>time-3?200:520,d*.5+25),0); // under fire its engines take hits: it slows right down
       if(d<70){h.dockOff.set(rnd(-1,1),rnd(-.3,.3),rnd(-1,1)).normalize().multiplyScalar(70);h.speed=0;h.state=h.state==='out'?'sell':'load';h.wait=HAUL_WAIT}
     }else{ // selling at the far post
       stationPos(h.dest.sys,h.dest.k,fa);h.p.copy(fa).add(h.dockOff);h.speed=0;
-      h.wait-=dt;if(h.wait<=0){haulerSell(h);h.state='back'}
+      h.hp=Math.min(1,h.hp+dt*HULL_FIX);h.wait-=dt;if(h.wait<=0){haulerSell(h);h.state='back';h.raid=Math.random()<PIR_CHANCE}
     }
+    if(Math.random()<dt/15)shipHpSave(h);
     const dpl=h.p.distanceTo(pos);
     if(dpl<7000&&!h.mesh){h.mesh=buildHaulerMesh(h);h.mesh.scale.setScalar(1.5)}else if(dpl>9000&&h.mesh)freeMerchantMesh(h);
     marker(h.mk,h.p,h.name+' \u00b7 '+fmt(dpl),dpl,14000);
@@ -1572,7 +1590,7 @@ function updateHaulers(dt){
     const pr=h.p.clone().add(new V3(0,32,0)).project(camera),tc=h.cargo.reduce((a,b)=>a+b,0);
     if(pr.z<1&&dpl<5000&&Math.abs(pr.x)<1.05&&Math.abs(pr.y)<1.05){
       h.el.style.display='block';h.el.style.left=((pr.x*.5+.5)*innerWidth)+'px';h.el.style.top=((-pr.y*.5+.5)*innerHeight)+'px';
-      h.el.textContent=h.name+' \u00b7 '+haulStatus(h)+' \u00b7 '+tc+'/'+HAUL_CAP;
+      h.el.textContent=h.name+' \u00b7 '+haulStatus(h)+' \u00b7 '+tc+'/'+HAUL_CAP+' \u00b7 hull '+hullPct(h);
     }else h.el.style.display='none';
   }
 }
@@ -1580,7 +1598,7 @@ function buyHauler(k){
   if(!curSt||curSt.merchant||haulCount(k)>=HAUL_MAX)return;
   const c=haulCost(k),si=curSt.sys.stObjs.indexOf(curSt);if(credits<c||si<0)return;
   credits-=c;sfx.buy();
-  const h={name:MATS[k].n+' Hauler '+roman(haulCount(k)+1),k,col:MATS[k].c,home:{sys:curSt.sys,k:si},dest:null,p:new V3(),q:new Q(),speed:0,state:'load',wait:3,cargo:MATS.map(()=>0),earned:0,trips:0,
+  const h={name:MATS[k].n+' Hauler '+roman(haulCount(k)+1),k,col:MATS[k].c,home:{sys:curSt.sys,k:si},dest:null,p:new V3(),q:new Q(),speed:0,state:'load',wait:3,cargo:MATS.map(()=>0),earned:0,trips:0,hp:1,cost:c,
     dockOff:new V3(rnd(-1,1),rnd(-.3,.3),rnd(-1,1)).normalize().multiplyScalar(70),mesh:null,el:null,mk:mkMarker(MATS[k].c,true)};
   stationPos(curSt.sys,si,h.p);h.p.add(h.dockOff);haulers.push(h);fleetBought(h,'h');
   fleetToast(h.name+' bought \u00b7 it will work out of '+curSt.name);refreshUI();
@@ -1588,12 +1606,249 @@ function buyHauler(k){
 function renderHaulShop(){
   let h='<h2>'+curSt.name+' \u00b7 Large haulers</h2>';
   MATS.forEach((m,k)=>{
-    const n=haulCount(k),full=n>=HAUL_MAX;
-    h+='<div class="row'+(k===selK?' sel':'')+'"><i style="background:'+hexc(m.c)+'"></i><span style="width:130px">'+m.n+' hauler</span><em style="width:46px;font-style:normal;color:var(--dim)">'+n+'/'+HAUL_MAX+'</em><b style="flex:1;text-align:right">'+(full?'Maxed':haulCost(k)+' cr')+'</b></div>';
+    const n=haulCount(k),full=n>=HAUL_MAX,wait=haulers.filter(x=>x.k===k&&x.state==='repair').length;
+    h+='<div class="row'+(k===selK?' sel':'')+'"><i style="background:'+hexc(m.c)+'"></i><span style="width:130px">'+m.n+' hauler</span><em style="width:46px;font-style:normal;color:var(--dim)">'+n+'/'+HAUL_MAX+'</em><b style="flex:1;text-align:right">'+(full?'Maxed':haulCost(k)+' cr')+'</b>'+(wait?'<span class="dn" style="width:90px;text-align:right">'+wait+' to repair</span>':'')+'</div>';
   });
   h+='<div class="foot"><span>Haulers <b>'+haulers.length+'</b></span><span>Credits <b>'+credits+'</b></span><span>Hold <b>'+HAUL_CAP+'</b> each</span></div>';
-  for(const x of haulers)h+='<div class="foot"><span style="color:'+hexc(x.col)+'">'+x.name+'</span><span>'+haulStatus(x)+' \u00b7 '+x.cargo.reduce((a,b)=>a+b,0)+'/'+HAUL_CAP+'</span><span>earned <b>'+x.earned+'</b></span></div>';
-  h+='<div class="foot"><span>A / Space / X / Enter buy \u00b7 LB/RB or \u2190/\u2192 switch tab \u00b7 B / '+kn(B.trade.k)+' close<br>It works out of the post where you buy it: it loads up to '+HAUL_CAP+' of its own ore from that post\u2019s inventory, sails to the nearest other solar system, sells at the best-paying post there (you get the credits), flies back and repeats.</span></div>';
+  for(const x of haulers)h+='<div class="foot"><span style="color:'+hexc(x.col)+'">'+x.name+'</span><span>'+haulStatus(x)+' \u00b7 '+x.cargo.reduce((a,b)=>a+b,0)+'/'+HAUL_CAP+'</span><span>hull <b'+(x.hp<HULL_RET?' style="color:#ff7a7a"':'')+'>'+hullPct(x)+'</b></span><span>earned <b>'+x.earned+'</b></span></div>';
+  h+='<div class="foot"><span>A / Space buy \u00b7 X / Enter repair \u00b7 LB/RB or \u2190/\u2192 switch tab \u00b7 B / '+kn(B.trade.k)+' close<br>It works out of the post where you buy it: it loads up to '+HAUL_CAP+' of its own ore from that post\u2019s inventory, sails to the nearest other solar system, sells at the best-paying post there (you get the credits), flies back and repeats. Pirates sometimes jump it between systems: guard it with a fighter.</span></div>';
+  tradeEl.innerHTML=h;
+}
+// ---- Hull damage and repairs: a hauler or fighter that gets too damaged breaks off, flies home and waits there until you
+// pay for a repair (half its price). Light damage is patched up for free while it is docked. ----
+const HULL_RET=.35,HULL_FIX=.015; // breaks off below 35% hull; docked ships mend 1.5% a second
+const hullPct=s=>Math.round(Math.max(0,s.hp)*100)+'%';
+const repairCost=s=>Math.round((s.cost||0)*.5);
+const broken=s=>s.state==='retreat'||s.state==='repair';
+function shipHpSave(s,force){ // online, the database keeps the hull of each ship, so damage and pending repairs survive a reload
+  if(!stOn()||s.fid==null)return;
+  if(!force&&Math.abs(s.hp-(s.hpSaved==null?1:s.hpSaved))<.04)return;
+  s.hpSaved=s.hp;stCall('shiphpset',[s.fid,+s.hp.toFixed(3),s.state==='repair'||s.state==='retreat']).catch(()=>{});
+}
+function shipRetreat(s){ // too damaged: head home for repairs
+  const home=s.home;s.state='retreat';s.tgt=null;
+  if(s.cargo){const tot=s.cargo.reduce((a,b)=>a+b,0);if(tot>0){const lost=Math.ceil(tot*.25);s.cargo[s.k]=Math.max(0,s.cargo[s.k]-lost);fleetToast(s.name+' is badly damaged \u00b7 pirates took '+lost+' ore \u00b7 returning to '+stDef(home).name)}else fleetToast(s.name+' is badly damaged \u00b7 returning to '+stDef(home).name)}
+  else fleetToast(s.name+' is badly damaged \u00b7 returning to '+stDef(home).name);
+  shipHpSave(s,true);
+}
+function shipDocked(s){ // reached home while retreating
+  s.state='repair';s.speed=0;s.dockOff.set(rnd(-1,1),rnd(-.3,.3),rnd(-1,1)).normalize().multiplyScalar(s.fighter?55:70);
+  fleetToast(s.name+' is docked at '+stDef(s.home).name+' \u00b7 repair it at any trade post for '+repairCost(s)+' cr');shipHpSave(s,true);
+}
+function repairSel(k){ // in the Haulers or Fighters tab: repairs every ship of the selected ore that is waiting at its post
+  const list=(tradeTab===3?haulers:fighters).filter(s=>s.k===k&&s.state==='repair');
+  if(!list.length){note('No '+MATS[k].n+' '+(tradeTab===3?'hauler':'fighter')+' is waiting for repairs');return}
+  let n=0;
+  for(const s of list){
+    const c=repairCost(s);if(credits<c)break;
+    credits-=c;s.hp=1;n++;
+    if(s.fighter)s.state='escort';else{s.state=s.dest&&s.cargo.reduce((a,b)=>a+b,0)>0?'out':'load';s.wait=3;s.raid=Math.random()<PIR_CHANCE}
+    shipHpSave(s,true);
+  }
+  if(n){sfx.buy();fleetToast(n+' '+MATS[k].n+(tradeTab===3?' hauler':' fighter')+(n>1?'s':'')+' repaired \u00b7 back to work')}
+  else note('Not enough credits: the repair costs '+repairCost(list[0])+' cr');
+  refreshUI();
+}
+
+// ---- Pirates: raiders that lurk in the empty space between solar systems and now and then jump a hauler on its run.
+// They break off once the hauler is crippled (taking some of its ore), when it reaches a system, or when shot up.
+// Fly in and shoot them for a bounty, or buy escort fighters to guard your haulers. ----
+const PIR_CHANCE=.4,PIR_NAMES=['Rust Fang','Black Gull','Red Jackal','Grim Wasp','Cinder Kite','Hollow Eel','Scrap Hawk','Ash Viper'];
+const pirates=[],pbolts=[],pbMat=new THREE.MeshBasicMaterial({color:0xff5533}),ebMat=new THREE.MeshBasicMaterial({color:0x7dfcff});let pirN=0;
+const pirHp=k=>60+30*k,pirBounty=k=>80+60*k;
+const sysExt=sy=>sy.ext||(sy.ext=Math.max(sy.sunR*3,...sy.planets.map(p=>p.r),...sy.belts.filter(b=>!b.host).map(b=>b.r+b.width))+700);
+function inDeepSpace(s){ // far enough from both ends of its run: outside the systems, near the middle on short hops
+  const a=s.home.sys,b=s.dest?s.dest.sys:null;if(!b||a===b)return false;
+  const D=a.center.distanceTo(b.center),da=s.p.distanceTo(a.center),db=s.p.distanceTo(b.center);
+  return Math.min(da,db)>Math.max(D*.3,Math.min(Math.max(sysExt(a),sysExt(b)),D*.45));
+}
+function nearHome(h){ // a hauler is safe again once it is well inside the system it is heading for
+  const a=h.home.sys,b=h.dest.sys,to=h.state==='out'?b:a,D=a.center.distanceTo(b.center);
+  return h.p.distanceTo(to.center)<Math.min(sysExt(to)*.7,D*.25);
+}
+function spawnPirates(h,count){
+  const n=count||1+(Math.random()<.5?1:0)+(h.k>=3&&Math.random()<.5?1:0),fw=new V3(0,0,-1).applyQuaternion(h.q);
+  for(let i=0;i<n;i++){
+    const name=PIR_NAMES[pirN++%PIR_NAMES.length],p=h.p.clone().addScaledVector(fw,1100).add(new V3(rnd(-300,300),rnd(-200,200),rnd(-300,300)));
+    const pr={pirate:true,agile:3,name,k:h.k,col:0xff4433,p,q:new Q(),speed:300,hp:pirHp(h.k),hp0:pirHp(h.k),tgt:h,re:3,fireT:rnd(.5,1.5),life:75,angry:0,leave:0,orbA:rnd(0,6.28),rad:9,mesh:null,el:null,mk:mkMarker(0xff4433,true)};
+    pr.g={position:pr.p};shipFly(pr,h.p,.016,300,0);pirates.push(pr);
+  }
+  fleetToast('Pirates are attacking '+h.name+'!');
+}
+const pirFlying=s=>s&&(s===pos||(s.fighter?s.state==='escort'&&s.esc&&['out','back'].includes(s.esc.state):['out','back'].includes(s.state)));
+function pirPick(pr){ // who to go after: whoever shot it, a fighter on its tail, else the nearest hauler still on its run
+  const dp=pr.p.distanceTo(pos);
+  if(pr.angry>0&&dp<1800&&!(dying>0))return pos;
+  let best=null,bd=3500;
+  for(const f of fighters)if(f.tgt===pr&&pirFlying(f)&&f.p.distanceTo(pr.p)<700&&Math.random()<.5)return f;
+  for(const h of haulers)if(pirFlying(h)){const d=h.p.distanceTo(pr.p);if(d<bd){bd=d;best=h}}
+  if(!best&&dp<450&&!(dying>0)){pr.angry=10;return pos}
+  return best;
+}
+function hitPirate(pr,pt,mine,dmg,by){
+  if(pr.hp<=0)return;
+  pr.hp-=dmg;
+  if(by&&pr.tgt!==by&&pr.leave<=0&&Math.random()<.3){pr.tgt=by;pr.re=4} // turns on the fighter shooting it
+  if(pr.mesh){burst(pt,0xffffff,5,60,1.2);burst(pt,0xff4433,4,50,1.1)}
+  if(mine){pr.angry=12;sfx.shipHit();shake=Math.min(.6,shake+.08)}
+  if(pr.hp<=0)killPirate(pr,mine);
+}
+function killPirate(pr,mine){
+  const bounty=pirBounty(pr.k)*(mine?1:.5);credits+=Math.round(bounty);refreshUI();
+  if(pr.mesh){burst(pr.p,0xffffff,30,120,3);burst(pr.p,0xff4433,40,150,3);burst(pr.p,0xffb347,24,100,2.5);sfx.boom(1.5,pr.p);if(mine)shake=Math.min(1,shake+.6)}
+  fleetToast((mine?'Pirate '+pr.name+' destroyed':'Your escort shot down pirate '+pr.name)+' \u00b7 bounty '+Math.round(bounty)+' cr');sfx.coin();
+  removePirate(pr);
+}
+function removePirate(pr){const i=pirates.indexOf(pr);if(i>=0)pirates.splice(i,1);freeMerchantMesh(pr);pr.mk.remove();for(const f of fighters)if(f.tgt===pr)f.tgt=null}
+function pirShot(from,to,near){ // a visible bolt for shots near you (shots far away are only counted)
+  if(!near)return;const dir=to.clone().sub(from),L=dir.length();if(L<1)return;dir.divideScalar(L);
+  const b=new THREE.Mesh(mbGeo,from.pirate?pbMat:ebMat);b.position.copy(from.p||from);b.quaternion.setFromUnitVectors(new V3(0,0,-1),dir);
+  b.userData={v:dir.multiplyScalar(700),life:Math.min(1.2,L/700)};scene.add(b);pbolts.push(b);
+}
+function updatePirates(dt){
+  for(const pr of pirates.slice()){
+    pr.life-=dt;pr.angry=Math.max(0,pr.angry-dt);pr.re-=dt;
+    let t=pr.tgt;
+    if(pr.leave>0){ // breaking off: run for deep space, then gone
+      pr.leave-=dt;fdir.copy(pr.p).sub(pos).normalize();shipFly(pr,fb.copy(pr.p).addScaledVector(fdir,2000),dt,700,0);
+      if(pr.leave<=0){removePirate(pr);continue}
+    }else{
+      if(t&&t!==pos&&t.state==='retreat'&&!t.fighter)t=null; // the hauler is crippled: they got what they came for
+      if(!pirFlying(t)||pr.re<=0){pr.re=3;t=pirPick(pr)}
+      if(t&&t!==pos&&!t.fighter&&t.dest&&nearHome(t))t=null; // too close to a solar system to risk it
+      pr.tgt=t;
+      if(!t||pr.life<=0||pr.hp<pr.hp0*.25){pr.leave=6;pr.tgt=null;continue}
+      const tp=t===pos?pos:t.p;
+      pr.orbA+=dt*.8;fa.set(Math.cos(pr.orbA)*170,Math.sin(pr.orbA*.7)*60,Math.sin(pr.orbA)*170).add(tp);
+      const d=pr.p.distanceTo(tp);shipFly(pr,d>500?tp:fa,dt,Math.min(720,d*.9+120),0);
+      pr.fireT-=dt;
+      if(pr.fireT<=0&&d<560){
+        pr.fireT=rnd(.7,1.1);const near=pr.p.distanceTo(pos)<5000;
+        if(t===pos){ // at you: a real bolt that can miss (each hit costs credits, like turret fire)
+          sfx.turret(pr.p);const dir=pos.clone().addScaledVector(vel,.4).sub(pr.p).normalize(),b=new THREE.Mesh(mbGeo,pbMat);b.position.copy(pr.p);b.quaternion.setFromUnitVectors(new V3(0,0,-1),dir);
+          b.userData={v:dir.multiplyScalar(320),life:2.5};scene.add(b);mbolts.push(b);
+        }else{
+          if(near)sfx.turret(pr.p);pirShot(pr,tp,near);
+          if(Math.random()<.85){t.hp=Math.max(0,t.hp-.035);t.hitT=time;if(t.mesh&&near)burst(t.p.clone().add(new V3(rnd(-6,6),rnd(-4,4),rnd(-6,6))),0xff8844,4,40,1.2)}
+        }
+      }
+    }
+    const dpl=pr.p.distanceTo(pos);
+    if(dpl<6000&&!pr.mesh)pr.mesh=buildPirateMesh(pr);else if(dpl>8000&&pr.mesh)freeMerchantMesh(pr);
+    marker(pr.mk,pr.p,'Pirate \u00b7 '+fmt(dpl),dpl,9000);
+    if(!pr.mesh)continue;
+    pr.mesh.position.copy(pr.p);pr.mesh.quaternion.copy(pr.q);
+    const fz=.1+clamp(pr.speed/700,0,1.4)*1.3;pr.flame.scale.set(.5,.5,fz);pr.flame.position.z=8+3.5*fz;pr.flame.material.opacity=.2+fz*.3;
+    shipTag(pr,pr.p,12,dpl,3000,pr.name+' \u00b7 pirate \u00b7 hull '+Math.round(pr.hp/pr.hp0*100)+'%');
+  }
+  for(let n=pbolts.length-1;n>=0;n--){const b=pbolts[n],u=b.userData;b.position.addScaledVector(u.v,dt);u.life-=dt;if(u.life<=0){scene.remove(b);pbolts.splice(n,1)}}
+}
+function shipTag(s,p,up,dpl,maxD,txt){ // floating name tag above a ship
+  const pr=p.clone().add(new V3(0,up,0)).project(camera);
+  if(pr.z<1&&dpl<maxD&&Math.abs(pr.x)<1.05&&Math.abs(pr.y)<1.05){
+    s.el.style.display='block';s.el.style.left=((pr.x*.5+.5)*innerWidth)+'px';s.el.style.top=((-pr.y*.5+.5)*innerHeight)+'px';s.el.textContent=txt;
+  }else s.el.style.display='none';
+}
+function buildPirateMesh(pr){ // raider: dark wedge hull, forward prongs with guns, drooping red-trimmed wings, tail spike
+  const g=new THREE.Group(),M=shipMats(0x9a1424);
+  M.hull.color.setHex(0x3b3f47);M.fm.color.setHex(0xff6a3a);
+  g.add(mbox(4,3,14,M.hull,0,0,0),mbox(2.6,1,4,M.red,0,1.7,-3));
+  const nose=new THREE.Mesh(merCone,M.dark);nose.scale.set(2.2,6,2.2);nose.rotation.x=-Math.PI/2;nose.position.set(0,0,-10);g.add(nose);
+  for(const sx of [-1,1]){
+    g.add(mbox(.9,.9,9,M.dark,sx*3,-.6,-8),mcyl(M.dark,.35,4,sx*3,-.6,-14,'z'));
+    const w=mbox(8,.5,6,M.cm,sx*5.5,-.8,3);w.rotation.z=sx*-.3;g.add(w);
+    g.add(mbox(.8,.8,.8,M.red,sx*9.2,-2.1,3));
+  }
+  g.add(mbox(.4,4,5,M.cm,0,2.6,4.5),mcyl(M.dark,1.7,2,0,0,7.6,'z'),mcyl(M.red,1.3,.25,0,0,8.7,'z'));
+  g.scale.setScalar(1.2);return shipFinish(pr,g,M);
+}
+
+// ---- Escort fighters: one line per ore, each guards a hauler of the same ore (iron fighters guard iron haulers).
+// You need that hauler first, and can own one fighter for each of them. They fly in formation and attack pirates. ----
+const fighters=[],FIGHT_HP_DMG=.16; // each fighter hit takes 16% of a pirate's hull
+const fightCount=k=>fighters.filter(f=>f.k===k).length;
+const fightCost=k=>Math.round(BASE[k]*1500*Math.pow(1.6,fightCount(k)));
+function fightStatus(f){
+  if(f.state==='retreat')return 'damaged \u00b7 returning to '+stDef(f.home).name;
+  if(f.state==='repair')return 'awaiting repair at '+stDef(f.home).name+' \u00b7 '+repairCost(f)+' cr';
+  if(!f.esc)return 'no hauler to guard';
+  if(f.tgt)return 'fighting pirates';
+  return ['load','sell','repair'].includes(f.esc.state)?'docked with '+f.esc.name:'escorting '+f.esc.name;
+}
+function updateFighters(dt){
+  const byK=MATS.map((m,k)=>haulers.filter(h=>h.k===k));
+  MATS.forEach((m,k)=>{let i=0;for(const f of fighters)if(f.k===k){f.esc=byK[k][i]||byK[k][0]||null;i++}});
+  for(const f of fighters){
+    if(f.state==='escort'&&f.hp<HULL_RET)shipRetreat(f);
+    if(f.state==='retreat'){
+      stationPos(f.home.sys,f.home.k,fa);const d=f.p.distanceTo(fa);shipFly(f,fa,dt,Math.min(650,d*.5+25),0);
+      if(d<60)shipDocked(f);
+    }else if(f.state==='repair'||!f.esc){
+      stationPos(f.home.sys,f.home.k,fa);f.p.copy(fa).add(f.dockOff);f.speed=0;if(f.state!=='repair')f.hp=Math.min(1,f.hp+dt*HULL_FIX);
+    }else{
+      const h=f.esc,fly=['out','back','retreat'].includes(h.state);
+      if(f.tgt&&(f.tgt.hp<=0||!pirates.includes(f.tgt)||f.tgt.leave>0||f.tgt.p.distanceTo(h.p)>1600))f.tgt=null; // never chases one that is running off
+      if(fly&&!f.tgt){let bd=1300;for(const pr of pirates)if(pr.leave<=0){const d=pr.p.distanceTo(h.p);if(d<bd){bd=d;f.tgt=pr}}}
+      if(!fly)f.tgt=null;
+      if(f.tgt){
+        const pr=f.tgt,d=f.p.distanceTo(pr.p);
+        f.orbA=(f.orbA||0)+dt*1.1;fa.set(Math.cos(f.orbA)*120,Math.sin(f.orbA*.6)*40,Math.sin(f.orbA)*120).add(pr.p);
+        shipFly(f,d>400?pr.p:fa,dt,Math.min(760,d*1.1+150),0);
+        f.fireT=(f.fireT||0)-dt;
+        if(f.fireT<=0&&d<480){f.fireT=rnd(.4,.55);const near=f.p.distanceTo(pos)<5000;pirShot(f.p,pr.p,near);if(near)sfx.remoteShot(f.p);if(Math.random()<.85)hitPirate(pr,pr.p,false,pr.hp0*FIGHT_HP_DMG,f)}
+      }else if(fly){ // formation off the hauler's flank
+        fa.set(f.side||(f.side=(fighters.indexOf(f)%2?-1:1)*60),25,-20).applyQuaternion(h.q).add(h.p);
+        const d=f.p.distanceTo(fa);shipFly(f,fa,dt,Math.min(800,d*1.2+h.speed),40);
+      }else{ // its hauler is docked: wait beside it and mend
+        fa.set(f.side||60,20,0).applyQuaternion(h.q).add(h.p);f.p.lerp(fa,1-Math.exp(-dt*2));f.speed*=.9;f.hp=Math.min(1,f.hp+dt*HULL_FIX);
+        if(f.p.distanceTo(fa)>400)shipFly(f,fa,dt,700,60);
+      }
+    }
+    if(Math.random()<dt/15)shipHpSave(f);
+    const dpl=f.p.distanceTo(pos);
+    if(dpl<6000&&!f.mesh)f.mesh=buildFighterMesh(f);else if(dpl>8000&&f.mesh)freeMerchantMesh(f);
+    marker(f.mk,f.p,f.name+' \u00b7 '+fmt(dpl),dpl,14000);
+    if(!f.mesh)continue;
+    f.mesh.position.copy(f.p);f.mesh.quaternion.copy(f.q);
+    const fz=.1+clamp(f.speed/700,0,1.4)*1.3;f.flame.scale.set(.45,.45,fz);f.flame.position.z=8+3*fz;f.flame.material.opacity=.2+fz*.3;
+    shipTag(f,f.p,10,dpl,4000,f.name+' \u00b7 '+fightStatus(f)+' \u00b7 hull '+hullPct(f));
+  }
+}
+function buildFighterMesh(s){ // escort fighter: slim fuselage and canopy, swept wings with ore-coloured tips, twin engines and fins
+  const g=new THREE.Group(),M=shipMats(s.col);
+  const nose=new THREE.Mesh(merCone,M.hull);nose.scale.set(1.6,7,1.6);nose.rotation.x=-Math.PI/2;nose.position.set(0,0,-11.5);g.add(nose);
+  g.add(mbox(3.2,2.6,12,M.hull,0,0,-2),mbox(2,1.1,3.6,M.win,0,1.6,-5),mbox(3.4,.5,10,M.dark,0,-1.5,-1));
+  for(const sx of [-1,1]){
+    const w=mbox(9,.5,5,M.dark,sx*5.6,-.3,2.5);w.rotation.y=sx*.35;g.add(w);
+    g.add(mbox(2.4,.6,3,M.cm,sx*9.8,-.3,4.6),mcyl(M.hull,1.1,6,sx*2.4,0,5.5,'z'),mcyl(M.glow,.85,.2,sx*2.4,0,8.6,'z'));
+    const fin=mbox(.4,3,3,M.dark,sx*2.4,2,6);fin.rotation.z=sx*.3;g.add(fin);
+  }
+  g.add(mbox(.7,.7,.7,M.red,-10.9,-.3,4.6),mbox(.7,.7,.7,M.grn,10.9,-.3,4.6));
+  g.scale.setScalar(1.1);return shipFinish(s,g,M);
+}
+function makeFighter(k,sys,si,extra){
+  const f=Object.assign({fighter:true,agile:3,name:MATS[k].n+' Fighter '+roman(fightCount(k)+1),k,col:MATS[k].c,home:{sys,k:si},p:new V3(),q:new Q(),speed:0,hp:1,state:'escort',esc:null,tgt:null,cost:fightCost(k),earned:0,
+    dockOff:new V3(rnd(-1,1),rnd(-.3,.3),rnd(-1,1)).normalize().multiplyScalar(55),mesh:null,el:null,mk:mkMarker(MATS[k].c,true)},extra||{});
+  stationPos(sys,si,f.p);f.p.add(f.dockOff);fighters.push(f);return f;
+}
+function buyFighter(k){
+  if(!curSt||curSt.merchant)return;
+  if(!haulCount(k)){note('Buy a '+MATS[k].n+' hauler first: '+MATS[k].n+' fighters guard '+MATS[k].n+' haulers');return}
+  if(fightCount(k)>=haulCount(k)){note('One fighter per hauler: you already guard every '+MATS[k].n+' hauler');return}
+  const c=fightCost(k),si=curSt.sys.stObjs.indexOf(curSt);if(credits<c||si<0)return;
+  credits-=c;sfx.buy();const f=makeFighter(k,curSt.sys,si);fleetBought(f,'e');
+  fleetToast(f.name+' bought \u00b7 it will guard your '+MATS[k].n+' haulers');refreshUI();
+}
+function renderFightShop(){
+  let h='<h2>'+curSt.name+' \u00b7 Escort fighters</h2>';
+  MATS.forEach((m,k)=>{
+    const n=fightCount(k),hn=haulCount(k),wait=fighters.filter(f=>f.k===k&&f.state==='repair').length;
+    const right=!hn?'Needs a hauler':n>=hn?'Maxed':fightCost(k)+' cr';
+    h+='<div class="row'+(k===selK?' sel':'')+'"><i style="background:'+hexc(m.c)+'"></i><span style="width:130px">'+m.n+' fighter</span><em style="width:46px;font-style:normal;color:var(--dim)">'+n+'/'+hn+'</em><b style="flex:1;text-align:right'+(hn?'':';color:var(--dim)')+'">'+right+'</b>'+(wait?'<span class="dn" style="width:90px;text-align:right">'+wait+' to repair</span>':'')+'</div>';
+  });
+  h+='<div class="foot"><span>Fighters <b>'+fighters.length+'</b></span><span>Credits <b>'+credits+'</b></span></div>';
+  for(const f of fighters)h+='<div class="foot"><span style="color:'+hexc(f.col)+'">'+f.name+'</span><span>'+fightStatus(f)+'</span><span>hull <b'+(f.hp<HULL_RET?' style="color:#ff7a7a"':'')+'>'+hullPct(f)+'</b></span></div>';
+  h+='<div class="foot"><span>A / Space buy \u00b7 X / Enter repair \u00b7 LB/RB or \u2190/\u2192 switch tab \u00b7 B / '+kn(B.trade.k)+' close<br>Pirates lurk between solar systems and now and then attack a hauler on its run. A fighter guards a hauler of its own ore (buy that hauler first; one fighter per hauler), flies beside it and drives pirates off (half the bounty for any it shoots down). A ship below '+Math.round(HULL_RET*100)+'% hull flies home and waits for a repair, which costs half its price.</span></div>';
   tradeEl.innerHTML=h;
 }
 function buyLaser(k){if(laserOwned[k]||credits<laserCost(k))return;credits-=laserCost(k);laserOwned[k]=true;sfx.buy();refreshUI()}
@@ -1606,7 +1861,8 @@ function renderLaserShop(){
   h+='<div class="foot"><span>A / Space / X / Enter buy \u00b7 LB/RB or \u2190/\u2192 switch tab \u00b7 B / '+kn(B.trade.k)+' close<br>Your laser can only mine ores you own an upgrade for. The beam takes the colour of the ore it is cutting, and shows your most valuable ore when it is not on a rock.</span></div>';
   tradeEl.innerHTML=h;
 }
-function cycleTab(d){const n=curSt&&curSt.merchant?2:6;tradeTab=(tradeTab+d+n)%n;selK=0;sfx.click();renderTrade()}
+function tabX(k){if(!curSt.merchant&&(tradeTab===3||tradeTab===4)){repairSel(k);return}if(tradeTab)buyDrill(k);else sell(inv[k])} // X / Enter: sell all, buy, or repair in the hauler and fighter tabs
+function cycleTab(d){const n=curSt&&curSt.merchant?2:7;tradeTab=(tradeTab+d+n)%n;selK=0;sfx.click();renderTrade()}
 
 const fmt=d=>d>1000?(d/1000).toFixed(1)+'km':Math.round(d)+'m';
 function marker(el,wp,text,dist,maxD){
@@ -1925,6 +2181,7 @@ function updateHud3(dt,i,fwd){
   }
   if(hudMode===2||fpOn())for(const b of bots){if(b.dead)continue;const d=b.g.position.distanceTo(pos);if(d<cd){cd=d;best=b;kind='ship'}}
   if(hudMode===2||fpOn())for(const m of merchants){if(m.dead||!m.mesh)continue;const d=m.p.distanceTo(pos);if(d<cd){cd=d;best=m;kind='ship'}}
+  if(hudMode===2||fpOn())for(const m of pirates){if(!m.mesh)continue;const d=m.p.distanceTo(pos);if(d<cd){cd=d;best=m;kind='ship'}}
   if(best){dir2.copy(kind==='planet'?best.mesh.position:best.g.position).sub(pos).normalize();cmpCon.position.copy(dir2);cmpCon.material.color.setHex(best.col);const bl=Math.sin(time*9);cmpCon.visible=bl>0;cmpCon.scale.setScalar(1+.3*bl);if(kind==='post'&&best===bs)cmpSt.visible=false}else cmpCon.visible=false;
   const key=best?kind+best.name:'';
   if(key!==conKey){
@@ -1941,6 +2198,7 @@ function updateHud3(dt,i,fwd){
       const ds=fmt(cd);
       if(kind==='post')conl.innerHTML='TRADE POST<br>'+best.name+' \u00b7 '+ds;
       else if(kind==='planet')conl.innerHTML='PLANET \u00b7 '+best.name+'<br><b style="color:'+hexc(MATS[best.res].c)+'">'+MATS[best.res].n+' ore</b> \u00b7 '+ds;
+      else if(best.pirate)conl.innerHTML='<b style="color:#ff6a4a">PIRATE</b> \u00b7 '+best.name+'<br>'+ds+' \u00b7 hull '+Math.round(best.hp/best.hp0*100)+'%';
       else conl.innerHTML=(best.merchant?'MERCHANT':'MINER')+' \u00b7 '+best.name+'<br>'+ds+' \u00b7 '+(best.merchant?(best.state==='dock'?'docked':'sailing'):best.state==='mine'?'mining':best.state==='sell'?'trading':'cruising');
     }else conl.textContent='No contact in range';
     const ln=[];
@@ -1965,7 +2223,7 @@ function drawMinis(){
 
 // ---- Cockpit view: sit inside the canopy; the HUD lives on the dashboard ----
 let fpView=false,hudState='IDLE',fpAim=null,fpThrottle=0,fpConTxt='No contact in range',fpCmpTxt='',fpT=0,fpGdt=0;
-try{fpView=localStorage.getItem('discflyer.view')==='cockpit'}catch(e){}
+fpView=true;try{fpView=localStorage.getItem('discflyer.view')!=='chase'}catch(e){} // the cockpit is the default view
 const fpOn=()=>fpView&&!(dying>0); // the death sequence always plays from outside
 function setView(v){
   fpView=!!v;sfx.view();try{localStorage.setItem('discflyer.view',fpView?'cockpit':'chase')}catch(e){}
@@ -2036,8 +2294,8 @@ function drawFpScreens(){
     if(landed||carrySt)fpText(g,landed?'LANDED':'FLOATING WITH '+carrySt.name.toUpperCase(),272,446,22,'#6dffb0','center');
     S.tex.needsUpdate=true}
   {const S=fpScreens.stat,g=S.g;fpPanel(g,480,480,'STATUS');
-    const rows=[['PILOT',stOn()?net.name:'offline'],['ONLINE',stOn()?String(net.online.size)+' friends':'\u2014'],['DRILLS',drillInv.join(' / ')],['LASERS',laserOwned.filter(Boolean).length+' of '+MATS.length+' \u00b7 best '+MATS[topLaser()].n],['FLEET',fleet.length+' freighters'],['HAULERS',String(haulers.length)]];
-    rows.forEach((r,k)=>{const y=100+k*58;fpText(g,r[0],28,y,22,'#8aa8c4');fpText(g,r[1],452,y,28,'#e6f3ff','right',true)});
+    const rows=[['PILOT',stOn()?net.name:'offline'],['ONLINE',stOn()?String(net.online.size)+' friends':'\u2014'],['DRILLS',drillInv.join(' / ')],['LASERS',laserOwned.filter(Boolean).length+' of '+MATS.length+' \u00b7 best '+MATS[topLaser()].n],['FLEET',fleet.length+' freighters'],['HAULERS',haulers.length+(fighters.length?' + '+fighters.length+' escort'+(fighters.length>1?'s':''):''),haulers.concat(fighters).some(broken)?'#ff7a7a':0]];
+    rows.forEach((r,k)=>{const y=100+k*58;fpText(g,r[0],28,y,22,'#8aa8c4');fpText(g,r[1],452,y,28,r[2]||'#e6f3ff','right',true)}); // red: a ship is waiting for repairs
     S.tex.needsUpdate=true}
   fpCaption(fpScreens.cmpTx,fpCmpTxt||hdgEl.textContent);fpCaption(fpScreens.conTx,fpConTxt);
 }
@@ -2195,6 +2453,50 @@ function netSignOut(){ // keeps your saved key in this browser; reloading gives 
   setTimeout(()=>location.reload(),150);
 }
 
+// ---- saving: online the database keeps your progress; offline it is kept in this browser ----
+function saveAll(){ // on quit and when the page closes
+  if(stOn()){try{
+    stCall('savestate',[Math.round(credits),JSON.stringify(inv),JSON.stringify(drillInv),laserMask()],true).catch(()=>{});
+    stCall('sync',[pos.x,pos.y,pos.z,q.x,q.y,q.z,q.w,0,0,0,0,true,false],true).catch(()=>{});
+    for(const s of haulers.concat(fighters))if(s.fid!=null&&s.hp!==s.hpSaved)stCall('shiphpset',[s.fid,+s.hp.toFixed(3),broken(s)],true).catch(()=>{});
+  }catch(e){}}
+  else soloSave();
+}
+const SOLO_KEY='discflyer.solo';let soloOn=false;
+function soloSave(){ // offline: credits, cargo, drills in hand and placed, lasers, ships with their hulls, trade post stock, where you are
+  if(!soloOn||stOn()||dying>0)return;
+  const drills=[],dep={};
+  for(const [key,sy] of systems){if(!sy)continue;
+    sy.planets.forEach((p,pi)=>{for(const d of p.drills)if(d.id==null&&Number.isFinite(d.t0))drills.push({s:key,pl:pi,k:d.k,p:d.pos.toArray(),q:d.quat.toArray(),age:Math.max(0,time-d.t0)})});
+    for(const d of sy.stDefs)if(d.dep)dep[d.key]=d.dep;
+  }
+  const ship=s=>{const h=s.kind==='f'?s.post:s.home;return{kind:s.kind,k:s.k,s:h.sys.key,post:h.k,earned:s.earned||0,trips:s.trips||0,hp:s.hp==null?1:+s.hp.toFixed(3),broken:broken(s),cargo:s.cargo||null,cost:s.cost||0}};
+  lsSet(SOLO_KEY,JSON.stringify({v:1,at:Date.now(),credits:Math.round(credits),inv,drillInv,lasers:laserMask(),mined:spheresMined,p:pos.toArray(),q:q.toArray(),drills,ships:fleet.concat(haulers,fighters).map(ship),dep}));
+}
+function soloLoad(){ // back to an offline game: everything as you left it; drills kept producing while you were away
+  let S=null;try{S=JSON.parse(lsGet(SOLO_KEY)||'null')}catch(e){}
+  if(!S||S.v!==1)return false;
+  const away=Math.max(0,(Date.now()-(+S.at||Date.now()))/1000),num=(a,k)=>Math.max(0,Math.floor(+((a||[])[k])||0));
+  credits=Math.max(0,Math.round(+S.credits||0));spheresMined=Math.max(0,+S.mined||0);
+  for(let k=0;k<MATS.length;k++){inv[k]=num(S.inv,k);drillInv[k]=num(S.drillInv,k);laserOwned[k]=k===0||!!(((S.lasers|0)>>k)&1)}
+  for(const d of S.drills||[]){
+    const sy=sysByKey(d.s),pl=sy&&sy.planets[d.pl];if(!pl||!(d.k>=0&&d.k<MATS.length)||!Array.isArray(d.p)||!Array.isArray(d.q))continue;
+    const o={k:d.k,pos:new V3().fromArray(d.p),quat:new Q().fromArray(d.q),t0:time-(+d.age||0)-away};pl.drills.push(o);if(pl.mesh)attachDrill(pl,o);
+  }
+  for(const key in S.dep||{}){const def=defByPost(key),dd=S.dep[key];if(!def||!dd)continue;const d=depo(def);
+    for(const w of ['player','freighters','haulers','miners'])if(Array.isArray(dd[w])&&dd[w].length===MATS.length)d[w]=dd[w].map(x=>Math.max(0,+x||0))}
+  for(const r of (S.ships||[]).slice().sort((a,b)=>(a.kind==='e')-(b.kind==='e'))){ // haulers before the fighters that guard them
+    const sy=sysByKey(r.s);if(!sy||!sy.stDefs.length||!['f','h','e'].includes(r.kind)||!(r.k>=0&&r.k<MATS.length))continue;
+    const s=makeFleetShip(r.kind,r.k,sy,sy.stDefs[r.post]?r.post:0,{earned:+r.earned||0,trips:+r.trips||0});s.kind=r.kind;if(r.cost>0)s.cost=r.cost;
+    if(Array.isArray(r.cargo)&&s.cargo)s.cargo=MATS.map((m,k)=>num(r.cargo,k));
+    if(r.kind!=='f'){s.hp=Math.max(0,Math.min(1,+r.hp||0));if(r.broken){s.state='repair';s.hp=Math.min(s.hp,HULL_RET-.01)}}
+  }
+  if(Array.isArray(S.p)&&S.p.length===3&&S.p.every(Number.isFinite)&&Array.isArray(S.q)&&S.q.length===4&&S.q.every(Number.isFinite))teleportTo(new V3().fromArray(S.p),new Q().fromArray(S.q).normalize(),true);
+  refreshUI();if(credits>0||cargo()>0||drillInv.some(n=>n>0))tutFinish();
+  return true;
+}
+setInterval(()=>{if(soloOn)soloSave()},5000);
+
 // ---- background loops (independent of pause so friends still see you) ----
 function stFail(e){
   net.fails++;
@@ -2208,7 +2510,11 @@ async function stFast(){
 }
 async function stSlow(){
   if(net.busy.slow||!stOn())return;net.busy.slow=true;
-  try{const res=await stSql('SELECT * FROM drill; SELECT * FROM depot; SELECT * FROM fleet');applyDrills(rowsOf(res[0]));applyDepots(rowsOf(res[1]));applyFleet(rowsOf(res[2]))}
+  try{
+    const [res,hp]=await Promise.all([stSql('SELECT * FROM drill; SELECT * FROM depot; SELECT * FROM fleet'),stSql('SELECT * FROM shiphp').catch(()=>null)]);
+    if(hp){net.shipHp=new Map();for(const r of rowsOf(hp[0]))if(r.owner===net.name)net.shipHp.set(r.id,r)}
+    applyDrills(rowsOf(res[0]));applyDepots(rowsOf(res[1]));applyFleet(rowsOf(res[2]));
+  }
   catch(e){stFail(e)}finally{net.busy.slow=false}
 }
 function stSync(){
@@ -2287,7 +2593,7 @@ function applyDepots(rows){
     const d=depo(def);
     for(const w of ['player','freighters','haulers','miners'])if(Array.isArray(j[w])&&j[w].length===MATS.length)d[w]=j[w].map(x=>Math.max(0,+x||0));
   }
-  if(tradeOpen&&tradeTab===5&&!curSt.merchant)renderTrade();
+  if(tradeOpen&&tradeTab===6&&!curSt.merchant)renderTrade();
 }
 function depoAdd(def,who,k,n){
   depo(def)[who][k]+=n;
@@ -2508,25 +2814,33 @@ function dropLocalNpcs(){ // signing in: the offline miners and convoys give way
 }
 // ---- freighters and haulers: remembered by the database, run by their owner while online ----
 function claimFleetRow(r){
-  const all=r.kind==='f'?fleet:haulers;
+  const all=r.kind==='f'?fleet:r.kind==='h'?haulers:r.kind==='e'?fighters:null;if(!all)return;
   if(all.some(s=>s.fid===r.id))return;
+  const sys=sysByKey(r.sys);if(!sys||!sys.stDefs.length)return;
+  const si=sys.stDefs[r.post]?r.post:0; // systems have one trade post now: ships of a post that is gone work from the one left
   const home=s=>r.kind==='f'?s.post:s.home;
-  const loose=all.find(s=>s.fid==null&&s.k===r.k&&home(s).sys.key===r.sys&&home(s).k===r.post);
+  const loose=all.find(s=>s.fid==null&&s.k===r.k&&home(s).sys===sys&&home(s).k===si);
   if(loose){loose.fid=r.id;return}
-  const sys=sysByKey(r.sys);if(!sys||!sys.stDefs[r.post])return;
-  const k=r.k,si=r.post,base={name:'',k,col:MATS[k].c,p:new V3(),q:new Q(),speed:0,state:r.kind==='f'?'dock':'load',wait:3,cargo:MATS.map(()=>0),earned:r.earned,fid:r.id,mesh:null,el:null,mk:mkMarker(MATS[k].c,true)};
-  if(r.kind==='f'){
-    Object.assign(base,{name:MATS[k].n+' Freighter '+roman(shipCount(k)+1),post:{sys,k:si},tgt:null,dockOff:new V3(rnd(-1,1),rnd(-.3,.3),rnd(-1,1)).normalize().multiplyScalar(45)});
-    stationPos(sys,si,base.p);base.p.add(base.dockOff);fleet.push(base);
+  const s=makeFleetShip(r.kind,r.k,sys,si,{earned:r.earned,trips:r.trips,fid:r.id});
+  const hp=net.shipHp&&net.shipHp.get(r.id);
+  if(hp&&Number.isFinite(hp.hp)&&s.kind!=='f'){s.hp=Math.max(0,Math.min(1,hp.hp));s.hpSaved=s.hp;if(hp.broken){s.state='repair';s.hp=Math.min(s.hp,HULL_RET-.01)}}
+  fleetToast(s.name+(s.state==='repair'?' is waiting for repairs at '+stDef(s.home).name:' is back at work'));
+}
+function makeFleetShip(kind,k,sys,si,extra){ // a freighter ('f'), hauler ('h') or escort fighter ('e') at a post: bought, reloaded or restored
+  if(kind==='e'){const f=makeFighter(k,sys,si,extra);f.cost=Math.round(BASE[k]*1500*Math.pow(1.6,fightCount(k)-1));f.kind='e';return f}
+  const s={name:'',kind,k,col:MATS[k].c,p:new V3(),q:new Q(),speed:0,state:kind==='f'?'dock':'load',wait:3,cargo:MATS.map(()=>0),earned:0,trips:0,mesh:null,el:null,mk:mkMarker(MATS[k].c,true)};
+  if(kind==='f'){
+    Object.assign(s,{name:MATS[k].n+' Freighter '+roman(shipCount(k)+1),post:{sys,k:si},tgt:null,dockOff:new V3(rnd(-1,1),rnd(-.3,.3),rnd(-1,1)).normalize().multiplyScalar(45)},extra);
+    stationPos(sys,si,s.p);s.p.add(s.dockOff);fleet.push(s);
   }else{
-    Object.assign(base,{name:MATS[k].n+' Hauler '+roman(haulCount(k)+1),home:{sys,k:si},dest:null,trips:r.trips,dockOff:new V3(rnd(-1,1),rnd(-.3,.3),rnd(-1,1)).normalize().multiplyScalar(70)});
-    stationPos(sys,si,base.p);base.p.add(base.dockOff);haulers.push(base);
+    Object.assign(s,{name:MATS[k].n+' Hauler '+roman(haulCount(k)+1),home:{sys,k:si},dest:null,hp:1,cost:haulCost(k),dockOff:new V3(rnd(-1,1),rnd(-.3,.3),rnd(-1,1)).normalize().multiplyScalar(70)},extra);
+    stationPos(sys,si,s.p);s.p.add(s.dockOff);haulers.push(s);
   }
-  fleetToast(base.name+' is back at work');
+  return s;
 }
 function applyFleet(rows){for(const r of rows)if(r.owner===net.name)claimFleetRow(r)}
 function fleetBought(s,kind){
-  if(!stOn())return;const pp=kind==='f'?s.post:s.home;
+  s.kind=kind;if(!stOn())return;const pp=kind==='f'?s.post:s.home;
   stCall('buyfleet',[kind,s.k,pp.sys.key,pp.k]).then(()=>stSlow()).catch(e=>fleetToast('Could not save ship: '+e.message));
 }
 function fleetSave(s){if(stOn()&&s.fid!=null)stCall('fleetearn',[s.fid,Math.round(s.earned),s.trips||0]).catch(()=>{})}
@@ -2635,10 +2949,10 @@ frEl.onclick=e=>{
 };
 fbtn.onclick=toggleFriends;
 $id('lgo').onclick=()=>stSignIn(lname.value);
-$id('lskip').onclick=()=>{loginEl.style.display='none'};
+$id('lskip').onclick=()=>{loginEl.style.display='none';if(!soloOn){soloOn=true;if(soloLoad())fleetToast('Welcome back \u00b7 your offline game is restored')}};
 lname.addEventListener('keydown',e=>{if(e.key==='Enter')stSignIn(lname.value)});
 addEventListener('click',e=>{if(e.target&&e.target.tagName==='BUTTON'&&e.target.blur)e.target.blur()},true); // so Space (gas) never "presses" a focused button
-addEventListener('pagehide',()=>{if(stOn()){try{stCall('savestate',[Math.round(credits),JSON.stringify(inv),JSON.stringify(drillInv),laserMask()],true).catch(()=>{});stCall('sync',[pos.x,pos.y,pos.z,q.x,q.y,q.z,q.w,0,0,0,0,true,false],true).catch(()=>{})}catch(e){}}});
+addEventListener('pagehide',saveAll);
 lname.value=lsGet('discflyer.name')||'';
 if(lsGet('discflyer.st.token')&&lname.value&&!lsGet('discflyer.signedout'))setTimeout(()=>stSignIn(lname.value,true),0); // quietly sign back in on this browser
 else setTimeout(()=>lname.focus(),50);
@@ -2750,6 +3064,11 @@ function update(dt,i){
       rl.addScaledVector(bv.sub(vel),L/260).normalize();
       const dd=rl.dot(fwd);if(dd>bestDot){bestDot=dd;aim=rl}
     }
+    for(const pr of pirates){
+      const rl=pr.p.clone().sub(pos),L=rl.length();if(L>700||L<1)continue;
+      rl.addScaledVector(new V3(0,0,-1).applyQuaternion(pr.q).multiplyScalar(pr.speed).sub(vel),L/260).normalize();
+      const dd=rl.dot(fwd);if(dd>bestDot){bestDot=dd;aim=rl}
+    }
     const sdir=aim?fwd.clone().lerp(aim,.65).normalize():fwd;
     if(aim)m.quaternion.setFromUnitVectors(new V3(0,0,-1),sdir);else m.quaternion.copy(q);
     m.userData={v:sdir.clone().multiplyScalar(260).add(vel),life:1.8};m.add(new THREE.Mesh(bGlowGeo,bGlowMat));scene.add(m);bullets.push(m);
@@ -2774,6 +3093,11 @@ function update(dt,i){
       if(mm.dead||!mm.mesh)continue;
       ssw.copy(mm.p).sub(sp0);const t4=sl>0?clamp(ssw.dot(ssg)/sl,0,1):0;
       if(ssw.addScaledVector(ssg,-t4).length()<mm.rad){hit=true;hitMerchant(mm,b.position);break}
+    }
+    if(!hit)for(const pr of pirates){
+      if(!pr.mesh)continue;
+      ssw.copy(pr.p).sub(sp0);const t5=sl>0?clamp(ssw.dot(ssg)/sl,0,1):0;
+      if(ssw.addScaledVector(ssg,-t5).length()<pr.rad){hit=true;hitPirate(pr,b.position,true,BOT_HIT);break}
     }
     if(hit||u.life<=0){scene.remove(b);bullets.splice(n,1)}
   }
@@ -2803,7 +3127,7 @@ function update(dt,i){
   if(tradeOpen&&(curSt.merchant?(curSt.dead||curSt.p.distanceTo(pos)>130):(!stations.includes(curSt)||curSt.g.position.distanceTo(pos)>70)))closeTrade(); // drifted away from the post
   if(dockSt&&!tradeOpen){dockEl.style.display='block';dockEl.textContent=(dockSt.merchant?'Merchant ':'')+dockSt.name+' · '+lbl('trade')+' to trade'}else dockEl.style.display='none';
 
-  updateBots(dt);updateMerchants(dt);updateFleet(dt);updateHaulers(dt);netTick(dt,i.fire);
+  updateBots(dt);updateMerchants(dt);updateFleet(dt);updateHaulers(dt);updateFighters(dt);updatePirates(dt);netTick(dt,i.fire);
   for(const sys of loaded)for(const p of sys.planets)for(const d of p.drills)if(d.orb){const f=drillStored(d)/DRILL_CAP;d.orb.scale.setScalar(.5+.9*f);d.orb.visible=f<1||Math.sin(time*8)>0}
 
   // world wrap
@@ -2849,7 +3173,7 @@ function loop(t){
     if(inp.dUp&&!P.dUp)selMove(-1);
     if(inp.dDown&&!P.dDown)selMove(1);
     if(inp.lb&&!P.lb)cycleTab(-1);else if(inp.rb&&!P.rb)cycleTab(1);
-    if(inp.x&&!P.x){if(tradeTab)buyDrill(selK);else sell(inv[selK])}
+    if(inp.x&&!P.x)tabX(selK);
     if(inp.b&&!P.b)closeTrade();
     sellT-=dt;
     if(tradeTab===0){if((inp.a||keys.Space)&&sellT<=0){sell(1);sellT=.12}}

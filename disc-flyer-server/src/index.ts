@@ -51,12 +51,23 @@ const fleet = table(
   {
     id: t.u32().primaryKey().autoInc(),
     owner: t.string(),
-    kind: t.string(), // 'f' freighter, 'h' hauler
+    kind: t.string(), // 'f' freighter, 'h' hauler, 'e' escort fighter
     k: t.u32(),
     sys: t.string(),
     post: t.u32(),
     earned: t.f64(),
     trips: t.u32(),
+  }
+);
+
+// Hull of a hauler or fighter (fleet id): 1 is undamaged. broken: too damaged to fly, waiting at its post for a repair.
+const shiphp = table(
+  { name: 'shiphp', public: true },
+  {
+    id: t.u32().primaryKey(),
+    owner: t.string(),
+    hp: t.f64(),
+    broken: t.bool(),
   }
 );
 
@@ -106,7 +117,7 @@ const npc = table(
   }
 );
 
-const spacetimedb = schema({ player, drill, depot, fleet, invites, rock, npc });
+const spacetimedb = schema({ player, drill, depot, fleet, shiphp, invites, rock, npc });
 export default spacetimedb;
 
 const nowMs = (ctx: { timestamp: { microsSinceUnixEpoch: bigint } }) => Number(ctx.timestamp.microsSinceUnixEpoch / 1000n);
@@ -240,15 +251,16 @@ export const depotadd = spacetimedb.reducer(
   }
 );
 
-// Freighters and haulers you own. They are remembered here and run while their owner is online.
+// Freighters, haulers and escort fighters you own. They are remembered here and run while their owner is online.
 export const buyfleet = spacetimedb.reducer(
   { kind: t.string(), k: t.u32(), sys: t.string(), post: t.u32() },
   (ctx, { kind, k, sys, post }) => {
     const p = me(ctx);
-    if (!['f', 'h'].includes(kind) || k > 4 || post > 3 || sys.length > 40) throw new SenderError('Bad ship');
-    let same = 0;
-    for (const f of ctx.db.fleet.iter()) if (f.owner === p.nick && f.kind === kind && f.k === k) same++;
+    if (!['f', 'h', 'e'].includes(kind) || k > 4 || post > 3 || sys.length > 40) throw new SenderError('Bad ship');
+    let same = 0, haul = 0;
+    for (const f of ctx.db.fleet.iter()) if (f.owner === p.nick && f.k === k) { if (f.kind === kind) same++; if (f.kind === 'h') haul++; }
     if (same >= 3) throw new SenderError('Fleet limit reached'); // per player: 3 of each kind for each ore
+    if (kind === 'e' && same >= haul) throw new SenderError('Each fighter escorts a hauler of its ore: buy that hauler first');
     ctx.db.fleet.insert({ id: 0, owner: p.nick, kind, k, sys, post, earned: 0, trips: 0 });
   }
 );
@@ -258,6 +270,16 @@ export const fleetearn = spacetimedb.reducer({ id: t.u32(), earned: t.f64(), tri
   const f = ctx.db.fleet.id.find(id);
   if (!f || f.owner !== p.nick || !fin(earned) || earned < f.earned) throw new SenderError('Not your ship');
   ctx.db.fleet.id.update({ ...f, earned, trips });
+});
+
+// Hull damage of your haulers and fighters, so a damaged ship is still damaged (or waiting for repair) next time.
+export const shiphpset = spacetimedb.reducer({ id: t.u32(), hp: t.f64(), broken: t.bool() }, (ctx, { id, hp, broken }) => {
+  const p = me(ctx);
+  const f = ctx.db.fleet.id.find(id);
+  if (!f || f.owner !== p.nick || !fin(hp)) throw new SenderError('Not your ship');
+  const row = { id, owner: p.nick, hp: Math.max(0, Math.min(1, hp)), broken };
+  if (ctx.db.shiphp.id.find(id)) ctx.db.shiphp.id.update(row);
+  else ctx.db.shiphp.insert(row);
 });
 
 // ---- Shared asteroids ----
