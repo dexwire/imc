@@ -1,0 +1,2024 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Disc Flyer</title>
+<meta name="claude:search" content="A third-person 3D flying disc mining game with controller and keyboard support. Fly a hovering disc between procedurally generated solar systems with suns, planets, moons, stations, asteroid belts and merchant ships trading between systems, shoot bullets, and use a mining laser to collect iron, copper, gold, crystal and void ore into an inventory. Mix of No Mans Sky and Rocket League flight.">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--hud:#e6f3ff;--dim:#8aa8c4;--panel:rgba(6,12,26,.62);--accent:#5cf2ff}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+html,body{height:100%;margin:0;background:#060b1a;overflow:hidden;font-family:"Trebuchet MS",system-ui,sans-serif;color:var(--hud)}
+body>canvas{display:block;position:fixed;inset:0;width:100%;height:100%;z-index:0}
+.hud,.mk,.bt,#cross{z-index:10}
+.hud{position:fixed;background:var(--panel);border-radius:10px;padding:8px 12px;font-size:14px;line-height:1.5;backdrop-filter:blur(4px)}
+#inv{top:calc(10px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);display:flex;gap:6px;padding:6px;max-width:96vw;flex-wrap:wrap;justify-content:center}
+.chip{display:flex;align-items:center;gap:7px;padding:4px 10px;border-radius:7px;background:rgba(255,255,255,.06);transition:transform .15s,background .15s}
+.chip.pop{transform:scale(1.12);background:rgba(255,255,255,.22)}
+.chip i{width:12px;height:12px;border-radius:3px;display:block}
+.chip small{color:var(--dim);font-size:12px}
+.chip b{font-size:18px;min-width:1.6ch;text-align:right}
+#stats{bottom:calc(12px + env(safe-area-inset-bottom,0px));right:12px;text-align:right;font-size:13px;color:var(--dim)}
+#stats b{font-size:24px;color:var(--accent)}
+#help{bottom:calc(12px + env(safe-area-inset-bottom,0px));left:12px;color:var(--dim);font-size:13px}
+#help span{color:var(--hud);font-weight:700}
+#cross{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:var(--accent);opacity:.7;pointer-events:none}
+#tgt{position:fixed;left:50%;top:calc(50% + 22px);transform:translateX(-50%);padding:3px 10px;font-size:13px;display:none;white-space:nowrap}
+#invp,#trade{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);min-width:min(360px,90vw);display:none;padding:16px 20px;background:rgba(6,12,26,.88)}
+#invp h2,#trade h2{margin:0 0 10px;font-size:18px;color:var(--accent)}
+#invp .row,#trade .row{display:flex;align-items:center;gap:10px;margin:7px 0}
+#invp .row i,#trade .row i{width:14px;height:14px;border-radius:3px;flex:none}
+#invp .row span,#trade .row span{width:70px}
+#invp .bar,#trade .bar{flex:1;height:8px;border-radius:4px;background:rgba(255,255,255,.1);overflow:hidden}
+#invp .bar div,#trade .bar div{height:100%;border-radius:4px}
+#invp .row b,#trade .row b{width:48px;text-align:right;font-size:17px}
+#invp .foot,#trade .foot{margin-top:12px;padding-top:10px;border-top:1px solid rgba(255,255,255,.15);color:var(--dim);font-size:13px;display:flex;justify-content:space-between;gap:14px}
+#invp .foot b,#trade .foot b{color:var(--hud)}
+#invp{left:auto;right:12px;top:calc(76px + env(safe-area-inset-top,0px));transform:none;min-width:min(300px,86vw);background:rgba(6,12,26,.78);z-index:20}
+#trade{min-width:min(480px,92vw);z-index:20}
+#trade .row{padding:3px 6px}
+#trade .row.sel{background:rgba(92,242,255,.16);border-radius:6px}
+.up{color:#6dffb0}.dn{color:#ff7a7a}
+.mk{position:fixed;transform:translate(-50%,-50%);pointer-events:none;font-size:12px;text-align:center;text-shadow:0 0 4px #000;white-space:nowrap}
+.pt{position:fixed;transform:translate(-50%,-100%);pointer-events:none;font-size:12px;color:#9ef;text-shadow:0 0 4px #000;white-space:nowrap}
+#net{font-size:12px;opacity:.8}
+.mk i{display:block;width:10px;height:10px;margin:0 auto 2px;transform:rotate(45deg)}
+#dock{left:50%;bottom:calc(90px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:none}
+.chip.full b{color:#ff7a7a}
+body:not(.hm1) .mk{display:none!important}
+body:not(.hm2) .bt{display:none!important}
+body:not(.hm2) :is(#stats,#dock,#tgt){display:none!important}
+body:not(.hm1):not(.hm2) .mini{display:none!important}
+#invp{top:calc(12px + env(safe-area-inset-top,0px))}
+#stats{right:auto;top:auto;bottom:calc(12px + env(safe-area-inset-bottom,0px));left:12px;text-align:center;padding:6px 8px 8px}
+#stats{background:none;backdrop-filter:none;text-shadow:0 0 4px #000}
+#stats canvas{display:block}
+#sysn{font-size:13px;color:var(--accent)}#pad{font-size:11px;color:var(--dim)}
+.mini{position:fixed;z-index:10;pointer-events:none;border:1px solid rgba(92,242,255,.4);border-radius:6px;box-shadow:0 0 12px rgba(92,242,255,.12)}
+.mini span{position:absolute;left:8px;top:5px;font-size:11px;letter-spacing:.04em;color:var(--dim);text-shadow:0 0 4px #000}
+#mcmp{left:50%;margin-left:-130px;top:calc(10px + env(safe-area-inset-top,0px));width:260px;height:210px}
+#mcon{right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));width:200px;height:180px}
+#conl{top:auto!important;bottom:5px;right:8px;white-space:pre;text-align:right;line-height:1.35}
+#cmpd{top:auto!important;bottom:5px;left:8px;white-space:pre;line-height:1.35}
+#pause{position:fixed;inset:0;z-index:40;display:none;align-items:center;justify-content:center;background:rgba(3,6,14,.74);backdrop-filter:blur(3px)}
+#pause .panel{background:rgba(6,12,26,.92);border-radius:14px;padding:20px 24px;width:min(460px,92vw);max-height:84vh;display:flex;flex-direction:column}
+#pause h2{margin:0 0 12px;color:var(--accent);font-size:22px}
+#pause h3{margin:14px 0 4px;color:var(--accent);font-size:15px}
+#pause p{margin:4px 0;font-size:13.5px;line-height:1.5;color:var(--dim)}
+#pause p b{color:var(--hud)}
+#pbody{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+#pinfo{overflow-y:auto;min-height:0;flex:1 1 auto;margin:0 -8px 10px 0;padding-right:8px}
+.pb{flex:none}.pb.row{display:flex;justify-content:space-between;gap:12px;padding:8px 14px;font-size:15px}.pb em{font-style:normal;color:var(--dim);font-size:14px}
+.pb{display:block;width:100%;padding:12px 16px;margin:7px 0;border-radius:8px;background:rgba(255,255,255,.07);color:var(--hud);border:2px solid transparent;font:inherit;font-size:17px;text-align:left;cursor:pointer}
+.pb.sel,.pb:hover{border-color:var(--accent);background:rgba(92,242,255,.16)}
+#land{left:50%;bottom:calc(140px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:none;max-width:92vw;text-align:center}
+.bt{position:fixed;transform:translate(-50%,-100%);font-size:11px;pointer-events:none;text-shadow:0 0 4px #000;white-space:nowrap;display:none}
+@media (max-width:700px){#help{display:none}}
+</style>
+</head>
+<body>
+<div id="stats" class="hud"><canvas id="gauge"></canvas><div id="sysn">Deep space</div><div id="net"></div><div id="pad">No controller. Press any button.</div></div>
+<div id="invp" class="hud"></div>
+<div id="trade" class="hud"></div>
+<div id="dock" class="hud"></div>
+<div id="land" class="hud"></div>
+<div id="cross"></div>
+<div id="mcmp" class="mini"><span id="hdg">HDG</span><span id="cmpd"></span></div>
+<div id="mcon" class="mini"><span id="conl">No contact</span></div>
+<div id="pause"><div class="panel"><h2 id="ptitle">Paused</h2><div id="pbody"></div></div></div>
+<div id="tgt" class="hud"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const V3=THREE.Vector3,Q=THREE.Quaternion;
+const renderer=new THREE.WebGLRenderer({antialias:true,logarithmicDepthBuffer:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+document.body.appendChild(renderer.domElement);
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x060b1a);
+scene.fog=new THREE.Fog(0x060b1a,600,5000);
+const camera=new THREE.PerspectiveCamera(75,1,0.3,100000);
+scene.add(new THREE.HemisphereLight(0x9fc4ff,0x24103a,.55));
+const sun=new THREE.DirectionalLight(0xffffff,1.1);sun.position.set(.5,1,.3);scene.add(sun);scene.add(sun.target);
+function resize(){renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()}
+addEventListener('resize',resize);resize();
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+// ---- Rebindable controls (id, label, default key, default pad button; null = keyboard only) ----
+const ACT=[['gas','Gas','Space',7],['back','Reverse','KeyZ',10],['up','Up','ShiftLeft',12],['down','Down','KeyC',13],['fire','Bullets','KeyF',0],['laser','Mining laser','KeyG',1],['boost','Hyperdrive','KeyV',6],['rollL','Roll left','KeyQ',4],['rollR','Roll right','KeyE',5],['dive','Dive','KeyW',null],['pull','Pull up','KeyS',null],['turnL','Turn left','KeyA',null],['turnR','Turn right','KeyD',null],['lookL','Look left','ArrowLeft',null],['lookR','Look right','ArrowRight',null],['lookU','Look up','ArrowUp',null],['lookD','Look down','ArrowDown',null],['hud','Cycle HUD view','Tab',3],['trade','Trade','KeyT',2]];
+const DEF={},B={};let listen=null;
+ACT.forEach(a=>{DEF[a[0]]={k:a[2],g:a[3]};B[a[0]]={k:a[2],g:a[3]}});
+try{const sv=JSON.parse(localStorage.getItem('discflyer.binds2')||'null');if(sv)for(const id in B)if(sv[id]){if(typeof sv[id].k==='string'||sv[id].k===null)B[id].k=sv[id].k;if(DEF[id].g!=null&&Number.isInteger(sv[id].g))B[id].g=sv[id].g}}catch(e){}
+function saveBinds(){try{localStorage.setItem('discflyer.binds2',JSON.stringify(B))}catch(e){}}
+function resetBinds(){for(const id in B){B[id].k=DEF[id].k;B[id].g=DEF[id].g}saveBinds()}
+const KN={ArrowUp:'\u2191',ArrowDown:'\u2193',ArrowLeft:'\u2190',ArrowRight:'\u2192',ShiftLeft:'L-Shift',ShiftRight:'R-Shift',ControlLeft:'L-Ctrl',ControlRight:'R-Ctrl',AltLeft:'L-Alt',AltRight:'R-Alt'};
+const GN=['A','B','X','Y','LB','RB','LT','RT','Back','Start','L3','R3','D-up','D-down','D-left','D-right'];
+const kn=c=>c?(KN[c]||c.replace(/^Key|^Digit/,'').replace(/^Numpad/,'Num ')):'';
+const gn=n=>n==null?'':(GN[n]||'Btn '+n);
+const lbl=a=>[gn(B[a].g),kn(B[a].k)].filter(Boolean).join(' / ');
+const bindTxt=a=>[kn(B[a].k),gn(B[a].g)].filter(Boolean).join(' \u00b7 ');
+function finishListen(code,btn){
+  const id=ACT[listen][0];
+  if(code!=null){
+    if(code==='Escape'){listen=null;renderPause();return}
+    if(code==='Enter'||code==='KeyP')return; // reserved
+    for(const o of ACT)if(o[0]!==id&&B[o[0]].k===code)B[o[0]].k=B[id].k; // swap if already used
+    B[id].k=code;
+  }else{
+    if(DEF[id].g==null)return; // keyboard-only action
+    for(const o of ACT)if(o[0]!==id&&B[o[0]].g===btn)B[o[0]].g=B[id].g;
+    B[id].g=btn;
+  }
+  listen=null;saveBinds();renderPause();
+}
+
+// ---- Materials / inventory ----
+const MATS=[
+  {n:'Iron',c:0x9aa4b0,w:40,e:0},
+  {n:'Copper',c:0xe07a2f,w:28,e:.1},
+  {n:'Gold',c:0xffd23f,w:14,e:.25},
+  {n:'Crystal',c:0x4cf2ff,w:12,e:.4},
+  {n:'Void',c:0xb388ff,w:6,e:.5}];
+const HOLDS=[['Standard',120,0],['Small',250,1500],['Medium',500,6000],['Large',1000,24000]]; // ship cargo hold upgrades: name, capacity, price
+let holdT=0,CAP=HOLDS[0][1];let credits=0;
+const SIZES=['Small','Medium','Large'],SIZE_X=[1,3,8]; // freighters and haulers: your 1st of an ore type is Small, the 2nd Medium, the 3rd Large; price multiplier per size
+const hexc=c=>'#'+c.toString(16).padStart(6,'0');
+const inv=MATS.map(()=>0),invEl=[],popT=[],drillInv=MATS.map(()=>0);
+const DRILL_T=2.5,DRILL_CAP=60,MAXD=8; // one ore per 2.5 s, holds 60, up to 8 drills per planet
+let tradeTab=0,spWas=false,landNote='',landToastT=0;
+const laserOwned=MATS.map((m,k)=>k===0); // you start with an iron-only mining laser; the other ores are upgrades
+const laserCost=k=>Math.round(BASE[k]*120);
+const topLaser=()=>{for(let k=MATS.length-1;k>=0;k--)if(laserOwned[k])return k;return 0};
+const drillCost=k=>Math.round(BASE[k]*75);
+const drillStored=d=>Math.min(DRILL_CAP,Math.floor(Math.max(0,time-d.t0)/DRILL_T));
+const cargo=()=>inv.reduce((a,b)=>a+b,0);
+function refreshUI(){if(invOpen)renderInv();if(tradeOpen)renderTrade()}
+function addInv(k,n){if(n<=0)return;inv[k]+=n;refreshUI()}
+const sphereMats=MATS.map(m=>new THREE.MeshStandardMaterial({color:m.c,emissive:m.c,emissiveIntensity:m.e*.45,roughness:.9,metalness:.1,flatShading:true,vertexColors:true}));
+let invOpen=false,spheresMined=0,tradeOpen=false,curSt=null,dockSt=null,selK=0,sellT=0,prev={};
+const tradeEl=document.getElementById('trade'),dockEl=document.getElementById('dock');
+const invp=document.getElementById('invp');
+let tgtLine='';
+function renderInv(){
+  const total=inv.reduce((a,b)=>a+b,0),mx=Math.max(1,...inv);
+  invp.innerHTML='<h2>Inventory</h2>'+MATS.map((m,k)=>
+    '<div class="row"><i style="background:#'+m.c.toString(16).padStart(6,'0')+'"></i><span>'+m.n+'</span><div class="bar"><div style="width:'+(inv[k]/mx*100)+'%;background:#'+m.c.toString(16).padStart(6,'0')+'"></div></div><b>'+inv[k]+'</b></div>').join('')+
+    (tgtLine?'<div class="foot"><span>'+tgtLine+'</span></div>':'')+
+    '<div class="foot"><span>Cargo <b'+(total>=CAP?' class="dn"':'')+'>'+total+' / '+CAP+'</b></span><span>Credits <b>'+credits+'</b></span><span>Deposits mined <b>'+spheresMined+'</b></span></div>'+
+    '<div class="foot"><span>Drills '+MATS.map((m,k)=>'<b style="color:'+hexc(m.c)+'">'+m.n+' '+drillInv[k]+'</b>').join(' \u00b7 ')+'</span></div>'+
+    '<div class="foot"><span>Laser '+MATS.filter((m,k)=>laserOwned[k]).map(m=>'<b style="color:'+hexc(m.c)+'">'+m.n+'</b>').join(' \u00b7 ')+'</span></div>'+
+    '<div class="foot"><span>'+lbl('hud')+': next HUD view</span></div>';
+}
+let hudMode=0; // 0 blank, 1 inventory + orbit lines + names, 2 speed + gravity + targeting
+function setHud(m){
+  hudMode=m;invOpen=m===1;invp.style.display=invOpen?'block':'none';
+  document.body.classList.toggle('hm1',m===1);document.body.classList.toggle('hm2',m===2);
+  if(invOpen)renderInv();
+}
+function toggleInv(){setHud((hudMode+1)%3)}
+const price=(st,k)=>Math.round(BASE[k]*(st.merchant?st.buyMult[k]:st.mult[k]));
+function renderDrillShop(){
+  const st=curSt;
+  let h='<h2>'+st.name+' \u00b7 Mining drills</h2>';
+  MATS.forEach((m,k)=>{h+='<div class="row'+(k===selK?' sel':'')+'"><i style="background:'+hexc(m.c)+'"></i><span style="width:110px">'+m.n+' drill</span><em style="width:46px;font-style:normal;color:var(--dim)">x'+drillInv[k]+'</em><b style="flex:1;text-align:right">'+drillCost(k)+' cr</b></div>'});
+  h+='<div class="foot"><span>Planets here: '+st.sys.planets.map(p=>p.name+' <b style="color:'+hexc(MATS[p.res].c)+'">'+MATS[p.res].n+'</b>').join(' \u00b7 ')+'</span></div>';
+  h+='<div class="foot"><span>Credits <b>'+credits+'</b></span></div>';
+  h+='<div class="foot"><span>A / Space buy 1 \u00b7 \u2190/\u2192 or LB/RB: sell tab \u00b7 B / '+kn(B.trade.k)+' close<br>Land on a planet of that ore type and press '+lbl('trade')+' to place it, again to collect.</span></div>';
+  tradeEl.innerHTML=h;
+}
+function buyDrill(k){
+  if(tradeTab===5)return;
+  if(tradeTab===4){buyLaser(k);return}
+  if(tradeTab===3){buyHauler(k);return}
+  if(tradeTab===2){buyShip(k);return}
+  if(curSt.merchant){ // on a merchant the buy tab purchases ore from its hold, 5 at a time
+    const p=Math.round(BASE[k]*curSt.sellMult[k]),n=Math.min(5,curSt.stock[k],CAP-cargo(),Math.floor(credits/p));
+    if(n<=0)return;credits-=n*p;curSt.stock[k]-=n;addInv(k,n);return;
+  }
+  const c=drillCost(k);if(credits>=c){credits-=c;drillInv[k]++;refreshUI()}}
+function renderTrade(){
+  if(curSt.merchant){renderMerchant();return}
+  if(selK>=MATS.length&&tradeTab!==4)selK=0;
+  if(tradeTab===2){renderShipShop();return}
+  if(tradeTab===3){renderHaulShop();return}
+  if(tradeTab===4){renderLaserShop();return}
+  if(tradeTab===5){renderStockpile();return}
+  if(tradeTab===1){renderDrillShop();return}
+  const st=curSt;
+  let h='<h2>'+st.name+' · Sell ore</h2>';
+  MATS.forEach((m,k)=>{
+    const r=st.mult[k],pct=Math.round((r-1)*100),cls=r>=1.15?'up':r<=.85?'dn':'';
+    h+='<div class="row'+(k===selK?' sel':'')+'"><i style="background:'+hexc(m.c)+'"></i><span>'+m.n+'</span><em style="width:46px;font-style:normal;color:var(--dim)">x'+inv[k]+'</em><b style="flex:1;text-align:right">'+price(st,k)+' cr</b><span class="'+cls+'" style="width:64px;text-align:right">'+(pct>=0?'▲ +':'▼ ')+pct+'%</span></div>';
+  });
+  h+='<div class="foot"><span>Elsewhere ('+MATS[selK].n+')</span>'+stations.filter(o=>o!==st).map(o=>{
+    const pp=price(o,selK),here=price(st,selK);return'<span>'+o.name+' <b class="'+(pp>here?'up':pp<here?'dn':'')+'">'+pp+'</b></span>'}).join('')+'</div>';
+  h+='<div class="foot"><span>Credits <b>'+credits+'</b></span><span>Cargo <b>'+cargo()+' / '+CAP+'</b></span></div>';
+  h+='<div class="foot"><span>A / Space sell 1 · X / Enter sell all · D-pad / arrows select · B / '+kn(B.trade.k)+' close · \u2190/\u2192 or LB/RB: drill shop</span></div>';
+  tradeEl.innerHTML=h;
+}
+// ---- Trade post inventory: everything dropped off at a post, by who dropped it ----
+const depo=def=>def.dep||(def.dep={player:MATS.map(()=>0),freighters:MATS.map(()=>0),haulers:MATS.map(()=>0),miners:MATS.map(()=>0)});
+function botDrop(b,def){const o=depo(def).miners;MATS.forEach((m,k)=>{o[k]+=Math.round(b.ore[k]);b.ore[k]=0})}
+function renderStockpile(){
+  const d=depo(curSt.def),tot=k=>d.player[k]+d.freighters[k]+d.haulers[k]+d.miners[k];
+  const sum=a=>a.reduce((x,y)=>x+y,0),col='style="width:54px;text-align:right"';
+  let h='<h2>'+curSt.name+' \u00b7 Inventory</h2>';
+  h+='<div class="row" style="color:var(--dim);font-size:12px"><i style="background:none"></i><span style="width:62px">Ore</span><span '+col+'>You</span><span '+col+'>Freight</span><span '+col+'>Hauler</span><span '+col+'>Miners</span><b style="flex:1;font-size:12px;width:auto">Total</b></div>';
+  MATS.forEach((m,k)=>{h+='<div class="row"><i style="background:'+hexc(m.c)+'"></i><span style="width:62px">'+m.n+'</span><span '+col+'>'+d.player[k]+'</span><span '+col+'>'+d.freighters[k]+'</span><span '+col+'>'+d.haulers[k]+'</span><span '+col+'>'+d.miners[k]+'</span><b style="flex:1;width:auto">'+tot(k)+'</b></div>'});
+  const all=MATS.reduce((a,m,k)=>a+tot(k),0),val=MATS.reduce((a,m,k)=>a+tot(k)*price(curSt,k),0);
+  h+='<div class="foot"><span>You <b>'+sum(d.player)+'</b></span><span>Freighters <b>'+sum(d.freighters)+'</b></span><span>Haulers <b>'+sum(d.haulers)+'</b></span><span>Miners <b>'+sum(d.miners)+'</b></span><span>All <b>'+all+'</b></span></div>';
+  h+='<div class="foot"><span>Worth about <b>'+val+' cr</b> at this post\u2019s prices</span></div>';
+  h+='<div class="foot"><span>\u2190/\u2192 or LB/RB switch tab \u00b7 B / '+kn(B.trade.k)+' close<br>Everything sold here is counted, whether it came from you, your freighters, your haulers or the AI miners.</span></div>';
+  tradeEl.innerHTML=h;
+}
+function openTrade(){
+  if(!dockSt||tradeOpen)return;
+  if(invOpen)setHud(0);
+  tradeOpen=true;curSt=dockSt;selK=0;sellT=.4;tradeTab=0;
+  tradeEl.style.display='block';beam.visible=false;tgtEl.style.display='none';dockEl.style.display='none';renderTrade();
+}
+function closeTrade(){tradeOpen=false;tradeEl.style.display='none'}
+function toggleTrade(){tradeOpen?closeTrade():openTrade()}
+function selMove(d){const n=tradeTab===4&&!curSt.merchant?MATS.length+1:MATS.length;selK=(selK+d+n)%n;renderTrade()}
+function sell(n){
+  const k=selK;let c=Math.min(n,inv[k]);
+  if(curSt.merchant)c=Math.min(c,MER_CAP-curSt.stock.reduce((a,b)=>a+b,0)); // merchants only have so much hold space
+  if(c<=0)return;credits+=c*price(curSt,k);inv[k]-=c;if(curSt.merchant)curSt.stock[k]+=c;else depo(curSt.def).player[k]+=c;refreshUI();
+}
+function pickMat(){let r=Math.random()*100;for(let k=0;k<MATS.length;k++){r-=MATS[k].w;if(r<=0)return k}return 0}
+
+// ---- Disc ----
+const disc=new THREE.Group();scene.add(disc);
+const model=new THREE.Group();disc.add(model);
+// Clean lens-shaped saucer: silver top, graphite belly, one glowing seam, a glass canopy. Only the saucer spins.
+const topMat=new THREE.MeshStandardMaterial({color:0xdfe8f2,metalness:.75,roughness:.28,side:THREE.DoubleSide});
+const belMat=new THREE.MeshStandardMaterial({color:0x2a3340,metalness:.8,roughness:.35,side:THREE.DoubleSide});
+const glowMat=new THREE.MeshBasicMaterial({color:0x5cf2ff});
+const emitMat=new THREE.MeshBasicMaterial({color:0x5cf2ff,transparent:true,opacity:.8,side:THREE.DoubleSide});
+const nozMat=new THREE.MeshBasicMaterial({color:0xff9a3c});
+const yTop=r=>.32*Math.pow(1-Math.pow(r/2.2,2.2),.55),yBot=r=>-.26*Math.pow(1-Math.pow(r/2.2,2),.6);
+{
+  const N=28,tp=[],bt=[];
+  for(let i=0;i<=N;i++){const r=2.2*i/N;bt.push(new THREE.Vector2(Math.max(r,.001),yBot(r)))}
+  for(let i=N;i>=0;i--){const r=2.2*i/N;tp.push(new THREE.Vector2(Math.max(r,.001),yTop(r)))}
+  model.add(new THREE.Mesh(new THREE.LatheGeometry(tp,72),topMat));
+  model.add(new THREE.Mesh(new THREE.LatheGeometry(bt,72),belMat));
+}
+const rim=new THREE.Mesh(new THREE.TorusGeometry(2.2,.07,10,72),glowMat);rim.rotation.x=Math.PI/2;model.add(rim);
+for(let k=0;k<6;k++){ // glowing slits: they make the spin read as a pinwheel
+  const a=k/6*6.2832,sl=new THREE.Mesh(new THREE.BoxGeometry(.09,.03,.7),glowMat);
+  sl.rotation.order='YXZ';sl.rotation.set(.16,a,0);sl.position.set(Math.sin(a)*1.6,yTop(1.6)+.015,Math.cos(a)*1.6);model.add(sl);
+}
+const dome=new THREE.Mesh(new THREE.SphereGeometry(1,32,16,0,Math.PI*2,0,Math.PI/2),new THREE.MeshStandardMaterial({color:0x6fc3ff,metalness:.1,roughness:.05,transparent:true,opacity:.55,emissive:0x0b3a66}));
+dome.scale.set(1,.8,1);dome.position.y=yTop(1)-.01;model.add(dome);
+const collar=new THREE.Mesh(new THREE.TorusGeometry(1,.06,8,40),belMat);collar.rotation.x=Math.PI/2;collar.position.y=yTop(1);model.add(collar);
+model.add(new THREE.Mesh(new THREE.SphereGeometry(.28,12,8),new THREE.MeshBasicMaterial({color:0xbff3ff})).translateY(yTop(1)+.12));
+// fixed parts: two gun ports where bullets leave, and the thrust sheet
+for(const sx of [-1,1]){const gp=new THREE.Mesh(new THREE.SphereGeometry(.09,8,6),nozMat);gp.position.set(sx*1.3,.02,-1.88);disc.add(gp)}
+const flame=new THREE.Mesh(new THREE.ConeGeometry(.7,3,16),new THREE.MeshBasicMaterial({color:0x5cf2ff,transparent:true,opacity:.6}));
+flame.geometry.rotateX(Math.PI/2);flame.geometry.scale(2.2,.1,1);disc.add(flame); // flat sheet of thrust
+const flame2=new THREE.Mesh(new THREE.ConeGeometry(.32,2.4,12),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.85}));
+flame2.geometry.rotateX(Math.PI/2);flame2.geometry.scale(2,.09,1);flame2.position.z=-.3;flame.add(flame2);
+function shipFx(gg){ // the white core of the thrust sheet shimmers
+  flame2.material.opacity=.7+.2*Math.sin(time*40);
+}
+// ---- Procedural solar systems (seeded per grid cell, streamed in around the player) ----
+const BASE=[4,7,18,32,65];
+const C=12000,LOAD=10500,UNLOAD=12500;
+const stations=[],spheres=[],systems=new Map(),loaded=[],merchants=[];
+// Lumpy, pitted rocks: a faceted icosphere pushed around by noise, with deep craters (dark inside, lighter rims) so they read like swiss cheese
+function makeRock(seed){
+  const rng=mulberry(seed),g=new THREE.IcosahedronGeometry(.5,3),pa=g.attributes.position,n=pa.count,col=new Float32Array(n*3);
+  const craters=[];for(let i=0;i<14;i++)craters.push({c:new V3(rng()*2-1,rng()*2-1,rng()*2-1).normalize(),r:.16+rng()*.3,d:.12+rng()*.14});
+  const ph=[rng()*6,rng()*6,rng()*6,rng()*6],v=new V3();
+  for(let i=0;i<n;i++){
+    v.fromBufferAttribute(pa,i).normalize();
+    let h=.09*Math.sin(v.x*3.1+ph[0])*Math.sin(v.y*2.7+ph[1])*Math.cos(v.z*3.4+ph[2])+.05*Math.sin(v.x*7.3+ph[3])*Math.sin(v.y*6.1+ph[0])*Math.sin(v.z*8.2+ph[1]);
+    let shade=.9;
+    for(const c of craters){
+      const th=Math.acos(clamp(v.dot(c.c),-1,1));
+      if(th<c.r){const f=1-th/c.r,b=f*f*(3-2*f);h-=c.d*b;shade=Math.min(shade,.9-.6*b)}
+      else if(th<c.r*1.3){const t=1-(th-c.r)/(c.r*.3);h+=c.d*.3*t*t;shade=Math.max(shade,1)}
+    }
+    v.multiplyScalar(Math.max(.34,.5*(1+h)));pa.setXYZ(i,v.x,v.y,v.z);col[i*3]=col[i*3+1]=col[i*3+2]=shade;
+  }
+  g.setAttribute('color',new THREE.BufferAttribute(col,3));return g;
+}
+const ROCKGEO=[1,2,3,4,5,6].map(k=>makeRock(k*7919));
+function mulberry(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function hash3(x,y,z){let h=Math.imul(x,374761393)^Math.imul(y,668265263)^Math.imul(z,1274126177);h=Math.imul(h^(h>>>13),1103515245);return h^(h>>>16)}
+const ROMAN=['I','II','III','IV','V','VI','VII'];
+const SYL=['ka','ro','ven','tis','lum','or','xa','dru','mel','zan','phi','que','ar','nes'];
+const STN=['Haven','Dredge','Kite','Ember','Lantern','Anvil','Drift','Beacon','Harbor','Foundry'];
+const SUNS=[0xfff1a8,0xffb347,0xff6a4a,0xbfd8ff];
+function varyCol(hex,p,dh,ds,dl){ // seeded from the planet's own orbit, so it never changes
+  const r=sRnd(Math.floor(Math.abs(p.r*3.3+pa0(p)*911+p.rad*17))%99991+1),k=new THREE.Color(hex);
+  k.offsetHSL((r()-.5)*dh,(r()-.5)*ds,(r()-.5)*dl);return k.getHex();
+}
+function varySun(hex,c){ // each sun drifts clearly from its class colour (seeded from where it sits, so it never changes)
+  const r=sRnd(Math.floor(Math.abs(c.x*3.1+c.y*5.7+c.z*7.3))%99991),k=new THREE.Color(hex);
+  k.offsetHSL((r()-.5)*.2,(r()-.5)*.5,(r()-.5)*.2);return k.getHex();
+}
+const ROCKY=[0xb08968,0x7a8b99,0x6fa0d8,0xc9a66b,0xa0522d,0x8f9779];
+const GAS=[0xe0b070,0xc9d6e8,0x8fb4ff,0xd98c5f,0xb9a2d8];
+const STC=[0x5cf2ff,0xff9a3c,0x6dffb0,0xff6b9a,0xffd166,0xb388ff];
+let nearSys=null;
+
+function genSystem(cx,cy,cz){
+  const rng=mulberry(hash3(cx,cy,cz)),R=(a,b)=>a+rng()*(b-a),pick=a=>a[Math.floor(rng()*a.length)];
+  const origin=!cx&&!cy&&!cz;
+  if(!origin&&rng()<.18)return null; // empty space
+  const center=origin?new V3(0,0,-2600):new V3(cx*C+R(-2000,2000),cy*C+R(-2000,2000),cz*C+R(-2000,2000));
+  let name='';for(let i=0,n=2+Math.floor(rng()*2);i<n;i++)name+=pick(SYL);
+  name=name[0].toUpperCase()+name.slice(1)+'-'+(1+Math.floor(rng()*99));
+  const sys={name,center,sunR:R(300,440),sunC:varySun(pick(SUNS),center),planets:[],belts:[],stDefs:[],stObjs:[],objs:[],rocks:[],loaded:false};
+  // one shared orbital plane per system; planets stay within 12 or 30 degrees of it, moons within 12 of their planet
+  sys.pq=origin?new Q():new Q().setFromEuler(new THREE.Euler(R(0,1.5708),R(0,6.2832),0,'YXZ'));
+  const spread=rng()<.4?.21:.5236;
+  let r=sys.sunR*2+450;const np=3+Math.floor(rng()*4);
+  for(let i=0;i<np;i++){
+    r+=R(550,900);
+    const gas=rng()<(i<2?.2:.65),rad=gas?R(90,160):R(35,70);
+    const p={name:name+' '+ROMAN[i],r,ang:R(0,6.28),w:R(4,22)/r*(rng()<.15?-1:1),oq:sys.pq.clone().multiply(new Q().setFromEuler(new THREE.Euler(R(0,spread),R(0,6.2832),0,'YXZ'))),rad,gas,col:pick(gas?GAS:ROCKY),ring:gas&&rng()<.45,moons:[],res:Math.floor(rng()*MATS.length),drills:[]};
+    p.blue=p.col===0x6fa0d8;p.col=varyCol(p.col,p,p.gas?.16:.26,.5,.22);
+    const cap=rad<45?1:rad<70?2:rad<110?3:4,nm=Math.floor(R(0,cap+1)); // bigger planets: more and larger moons (0-4)
+    let mo=rad*(p.ring?3.3:2.6);
+    for(let m=0;m<nm;m++){
+      const mr=Math.max(7,Math.min(rad*R(.07,.17),rad*.25));mo+=mr+rad*.35;const orb=mo;mo+=mr+rad*.35;
+      p.moons.push({oq:p.oq.clone().multiply(new Q().setFromEuler(new THREE.Euler(R(0,.21),R(0,6.2832),0,'YXZ'))),name:p.name+'-'+'abcde'[m],rad:mr,orb,ang:R(0,6.28),w:R(6,10)/orb*(rng()<.2?-1:1),col:pick([0x9a9a9a,0xb5a99a,0x8d8d99,0xc2b59b])});
+    }
+    sys.planets.push(p);
+    if(rng()<.5){const fr=rad*1.75+45;sys.belts.push({r:fr,w:R(12,20)/fr,width:rad*.12+10,count:Math.floor(R(4,7)),rich:Math.floor(rng()*MATS.length),ang:0,sys,host:p,yr:22})}
+    if((origin&&i===0)||rng()<.35){ // asteroid belt between planets
+      r+=450;sys.belts.push({r,w:R(6,10)/r,width:R(110,220),count:Math.floor(R(90,150)),rich:Math.floor(rng()*MATS.length),ang:0,sys});r+=450;
+    }
+  }
+  for(let f=0,nf=origin?2:1+Math.floor(rng()*2);f<nf;f++){ // sparse loose debris fields
+    const fr=R(1200,Math.max(1500,r));
+    sys.belts.push({r:fr,w:R(8,14)/fr,width:R(250,450),count:Math.floor(R(10,17)),rich:Math.floor(rng()*MATS.length),ang:R(0,6.28),sys,yr:140});
+  }
+  const ns=origin?1:1+Math.floor(rng()*2);
+  for(let k=0;k<ns;k++){
+    const p=origin?sys.planets[0]:pick(sys.planets),orb=Math.max(p.rad*(p.ring?3.4:2.8)+140,...p.moons.map(m=>m.orb+m.rad+90)); // well clear of the planet, its ring and every moon
+    sys.stDefs.push({planet:p,name:pick(STN)+' '+name.split('-')[0],col:pick(STC),orb,ang:R(0,6.28),w:R(6,9)/orb,mult:MATS.map(()=>R(.5,1.7))});
+  }
+  return sys;
+}
+// ---- Procedural planet and moon textures (seeded, so a world always looks the same) ----
+function thash(x,y,z,s){let h=(Math.imul(x,374761393)+Math.imul(y,668265263)+Math.imul(z,1274126177)+Math.imul(s,2147483647))|0;h=Math.imul(h^(h>>>13),1274126177);return((h^(h>>>16))>>>0)/4294967296}
+function noise3(x,y,z,s){
+  const xi=Math.floor(x),yi=Math.floor(y),zi=Math.floor(z),xf=x-xi,yf=y-yi,zf=z-zi,u=xf*xf*(3-2*xf),v=yf*yf*(3-2*yf),w=zf*zf*(3-2*zf);
+  const a=thash(xi,yi,zi,s),b=thash(xi+1,yi,zi,s),c=thash(xi,yi+1,zi,s),d=thash(xi+1,yi+1,zi,s),e=thash(xi,yi,zi+1,s),f=thash(xi+1,yi,zi+1,s),g=thash(xi,yi+1,zi+1,s),h=thash(xi+1,yi+1,zi+1,s);
+  const x1=a+(b-a)*u,x2=c+(d-c)*u,x3=e+(f-e)*u,x4=g+(h-g)*u,y1=x1+(x2-x1)*v,y2=x3+(x4-x3)*v;return y1+(y2-y1)*w;
+}
+function fbm3(x,y,z,s,o){let a=.5,f=1,t=0;for(let k=0;k<o;k++){t+=a*noise3(x*f,y*f,z*f,s+k*17);f*=2.03;a*=.5}return t/(1-Math.pow(.5,o))}
+function sRnd(seed){let a=seed|0;return()=>{a=(a+0x6D2B79F5)|0;let t=Math.imul(a^(a>>>15),1|a);t=(t+Math.imul(t^(t>>>7),61|t))^t;return((t^(t>>>14))>>>0)/4294967296}}
+const sstep=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)};
+const rgbA=c=>{const k=new THREE.Color(c);return[k.r,k.g,k.b]};
+const lerp3=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
+const texJobs=[];
+function paintTex(W,H,fn,fill){ // returns a texture straight away (flat colour) and fills it in a few rows per frame, so loading a system never stalls
+  const cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d');
+  if(fill){g.fillStyle=fill;g.fillRect(0,0,W,H)}
+  const t=new THREE.CanvasTexture(cv);t.wrapS=THREE.RepeatWrapping;
+  texJobs.push({g,W,H,fn,t,y:0,im:g.createImageData(W,H)});
+  return t;
+}
+function pumpTex(ms){
+  const t0=performance.now(),o=[0,0,0,1];
+  while(texJobs.length&&performance.now()-t0<ms){
+    const j=texJobs[0],d=j.im.data,W=j.W,H=j.H,y0=j.y;
+    while(j.y<H&&performance.now()-t0<ms){
+      const y=j.y,lat=(y/(H-1)-.5)*Math.PI,sy=-Math.sin(lat),cy=Math.cos(lat);let k=y*W*4;
+      for(let x=0;x<W;x++){ // fn gets a direction on the sphere, so there are no seams or pinched poles
+        const lon=x/W*6.2832,dx=cy*Math.cos(lon),dz=cy*Math.sin(lon);o[3]=1;j.fn(dx,sy,dz,lon,lat,o);
+        d[k++]=o[0]*255;d[k++]=o[1]*255;d[k++]=o[2]*255;d[k++]=o[3]*255;
+      }
+      j.y++;
+    }
+    if(j.y>y0){j.g.putImageData(j.im,0,0,0,y0,W,j.y-y0);j.t.needsUpdate=true}
+    if(j.y>=H)texJobs.shift();
+  }
+}
+function mkCraters(rg,n,rmin,rmax){
+  const cr=[];for(let k=0;k<n;k++){const a=rg()*6.2832,z=rg()*2-1,s=Math.sqrt(1-z*z),r=rmin+Math.pow(rg(),2.2)*(rmax-rmin);cr.push({x:s*Math.cos(a),y:z,z:s*Math.sin(a),r,c:Math.cos(r)})}
+  return cr;
+}
+function craterShade(cr,dx,dy,dz){ // dark bowl with a bright rim
+  let f=1;
+  for(const c of cr){const dot=dx*c.x+dy*c.y+dz*c.z;if(dot>c.c){const t=Math.acos(Math.min(1,dot))/c.r;if(t<.8)f*=1-.3*(1-t/.8);else f*=1+.22*Math.sin((t-.8)/.2*3.1416)}}
+  return f;
+}
+function planetTex(p){
+  if(p.tex)return p.tex;
+  if(p.sd==null)p.sd=Math.floor(Math.abs(p.r*7.13+pa0(p)*1000+p.rad*13))%99991;
+  const sd=p.sd,rg=sRnd(sd),base=rgbA(p.col);let fn;
+  if(p.gas){ // banded, swirled and streaked, with a storm
+    const nb=6+Math.floor(rg()*7),dark=base.map(v=>v*.5),light=base.map(v=>v+(1-v)*.4),warm=[.8,.3,.16];
+    const sLon=rg()*6.28,sLat=(rg()-.5)*.9,sw=.4+rg()*.25,sh=.12+rg()*.05;
+    fn=(dx,dy,dz,lon,lat,o)=>{
+      const turb=fbm3(dx*2.4,dy*4,dz*2.4,sd,4),a=dy+(turb-.5)*.34;
+      const t=sstep(.25,.75,.5+.5*Math.sin(a*nb*3.1416+fbm3(dx*3,dy*9,dz*3,sd+5,3)*2));
+      const st=(.8+.4*fbm3(dx*3,dy*40,dz*3,sd+9,2))*(1-.3*dy*dy*dy*dy);
+      let c=lerp3(dark,light,t);
+      let dl=lon-sLon;dl=Math.atan2(Math.sin(dl),Math.cos(dl));
+      const e=(dl/sw)*(dl/sw)+((lat-sLat)/sh)*((lat-sLat)/sh);
+      if(e<1)c=lerp3(c,warm,(1-e)*(.55+.4*fbm3(dx*8,dy*8,dz*8,sd+3,3)));
+      o[0]=c[0]*st;o[1]=c[1]*st;o[2]=c[2]*st;
+    };
+  }else{
+    const ocean=p.ocean=(sd%3===0||p.blue),sea=.5+rg()*.06,acc=rgbA(new THREE.Color(p.col).offsetHSL(.05+rg()*.06,.05,-.04)),ice=ocean||rg()<.5;
+    const cr=mkCraters(rg,ocean?5:28,.04,ocean?.09:.24);
+    const wsh=base.map(v=>v*.9+.12),wdp=base.map(v=>v*.28),lo=base.map(v=>v*.55),hi=base.map(v=>(v+(1-v)*.3)*1.08);
+    const gLow=[.3,.47,.22],gMid=[.58,.5,.3],gHi=[.86,.86,.9],white=[.94,.96,1];
+    fn=(dx,dy,dz,lon,lat,o)=>{
+      const h=fbm3(dx*2.3,dy*2.3,dz*2.3,sd,5);let c;
+      if(ocean){
+        if(h<sea)c=lerp3(wsh,wdp,Math.pow((sea-h)/sea,.6));
+        else{const t=(h-sea)/(1-sea);c=t<.5?lerp3(gLow,gMid,t*2):lerp3(gMid,gHi,(t-.5)*2)}
+      }else{
+        c=lerp3(lo,hi,sstep(.25,.8,h));
+        c=lerp3(c,acc,sstep(.45,.7,fbm3(dx*4+9,dy*4,dz*4,sd+11,3))*.6);
+        const rr=Math.abs(fbm3(dx*6,dy*6,dz*6,sd+21,3)-.5)*2;
+        const sh=.82+.3*Math.min(1,rr*2);c=[c[0]*sh,c[1]*sh,c[2]*sh];
+      }
+      const f=craterShade(cr,dx,dy,dz);
+      if(ice){const ic=sstep(.8,.93,Math.abs(dy)+(h-.5)*.12);if(ic>0)c=lerp3(c,white,ic)}
+      o[0]=c[0]*f;o[1]=c[1]*f;o[2]=c[2]*f;
+    };
+  }
+  return p.tex=paintTex(384,192,fn,hexc(p.col));
+}
+function cloudTex(p){
+  if(p.cloudTex)return p.cloudTex;const sd=p.sd+5;
+  return p.cloudTex=paintTex(256,128,(dx,dy,dz,lon,lat,o)=>{o[0]=o[1]=o[2]=1;o[3]=sstep(.5,.72,fbm3(dx*2.6,dy*3.4,dz*2.6,sd,5))*.85});
+}
+function addPlanetLayers(p,mesh){ // drifting clouds and a soft atmosphere halo
+  planetTex(p);p.clouds=null;
+  if(!p.gas&&(p.ocean||p.sd%2===0)){
+    p.clouds=new THREE.Mesh(new THREE.SphereGeometry(p.rad*1.012,40,28),new THREE.MeshStandardMaterial({map:cloudTex(p),transparent:true,depthWrite:false,roughness:1,fog:false}));
+    mesh.add(p.clouds);
+  }
+  if(p.gas||p.ocean){
+    const col=p.gas?new THREE.Color(p.col).lerp(new THREE.Color(0xffffff),.4):new THREE.Color(0x7fb8ff);
+    mesh.add(new THREE.Mesh(new THREE.SphereGeometry(p.rad*1.07,32,20),new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.1,blending:THREE.AdditiveBlending,side:THREE.BackSide,depthWrite:false,fog:false})));
+  }
+}
+function moonTex(m){
+  if(m.tex)return m.tex;
+  if(m.sd==null)m.sd=Math.floor(Math.abs(m.orb*5.3+pa0(m)*999+m.rad*31))%99991;
+  const sd=m.sd,rg=sRnd(sd),base=rgbA(m.col),cr=mkCraters(rg,30,.05,.3);
+  return m.tex=paintTex(256,128,(dx,dy,dz,lon,lat,o)=>{
+    const s=(.68+.5*fbm3(dx*3,dy*3,dz*3,sd,4))*(.9+.2*fbm3(dx*9,dy*9,dz*9,sd+4,3))*craterShade(cr,dx,dy,dz);
+    o[0]=base[0]*s;o[1]=base[1]*s;o[2]=base[2]*s;
+  },hexc(m.col));
+}
+function bandTex(col){
+  const cv=document.createElement('canvas');cv.width=8;cv.height=128;const g=cv.getContext('2d'),base=new THREE.Color(col);
+  for(let y=0;y<128;y+=4){g.fillStyle='#'+base.clone().multiplyScalar(.55+Math.random()*.45).getHexString();g.fillRect(0,y,8,4)}
+  return new THREE.CanvasTexture(cv);
+}
+function moonMesh(m){
+  const geo=new THREE.IcosahedronGeometry(m.rad,3),pa=geo.attributes.position,v=new V3();
+  for(let i=0;i<pa.count;i++){v.fromBufferAttribute(pa,i);const k=1+.03*Math.sin(v.x*.9)*Math.sin(v.y*1.1+1)*Math.sin(v.z*.8+2);pa.setXYZ(i,v.x*k,v.y*k,v.z*k)}
+  geo.computeVertexNormals();
+  return new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:0xffffff,map:moonTex(m),roughness:1,flatShading:true,fog:false}));
+}
+function loopLine(n,f,op,col){
+  const a=[];for(let k=0;k<n;k++)a.push(f(k/n*6.2832));
+  const l=new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(a),new THREE.LineBasicMaterial({color:col||0x9fc4ff,transparent:true,opacity:op,fog:false,depthWrite:false}));
+  l.frustumCulled=false;return l;
+}
+function mkMarker(col,diamond){
+  const el=document.createElement('div');el.className='mk';el.style.color=hexc(col);
+  el.innerHTML='<i style="background:'+hexc(col)+(diamond?'':';border-radius:50%')+'"></i><span></span>';document.body.appendChild(el);return el;
+}
+function initAsteroid(c,belt){
+  const r=Math.random(),s=r<.06?rnd(40,90):r<.22?rnd(18,40):rnd(3,13);
+  let tw=0;const w=MATS.map((m,k)=>{const x=m.w*(k===belt.rich?4:1);tw+=x;return x});
+  let t=Math.random()*tw,k=0;for(;k<w.length;k++){t-=w[k];if(t<=0)break}if(k>=w.length)k=0;
+  c.material=sphereMats[k];c.scale.setScalar(s);
+  const hp=Math.max(8,s*s/8);
+  c.userData={s,k,hp,hp0:hp,total:Math.max(2,Math.round(s*.9)),given:0,belt,sys:belt.sys,off:rnd(0,6.283),rr:belt.r+rnd(-belt.width,belt.width),y:rnd(-1,1)*(belt.yr||70),rot:[rnd(0,6.28),rnd(0,6.28),rnd(0,6.28)],sp:rnd(-.35,.35)*Math.min(1,10/s)};
+  placeAsteroid(c);
+}
+function placeAsteroid(c){
+  const u=c.userData,a=u.belt.ang+u.off,ce=u.belt.host?u.belt.host.mesh.position:u.sys.center;
+  c.position.set(Math.cos(a)*u.rr,u.y,Math.sin(a)*u.rr).applyQuaternion(u.sys.pq).add(ce);
+  c.rotation.set(u.rot[0],u.rot[1]+time*u.sp,u.rot[2]); // slow tumble
+}
+const pa0=o=>o.a0===undefined?(o.a0=o.ang):o.a0; // every orbit is an absolute function of the world clock, so all players see the same sky
+function orbitSystem(sys,dt){
+  const ce=sys.center;
+  for(const p of sys.planets){
+    p.ang=pa0(p)+p.w*time;p.mesh.position.set(Math.cos(p.ang)*p.r,0,Math.sin(p.ang)*p.r).applyQuaternion(p.oq).add(ce);p.mesh.rotation.y=.05*time;if(p.clouds)p.clouds.rotation.y=.012*time;
+    const pp=p.mesh.position;
+    for(const m of p.moons){m.ang=pa0(m)+m.w*time;m.mesh.rotation.y=.08*time;m.ring.position.copy(pp);m.mesh.position.set(Math.cos(m.ang)*m.orb,0,Math.sin(m.ang)*m.orb).applyQuaternion(m.oq).add(pp)}
+  }
+  for(const st of sys.stObjs){
+    st.ang=st.def.ang+st.w*time;const pp=st.planet.mesh.position;
+    st.g.position.set(pp.x+Math.cos(st.ang)*st.orb,pp.y+Math.sin(st.ang)*st.orb*.2,pp.z+Math.sin(st.ang)*st.orb);
+  }
+  for(const b of sys.belts)b.ang=pa0(b)+b.w*time;
+}
+// ---- Burning suns: roiling plasma surface, flares, flickering corona ----
+const SUN_T={value:0};let SUN_TEX=null;
+const SUN_VS=`#include <common>
+#include <logdepthbuf_pars_vertex>
+varying vec3 vP;varying vec3 vN;varying vec3 vV;
+void main(){
+  vP=position;vN=normalize(normalMatrix*normal);
+  vec4 mv=modelViewMatrix*vec4(position,1.);vV=-mv.xyz;
+  gl_Position=projectionMatrix*mv;
+  #include <logdepthbuf_vertex>
+}`;
+const SUN_FS=`#include <logdepthbuf_pars_fragment>
+varying vec3 vP;varying vec3 vN;varying vec3 vV;
+uniform float t;uniform vec3 col;uniform vec3 sv;uniform float sp;uniform float cs;uniform float gs;
+float h(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+float n(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);
+  return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),
+             mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z);}
+float fbm(vec3 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*n(p);p=p*2.03+vec3(1.7,9.2,3.1);a*=.5;}return s;}
+void main(){
+  #include <logdepthbuf_fragment>
+  vec3 p=normalize(vP)*2.2+sv;
+  float w=fbm(p*1.3+vec3(0.,t*.05,0.));                              // slow churning
+  float c=fbm(p*2.6*cs+vec3(w*1.6)+vec3(t*.08,-t*.06,t*.04));           // convection cells
+  float g=fbm(p*9.*gs+vec3(t*.25,t*.2,-t*.15));                         // boiling granulation
+  float spots=smoothstep(.62-sp,.78-sp,fbm(p*1.6+3.+vec3(0.,t*.01,0.)));   // dark sunspots
+  float heat=clamp(c*1.25+g*.35-.15,0.,1.);
+  vec3 hot=mix(col,vec3(1.,.97,.8),.6),cool=col*vec3(.62,.42,.34);
+  vec3 k=mix(cool,col,smoothstep(.2,.55,heat));k=mix(k,hot,smoothstep(.55,.9,heat));
+  k*=mix(vec3(1.,.93,.85),vec3(.95,1.,1.06),smoothstep(.3,.7,w));                   // warm and cool patches
+  k*=1.-spots*.6;
+  float ndv=clamp(dot(normalize(vN),normalize(vV)),0.,1.);
+  k*=.5+.7*pow(ndv,.5);                                              // limb darkening
+  k+=col*pow(1.-ndv,3.)*.5;                                          // glowing rim
+  k*=.94+.08*sin(t*3.+w*12.);                                        // flicker
+  gl_FragColor=vec4(k*1.3,1.);
+}`;
+function sunTex(){
+  if(SUN_TEX)return SUN_TEX;
+  const mk=(n,f)=>{const cv=document.createElement('canvas');cv.width=cv.height=n;f(cv.getContext('2d'),n);return new THREE.CanvasTexture(cv)};
+  const glow=mk(256,(g,n)=>{const gr=g.createRadialGradient(n/2,n/2,0,n/2,n/2,n/2);[[0,1],[.27,.9],[.31,.5],[.45,.2],[.7,.06],[1,0]].forEach(a=>gr.addColorStop(a[0],'rgba(255,255,255,'+a[1]+')'));g.fillStyle=gr;g.fillRect(0,0,n,n)});
+  return SUN_TEX={glow};
+}
+function buildSun(sys,add){
+  const R=sys.sunR,sc=new THREE.Color(sys.sunC),white=new THREE.Color(0xffffff),T=sunTex(),sr=sRnd(Math.floor(Math.abs(sys.center.x*2.3+sys.center.y*4.1+sys.center.z*6.7))%99991+3);
+  const star=add(new THREE.Mesh(new THREE.SphereGeometry(R,64,40),new THREE.ShaderMaterial({uniforms:{t:SUN_T,col:{value:sc.clone()},sv:{value:new V3(sr()*50,sr()*50,sr()*50)},sp:{value:-.04+sr()*.16},cs:{value:.8+sr()*.6},gs:{value:.7+sr()*.7}},vertexShader:SUN_VS,fragmentShader:SUN_FS})));
+  star.position.copy(sys.center);sys.star=star;
+  const sp=(map,size,col,op)=>{const m=add(new THREE.Sprite(new THREE.SpriteMaterial({map,color:col,transparent:true,opacity:op,blending:THREE.AdditiveBlending,depthWrite:false,fog:false})));m.scale.setScalar(size);m.position.copy(sys.center);return m};
+  sp(T.glow,R*7,sc.clone().lerp(white,.25),.9);
+}
+function animateSuns(){SUN_T.value=time}
+function buildSystem(sys){
+  sys.loaded=true;loaded.push(sys);sys.lines=[];
+  const add=o=>{scene.add(o);sys.objs.push(o);return o};
+  buildSun(sys,add);
+  for(const p of sys.planets){ // faint orbit paths make the system layout readable
+    const ol=add(loopLine(200,t=>new V3(Math.cos(t)*p.r,0,Math.sin(t)*p.r),.17,MATS[p.res].c));ol.position.copy(sys.center);ol.quaternion.copy(p.oq);sys.lines.push(ol);
+  }
+  for(const p of sys.planets){
+    const mat=new THREE.MeshStandardMaterial({color:0xffffff,map:planetTex(p),roughness:.9,fog:false});
+    p.mesh=add(new THREE.Mesh(new THREE.SphereGeometry(p.rad,40,28),mat));addPlanetLayers(p,p.mesh);
+    p.mesh.userData.planet=p;for(const d of p.drills)attachDrill(p,d);
+    if(p.ring){
+      const ring=new THREE.Mesh(new THREE.RingGeometry(p.rad*1.5,p.rad*2.4,64),new THREE.MeshBasicMaterial({color:0xd9c9a8,transparent:true,opacity:.5,side:THREE.DoubleSide,fog:false,depthWrite:false}));
+      ring.rotation.x=-Math.PI/2+.35;p.mesh.add(ring);
+    }
+    for(const m of p.moons){m.mesh=add(moonMesh(m));m.ring=add(loopLine(64,t=>new V3(Math.cos(t)*m.orb,0,Math.sin(t)*m.orb),.1));m.ring.quaternion.copy(m.oq);sys.lines.push(m.ring)}
+  }
+  for(const d of sys.stDefs){
+    const g=new THREE.Group(),mat=new THREE.MeshBasicMaterial({color:d.col,fog:false});
+    g.add(new THREE.Mesh(new THREE.TorusGeometry(16,1.3,10,48),mat));
+    const r2=new THREE.Mesh(new THREE.TorusGeometry(16,1.3,10,48),mat);r2.rotation.x=Math.PI/2;g.add(r2);
+    g.add(new THREE.Mesh(new THREE.OctahedronGeometry(6),new THREE.MeshStandardMaterial({color:d.col,emissive:d.col,emissiveIntensity:.6,flatShading:true,fog:false})));
+    add(g);
+    const st={name:d.name,col:d.col,g,el:mkMarker(d.col,true),def:d,mult:d.mult,planet:d.planet,orb:d.orb,ang:d.ang,w:d.w,sys};
+    sys.stObjs.push(st);stations.push(st);
+  }
+  sys.marker=mkMarker(0xffffff,false);
+  orbitSystem(sys,0);syncRemote(sys);
+  for(const b of sys.belts)for(let n=0;n<b.count;n++){
+    const c=new THREE.Mesh(ROCKGEO[Math.floor(Math.random()*ROCKGEO.length)],sphereMats[0]);initAsteroid(c,b);scene.add(c);spheres.push(c);sys.rocks.push(c);
+  }
+  for(const p of sys.planets)bots.push(makeBot(sys,p));
+  spawnMerchant(sys);
+}
+function disposeSystem(sys){
+  sys.loaded=false;loaded.splice(loaded.indexOf(sys),1);
+  for(const o of sys.objs){scene.remove(o);o.traverse(n=>{if(n.geometry)n.geometry.dispose();if(n.material){if(n.material.map)n.material.map.dispose();n.material.dispose()}})}
+  sys.objs=[];
+  for(let i=spheres.length-1;i>=0;i--)if(spheres[i].userData.sys===sys){spheres[i].userData.removed=true;scene.remove(spheres[i]);spheres.splice(i,1)}
+  sys.rocks=[];removeBots(sys);
+  for(const st of sys.stObjs){st.el.remove();const k=stations.indexOf(st);if(k>=0)stations.splice(k,1)}
+  sys.stObjs=[];sys.marker.remove();
+}
+function updateWorld(dt){
+  const cx=Math.round(pos.x/C),cy=Math.round(pos.y/C),cz=Math.round(pos.z/C);
+  for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)for(let dz=-1;dz<=1;dz++){
+    const key=(cx+dx)+','+(cy+dy)+','+(cz+dz);
+    let sys=systems.get(key);
+    if(sys===undefined){sys=genSystem(cx+dx,cy+dy,cz+dz);if(sys)sys.key=key;systems.set(key,sys)}
+    if(sys&&!sys.loaded&&sys.center.distanceTo(pos)<LOAD)buildSystem(sys);
+  }
+  for(let i=loaded.length-1;i>=0;i--)if(loaded[i].center.distanceTo(pos)>UNLOAD)disposeSystem(loaded[i]);
+  let ns=null,nd=1e9;
+  for(const sys of loaded){orbitSystem(sys,dt);const d=sys.center.distanceTo(pos);if(d<nd){nd=d;ns=sys}}
+  for(const c of spheres)placeAsteroid(c);
+  nearSys=ns;
+  for(const sys of loaded)for(const l of sys.lines)l.visible=sys===ns&&hudMode===1; // orbit lines only for the closest system
+  if(ns){
+    const dir=ns.center.clone().sub(pos).normalize();
+    sun.position.copy(pos).addScaledVector(dir,1000);sun.target.position.copy(pos);sun.color.setHex(ns.sunC);
+  }
+  document.getElementById('sysn').textContent=ns&&nd<6000?'System '+ns.name:'Deep space';
+}
+
+// ---- Stars ----
+const stp=new Float32Array(2500*3);
+for(let i=0;i<2500;i++){const d=new V3(rnd(-1,1),rnd(-1,1),rnd(-1,1)).normalize().multiplyScalar(40000);stp[i*3]=d.x;stp[i*3+1]=d.y;stp[i*3+2]=d.z}
+const stg=new THREE.BufferGeometry();stg.setAttribute('position',new THREE.BufferAttribute(stp,3));
+const stars=new THREE.Points(stg,new THREE.PointsMaterial({color:0xffffff,size:1.6,sizeAttenuation:false,fog:false,transparent:true,opacity:.8,depthWrite:false}));
+stars.frustumCulled=false;scene.add(stars);
+// ---- Dust ----
+const DN=500,DR=70,dpos=new Float32Array(DN*3);
+for(let i=0;i<DN*3;i++)dpos[i]=rnd(-DR,DR);
+const dg=new THREE.BufferGeometry();dg.setAttribute('position',new THREE.BufferAttribute(dpos,3));
+const dust=new THREE.Points(dg,new THREE.PointsMaterial({color:0xbfe6ff,size:.5,transparent:true,opacity:.7}));
+dust.frustumCulled=false;scene.add(dust);
+
+// ---- Input ----
+const keys={};
+addEventListener('keydown',e=>{
+  if(listen!=null){e.preventDefault();if(!e.repeat)finishListen(e.code,null);return}
+  if(e.code==='Tab')e.preventDefault();
+  if(paused){
+    if(e.code==='ArrowUp'||e.code==='ArrowDown'||e.code==='Space')e.preventDefault();
+    if(e.repeat&&e.code!=='ArrowUp'&&e.code!=='ArrowDown')return;
+    if(e.code==='ArrowUp')pauseMove(-1);else if(e.code==='ArrowDown')pauseMove(1);
+    else if(e.code==='Enter'||e.code==='Space')pauseAct(psel);
+    else if(e.code==='Escape'||e.code==='KeyP')pauseBack();
+    return;
+  }
+  if((e.code==='Escape'||e.code==='KeyP')&&!e.repeat&&!tradeOpen&&!invOpen){togglePause();return}
+  if(e.code===B.hud.k){if(!e.repeat&&!tradeOpen)toggleInv();return}
+  if(e.code===B.trade.k&&!e.repeat)interact();
+  if(e.code==='Escape'){if(tradeOpen)closeTrade();else if(invOpen)setHud(0)}
+  if(tradeOpen&&!e.repeat){if(e.code==='ArrowUp')selMove(-1);if(e.code==='ArrowDown')selMove(1);if(e.code==='Enter'){if(tradeTab)buyDrill(selK);else sell(inv[selK])}if(e.code==='ArrowLeft'||e.code==='ArrowRight'){cycleTab(e.code==='ArrowLeft'?-1:1)}}
+keys[e.code]=true;if(/^(Space|Arrow)/.test(e.code))e.preventDefault()});
+addEventListener('keyup',e=>{keys[e.code]=false});
+addEventListener('blur',()=>{for(const k in keys)keys[k]=false});
+const dz=v=>Math.abs(v)<.14?0:(v-Math.sign(v)*.14)/.86;
+const padEl=document.getElementById('pad');
+let padBlocked=false;
+function readInput(){
+  const i={boost:0,lx:0,ly:0,rx:0,ry:0,gas:0,back:0,up:0,down:0,roll:0,fire:false,laser:false};
+  let pads=[];
+  if(!padBlocked&&navigator.getGamepads){
+    try{pads=navigator.getGamepads()||[]}
+    catch(err){padBlocked=true;padEl.textContent='Controller blocked here. Use keyboard, or open the file directly in a browser.'}
+  }
+  let gp=null;for(const p of pads){if(p&&p.connected){gp=p;break}}
+  if(gp){
+    i.lx=dz(gp.axes[0]);i.ly=dz(gp.axes[1]);i.rx=dz(gp.axes[2]);i.ry=dz(gp.axes[3]);
+    const b=n=>gp.buttons[n]?gp.buttons[n].value:0;
+    const G=a=>B[a].g==null?0:b(B[a].g);i.gas=G('gas');i.back=G('back');i.up=G('up');i.down=G('down');i.fire=G('fire')>.5;i.laser=G('laser')>.5;
+    i.roll=(G('rollL')>.5?1:0)-(G('rollR')>.5?1:0);
+    i.start=b(9)>.5;i.boost=G('boost')>.5?1:0;i.dUp=b(12)>.5;i.dDown=b(13)>.5;i.hudBtn=G('hud')>.5;i.tradeBtn=G('trade')>.5;i.pressed=[];gp.buttons.forEach((bt,n)=>{if(bt.pressed||bt.value>.5)i.pressed.push(n)});i.a=b(0)>.5;i.x=b(2)>.5;i.b=b(1)>.5;i.lb=b(4)>.5;i.rb=b(5)>.5;
+    padEl.textContent='Controller connected';
+  }else if(!padBlocked)padEl.textContent='No controller. Press any button.';
+  const k=c=>c&&keys[c]?1:0,K=a=>k(B[a].k);
+  i.ly=clamp(i.ly+K('pull')-K('dive'),-1,1);
+  i.lx=clamp(i.lx+K('turnR')-K('turnL'),-1,1);
+  i.rx=clamp(i.rx+K('lookR')-K('lookL'),-1,1);
+  i.ry=clamp(i.ry+K('lookD')-K('lookU'),-1,1);
+  i.roll=clamp(i.roll+K('rollL')-K('rollR'),-1,1);
+  i.gas=Math.max(i.gas,K('gas'));i.back=Math.max(i.back,K('back'));
+  i.up=Math.max(i.up,K('up')||(B.up.k==='ShiftLeft'?k('ShiftRight'):0));i.down=Math.max(i.down,K('down'));
+  i.boost=Math.max(i.boost,K('boost'));i.fire=i.fire||!!K('fire');i.laser=i.laser||!!K('laser');
+  return i;
+}
+
+// ---- Pause menu ----
+let paused=false,pview='menu',psel=0;
+const pauseEl=document.getElementById('pause'),pbody=document.getElementById('pbody'),ptitle=document.getElementById('ptitle');
+const INFO=()=>`${MP.on?'<h3>Online</h3><p>You are in the shared universe as '+MP.name+'. Everyone sees the same planets, stations and drills; credits, ships, freighters and haulers are yours alone. Gold-ringed discs are other pilots. The game does not pause in menus while online, so park somewhere safe first.</p>':''}<h3>Controls</h3><p>Change keys and buttons in Paused \u2192 Controls. Settings are remembered in this browser.</p>
+<h3>Gamepad</h3><p><b>${gn(B.gas.g)}</b> gas · <b>${gn(B.back.g)}</b> reverse · <b>${gn(B.up.g)}</b> up · <b>${gn(B.down.g)}</b> down · <b>${gn(B.fire.g)}</b> bullets · <b>${gn(B.laser.g)}</b> mining laser · <b>${gn(B.boost.g)}</b> hyperdrive</p>
+<p><b>Left stick</b> up dives, down pulls up, sideways turns · <b>Right stick</b> look · <b>${gn(B.rollL.g)} / ${gn(B.rollR.g)}</b> roll left / right</p>
+<p><b>${gn(B.hud.g)}</b> cycle HUD view · <b>${gn(B.trade.g)}</b> trade (at a trade post) · <b>Start</b> pause</p>
+<h3>Keyboard</h3><p><b>${kn(B.gas.k)}</b> gas · <b>${kn(B.back.k)}</b> reverse · <b>${kn(B.up.k)}</b> up · <b>${kn(B.down.k)}</b> down · <b>${kn(B.pull.k)}/${kn(B.dive.k)}/${kn(B.turnL.k)}/${kn(B.turnR.k)}</b> pull up / dive / turn left / turn right · <b>${kn(B.rollL.k)}/${kn(B.rollR.k)}</b> roll · <b>${kn(B.lookU.k)}${kn(B.lookD.k)}${kn(B.lookL.k)}${kn(B.lookR.k)}</b> look</p>
+<p><b>${kn(B.fire.k)}</b> bullets · <b>${kn(B.laser.k)}</b> mining laser · <b>${kn(B.boost.k)}</b> hyperdrive · <b>${kn(B.hud.k)}</b> cycle HUD view · <b>${kn(B.trade.k)}</b> trade · <b>Esc</b> or <b>P</b> pause</p>
+<h3>HUD views</h3><p>${lbl('hud')} cycles three views. <b>1</b> blank. <b>2</b> inventory box with cargo and credits, orbit lines, system, trade post and planet markers, plus a 3D compass and a viewer for the nearest trade post, which blinks on the compass. <b>3</b> flight view: transparent speed dial with peak marker, bot name tags, 3D compass (N, E, S, W, sun and nearest trade post), a viewer for the nearest miner, which blinks on the compass, plus the mining target readout and trade and landing prompts.</p>
+<h3>Mining and trading</h3><p>Aim at a sphere and hold the laser to mine it. You start with an iron-only laser: buy an upgrade for each other ore on the fifth trade tab. The beam shows the colour of the ore it is cutting, or your most valuable ore when it is not on a rock. Bullets only chip rocks and give no ore. Cargo holds 120 units. Fly into a trade post (within about 48 units) and open trade to sell ore. The game keeps running while you trade, so stay close: drift more than about 70 units from the post and the panel closes. Prices differ between posts, so haul ore to where it pays best.</p>
+<h3>Solar systems</h3><p>Each sun has planets on their own orbits, all within a band around one shared plane. Planets can have up to four moons depending on their size, and moons orbit their planet. Orbit lines show for the nearest system only. Asteroid belts, debris fields and rock rings are rich in different ores.</p>
+<h3>Gravity</h3><p>Suns pull harder the closer you get, so thrust away before you fall in. Planets pull gently inside the orbit of their outermost moon.</p>
+<h3>Landing</h3><p>Hover level above a planet or moon and slow below about 90 u/s and the landing magnet pulls you down. Once landed you can spin and shoot but not move. Gas or up lifts off. Hitting a surface any other way, or a sun, bounces you off.</p>
+<h3>Trade posts</h3><p>Release the thrust inside a post's rings and you float along with it. Any thrust sets you free. The last tab of the trade panel is the post's inventory: everything dropped off there by you, your freighters and the AI miners.</p>
+<h3>Mining drills</h3><p>Every planet has one ore type, shown by the colour of its orbit line and in the landing prompt. Buy drills for each ore at a trade post (left/right switches to the drill shop), land on a planet of the matching type and press <b>${lbl('trade')}</b> to place one in front of you. Land near a drill and press it again to collect what it produced: one ore every 2.5 seconds, up to 60, even while you are away. Up to 8 drills per planet. Drills are saved with the game.</p>
+<h3>AI miners</h3><p>Every planet has a miner that stops next to a rock to mine it in its own system, sells at trade posts for ten seconds, then goes back out. They compete with you for ore. Bullets bend slightly toward a nearby miner you're roughly aiming at. Shoot one down (about ten bullet hits) to take its cargo plus a bonus. It respawns elsewhere in its system a few seconds later.</p>
+<h3>Merchants</h3><p>Large merchant ships sail between trade posts in different solar systems. They dock for a while, then head to a post in another system, and they slow down when you fly close so you can pull alongside. Get within about 90 units and press <b>${lbl('trade')}</b> to trade with one: you can sell ore at what the next post pays (minus a small cut) and buy from their hold at what their last post charged (plus a markup), which is a good way to find bargains. Moving away more than about 130 units closes the panel, and they hold still while you trade. Or shoot one (about 30 bullet hits): you take its cargo plus a 250 credit bounty, but once hit it flees at speed and returns fire, and each turret hit costs you 8 credits. A wrecked merchant returns to its home post after a minute.</p>
+<h3>Freighters</h3><p>Open a trade post and switch to the third tab (<b>${gn(4)}/${gn(5)}</b> or the left and right arrows) to buy a freighter for each ore type (Iron, Copper, Gold, Crystal, Void). The price follows the ore's value: 400 times its base price, and each extra freighter of the same type costs 1.6 times more, up to three per ore. An Iron freighter only hauls from Iron drills, and so on. Each one works on its own: it finds the solar system whose drills of its ore hold the most in total, flies to its fullest drill and lands beside it for 10 seconds to load up to 150 ore from the drills on that planet, then flies to that system\u2019s best-paying trade post for the cargo, spends 10 seconds there selling it (the money goes straight to you), and starts again. If every drill is empty it waits at its post. Freighters are never attacked and need no fuel.</p>
+<h3>Haulers</h3><p>The fourth tab of the trade panel sells large haulers, one for each ore type. The price follows the ore's value: 4000 times its base price, and each extra hauler of the same type costs 1.6 times more, up to three per ore. A hauler works out of the post where you bought it. It loads up to 1500 of its own ore from that post's inventory tab (everything you, your freighters, other haulers and the miners dropped there), sails to the nearest other solar system, sells at the best-paying post there for you, flies home and repeats. If the pile has none of its ore it waits and checks again.</p>
+<h3>Saving</h3><p>The game saves by itself every 20 seconds and when you leave the page. It keeps your credits, cargo, drills, laser upgrades, trade post inventories, freighters and haulers. When you come back you start next to a trade post in the solar system you were in. Ship position, miners and merchants are not saved. Pause \u2192 Quit \u2192 New game erases the save.</p>
+<h3>Suns</h3><p>Suns pull hard as you get close, and touching one destroys your ship. You watch the explosion, then respawn next to the nearest trade post with an empty hold and 30% fewer credits. Your drills and freighters are not affected.</p>`;
+function pItems(){
+  if(pview==='info')return[['Back',()=>{pview='menu';psel=2}]];
+  if(pview==='quit')return[['Cancel',()=>{pview='menu';psel=3}],['Save & quit',doQuit],['New game (erase save)',newGame]];
+  if(pview==='controls')return ACT.map((a,n)=>['<span>'+a[1]+'</span><em>'+(listen===n?'press a key'+(DEF[a[0]].g!=null?' or button':'')+'\u2026':bindTxt(a[0]))+'</em>',()=>{listen=n}]).concat([['Reset to defaults',resetBinds],['Back',()=>{pview='menu';psel=1}]]);
+  return[['Resume',togglePause],['Controls',()=>{pview='controls';psel=0}],['Info',()=>{pview='info';psel=0}],['Quit',()=>{pview='quit';psel=0}]];
+}
+function renderPause(){
+  const it=pItems();
+  ptitle.textContent=pview==='info'?'Info':pview==='quit'?'Quit game?':pview==='controls'?'Controls':'Paused';
+  let h=pview==='info'?'<div id="pinfo">'+INFO()+'</div>':pview==='quit'?'<p>The game saves by itself every 20 seconds and whenever you leave the page. Save &amp; quit reloads your saved game. New game erases the save and starts over.</p>':pview==='controls'?'<p>Select an action, then press the new key or controller button. Esc or Start cancels. Enter, P, Esc, Start and the sticks are fixed.</p>':'';
+  const btns=it.map((x,k)=>'<button class="pb'+(k===psel?' sel':'')+(pview==='controls'&&k<ACT.length?' row':'')+'" onclick="pauseAct('+k+')">'+x[0]+'</button>').join('');
+  h+=pview==='controls'?'<div id="pinfo">'+btns+'</div>':btns;
+  pbody.innerHTML=h;
+  if(pview==='controls'){const e=pbody.querySelector('.pb.sel');if(e)e.scrollIntoView({block:'nearest'})}
+}
+function togglePause(){
+  paused=!paused;pview='menu';psel=0;listen=null;pauseEl.style.display=paused?'flex':'none';
+  if(paused){beam.visible=false;renderPause()}
+}
+function pauseAct(k){const it=pItems();psel=k;it[k][1]();if(paused)renderPause()}
+function pauseMove(d){
+  if(pview==='info'){const e=document.getElementById('pinfo');if(e)e.scrollTop+=d*90;return}
+  const n=pItems().length;psel=(psel+d+n)%n;renderPause();
+}
+function pauseBack(){if(pview==='menu')togglePause();else{psel=pview==='quit'?3:pview==='controls'?1:2;pview='menu';renderPause()}}
+function pauseNav(inp,P){
+  if(inp.dUp&&!P.dUp)pauseMove(-1);
+  if(inp.dDown&&!P.dDown)pauseMove(1);
+  if(pview==='info'&&Math.abs(inp.ry)>.2){const e=document.getElementById('pinfo');if(e)e.scrollTop+=inp.ry*14}
+  if(inp.a&&!P.a)pauseAct(psel);
+  if(inp.b&&!P.b)pauseBack();
+}
+function doQuit(){saveGame();setTimeout(()=>{try{window.close()}catch(e){}location.reload()},MP.on?500:0)}
+function newGame(){noSave=true;try{localStorage.removeItem(SAVE_KEY)}catch(e){}
+  if(MP.on){const done=()=>location.reload();Promise.all([MP.db.ref('players/'+MP.uid+'/save').remove(),MP.db.ref('drills/'+MP.uid).remove()]).then(done,done)}else location.reload()}
+
+// ---- Effects ----
+const fxMats={},fxGeo=new THREE.BoxGeometry(1,1,1),fx=[];
+function burst(pos,color,count,speed,size){
+  const m=fxMats[color]||(fxMats[color]=new THREE.MeshBasicMaterial({color}));
+  for(let i=0;i<count;i++){
+    const p=new THREE.Mesh(fxGeo,m);p.position.copy(pos);
+    const s=size*rnd(.4,1);
+    p.userData={base:s,life:rnd(.4,.9),max:0,v:new V3(rnd(-1,1),rnd(-1,1),rnd(-1,1)).normalize().multiplyScalar(speed*rnd(.3,1))};
+    p.userData.max=p.userData.life;p.scale.setScalar(s);scene.add(p);fx.push(p);
+  }
+}
+
+// ---- State ----
+const pos=disc.position,q=disc.quaternion,vel=new V3();
+let speed=0,fireCd=0,side=1,sparkT=0,time=0;
+const camQ=new Q(),lookQ=new Q(),tilt=new Q().setFromAxisAngle(new V3(1,0,0),-.18);
+let lookYaw=0,lookPitch=0,camPush=0,shake=0;
+const X=new V3(1,0,0),Y=new V3(0,1,0),Z=new V3(0,0,1),tmp=new Q();
+const bullets=[],sp0=new V3(),ssg=new V3(),ssw=new V3();
+const bGeo=new THREE.BoxGeometry(.34,.34,3.6),bMat=new THREE.MeshBasicMaterial({color:0xfffbd0});
+const bGlowGeo=new THREE.BoxGeometry(.95,.95,5),bGlowMat=new THREE.MeshBasicMaterial({color:0xffc83a,transparent:true,opacity:.3,depthWrite:false,blending:THREE.AdditiveBlending});
+const beamGeo=new THREE.CylinderGeometry(.14,.14,1,8);beamGeo.rotateX(Math.PI/2);
+const beam=new THREE.Mesh(beamGeo,new THREE.MeshBasicMaterial({color:0x6dffb0,transparent:true,opacity:.85}));
+beam.visible=false;scene.add(beam);
+const LR=170;
+const tgtEl=document.getElementById('tgt');
+
+function giveYield(c){
+  const u=c.userData,pf=Math.min(1,(u.pd||0)/u.hp0);
+  const owed=u.hp<=0?Math.round(u.total*pf):Math.min(u.total,Math.floor(u.total*pf));
+  const add=Math.min(owed-u.given,CAP-cargo());if(add>0){addInv(u.k,add);u.given+=add}
+}
+function breakCube(c,mined){
+  const u=c.userData,col=MATS[u.k].c;if(mined)spheresMined++;
+  burst(c.position,0xffffff,8,40,c.scale.x*.12);
+  burst(c.position,col,mined?22:12,mined?70:50,Math.max(.6,u.s*.14));
+  initAsteroid(c,c.userData.belt);
+}
+
+// ---- AI bots: roam, mine spheres, haul ore to stations ----
+const BOT_CAP=45,BOTS_DEF=[['Rook',0xff6b6b],['Juno',0x7ae582],['Pike',0xffd166],['Vega',0xb388ff],['Mox',0xf78c6b]];
+const botBodyGeo=new THREE.CylinderGeometry(2.2,2.2,.35,24),botRimGeo=new THREE.TorusGeometry(2.2,.16,8,32);
+const botDomeGeo=new THREE.SphereGeometry(1,16,8,0,Math.PI*2,0,Math.PI/2),botNoseGeo=new THREE.ConeGeometry(.35,1,8);
+const botNoseMat=new THREE.MeshBasicMaterial({color:0xff9a3c}),botBodyMat=new THREE.MeshStandardMaterial({color:0xcfd8e3,metalness:.7,roughness:.35});
+const tmpM=new THREE.Matrix4(),desQ=new Q(),UPV=new V3(0,1,0);
+const BOT_NAMES=['Rook','Juno','Pike','Vega','Mox','Tarn','Ibex','Orla','Kestrel','Dune','Nova','Ferro','Lyra','Quill'];
+const BOT_COLS=[0xff6b6b,0x7ae582,0xffd166,0xb388ff,0xf78c6b,0x6bd5ff,0xff8fd8,0xc6ff6b];
+const bots=[],BOT_HP=40,BOT_HIT=4,BOT_BONUS=50;let botN=0;
+function hitBot(b,pt){
+  b.hp-=BOT_HIT;burst(pt,0xffffff,8,60,1.3);burst(pt,b.col,6,50,1.1);shake=Math.min(.6,shake+.15);
+  if(b.hp<=0)killBot(b);
+}
+function killBot(b){ // player takes the bot's cargo (random ore mix, up to free hold space) plus a credit bonus
+  const gp=b.g.position,take=Math.min(Math.floor(b.cargo),CAP-cargo()),got=MATS.map(()=>0);
+  for(let n=0;n<take;n++)got[pickMat()]++;
+  got.forEach((c,k)=>addInv(k,c));credits+=BOT_BONUS;refreshUI();
+  burst(gp,0xffffff,14,60,1.6);burst(gp,b.col,26,90,1.8);shake=.6;
+  b.dead=true;b.rt=4;b.g.visible=false;b.beam.visible=false;b.el.style.display='none';
+  b.cargo=0;b.ore.fill(0);b.docked=false;b.target=null;b.tud=null;b.state='roam';b.speed=0;
+}
+function respawnBot(b){ // reappear somewhere in its own solar system
+  const sys=b.sys,gp=b.g.position;
+  if(sys.belts.length&&Math.random()<.5)beltPoint(sys.belts[Math.floor(Math.random()*sys.belts.length)],rnd(0,6.28),gp);
+  else{const p=sys.planets[Math.floor(Math.random()*sys.planets.length)];gp.copy(p.mesh.position).addScaledVector(new V3(rnd(-1,1),rnd(-.4,.4),rnd(-1,1)).normalize(),p.rad+rnd(70,130))}
+  b.hp=BOT_HP;b.dead=false;b.g.visible=true;b.speed=0;b.dest=null;pickDest(b,true);
+}
+function makeBot(sys,planet){ // one AI miner per planet, lives and works inside its own system
+  const col=BOT_COLS[botN%BOT_COLS.length],name=BOT_NAMES[botN%BOT_NAMES.length]+(botN>=BOT_NAMES.length?'-'+(Math.floor(botN/BOT_NAMES.length)+1):'');botN++;
+  const g=new THREE.Group(),m=new THREE.Group();g.add(m);
+  m.add(new THREE.Mesh(botBodyGeo,botBodyMat));
+  const rimMat=new THREE.MeshBasicMaterial({color:col}),domeMat=new THREE.MeshStandardMaterial({color:col,metalness:.3,roughness:.3}),beamMat=new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.8});
+  const rim=new THREE.Mesh(botRimGeo,rimMat);rim.rotation.x=Math.PI/2;m.add(rim);
+  const dome=new THREE.Mesh(botDomeGeo,domeMat);dome.position.y=.17;m.add(dome);
+  const nose=new THREE.Mesh(botNoseGeo,botNoseMat);nose.rotation.x=-Math.PI/2;nose.position.set(0,0,-2.7);g.add(nose);
+  g.scale.setScalar(.85);
+  g.position.copy(planet.mesh.position).addScaledVector(new V3(rnd(-1,1),rnd(-.4,.4),rnd(-1,1)).normalize(),planet.rad+rnd(70,130));scene.add(g);
+  const beam=new THREE.Mesh(beamGeo,beamMat);beam.visible=false;scene.add(beam);
+  const el=document.createElement('div');el.className='bt';el.style.color=hexc(col);document.body.appendChild(el);
+  return{sys,name,g,m,beam,el,col,mats:[rimMat,domeMat,beamMat],hp:BOT_HP,dead:false,rt:0,ore:MATS.map(()=>0),state:'roam',dest:null,t:rnd(0,2),target:null,tud:null,cargo:0,speed:0,wait:0,docked:false,st:null};
+}
+function removeBots(sys){
+  for(let k=bots.length-1;k>=0;k--){const b=bots[k];if(b.sys!==sys)continue;
+    scene.remove(b.g);scene.remove(b.beam);b.el.remove();b.mats.forEach(x=>x.dispose());bots.splice(k,1)}
+}
+function steerTo(b,pt,dt,spd){
+  const gp=b.g.position,dir=pt.clone().sub(gp),d=dir.length();
+  if(d<1e-3)return d;
+  dir.divideScalar(d);
+  tmpM.lookAt(new V3(),dir,Math.abs(dir.y)>.99?new V3(0,0,1):UPV);
+  desQ.setFromRotationMatrix(tmpM);b.g.quaternion.slerp(desQ,1-Math.exp(-dt*2.2));
+  b.speed+=(spd*.9-b.speed)*Math.min(1,dt*1.5); // bots fly 10% slower
+  gp.addScaledVector(new V3(0,0,-1).applyQuaternion(b.g.quaternion),b.speed*dt);
+  return d;
+}
+function setBeam(mesh,a,b,w){mesh.visible=true;mesh.position.copy(a).add(b).multiplyScalar(.5);mesh.lookAt(b);mesh.scale.set(w,w,a.distanceTo(b))}
+const bcc=new V3(),bdp=new V3();
+function beltPoint(b,off,out){const a=b.ang+off,ce=b.host?b.host.mesh.position:b.sys.center;return out.set(Math.cos(a)*b.r,0,Math.sin(a)*b.r).applyQuaternion(b.sys.pq).add(ce)}
+function destPos(b,out){const d=b.dest;return d.type==='planet'?out.copy(d.p.mesh.position).addScaledVector(d.dir,d.p.rad+90):beltPoint(d.belt,d.off,out)}
+function pickDest(b,force){ // wander between planets and asteroid fields of this system
+  const sys=b.sys,old=b.dest;
+  if(sys.belts.length&&(force||Math.random()<.55)){b.dest={type:'belt',belt:sys.belts[Math.floor(Math.random()*sys.belts.length)],off:rnd(0,6.28)}}
+  else{b.dest={type:'planet',p:sys.planets[Math.floor(Math.random()*sys.planets.length)],dir:new V3(rnd(-1,1),rnd(-.4,.4),rnd(-1,1)).normalize()}}
+  b.state='roam';b.docked=false;b.sellT=0;
+}
+function nearRock(b,range){
+  let best=null,bc=1e9;const gp=b.g.position;
+  for(const c of b.sys.rocks){if(c.userData.removed)continue;const d=c.position.distanceTo(gp);if(d<range){const cost=d+c.userData.hp*.6;if(cost<bc){bc=cost;best=c}}}
+  return best;
+}
+function nextJob(b){b.tp=null;b.chase=false;const r=b.cargo<BOT_CAP?nearRock(b,800):null;if(r){b.state='mine';b.target=r;b.tud=r.userData}else pickDest(b)}
+function goSell(b){
+  let best=null,bd=1e9;for(const st of b.sys.stObjs){const d=st.g.position.distanceTo(b.g.position);if(d<bd){bd=d;best=st}}
+  if(best){b.st=best;b.state='sell';b.docked=false}else{b.cargo=0;b.ore.fill(0);pickDest(b)}
+}
+function updateBots(dt){
+  for(const b of bots){
+    if(b.dead){b.rt-=dt;if(b.rt<=0)respawnBot(b);continue}
+    const gp=b.g.position;
+    b.m.rotation.y+=dt*5;b.beam.visible=false;b.t-=dt;
+    if(b.state==='roam'){
+      if(!b.dest)pickDest(b);
+      destPos(b,bdp);
+      const d=steerTo(b,bdp,dt,Math.min(260,d0(gp,bdp)*.4+20));
+      if(b.cargo>=BOT_CAP)goSell(b);
+      else if(d<80){
+        if(b.dest.type==='belt'){nextJob(b)}
+        else{
+          const st=b.cargo>=15?b.sys.stObjs.find(x=>x.planet===b.dest.p):null;
+          if(st){b.st=st;b.state='sell';b.docked=false}else{b.state='dwell';b.wait=rnd(3,6)}
+        }
+      }
+    }else if(b.state==='dwell'){
+      destPos(b,bdp);steerTo(b,bdp,dt,gp.distanceTo(bdp)<30?0:30);
+      b.wait-=dt;if(b.wait<=0)pickDest(b);
+    }else if(b.state==='sell'){
+      if(!b.sys.stObjs.includes(b.st)){pickDest(b);continue}
+      const sp=b.st.g.position;b.sellT=(b.sellT||0)+dt;
+      if(b.docked){ // ride along with the moving station while trading, then head back out to mine
+        gp.copy(sp).add(b.dockOff);b.wait-=dt;
+        if(b.wait<=0){burst(sp,b.st.col,14,45,1.3);botDrop(b,b.st.def);b.cargo=0;pickDest(b,true)}
+      }else{
+        const d=steerTo(b,sp,dt,Math.min(170,d0(gp,sp)*.5+25));
+        if(d<40){b.docked=true;b.wait=10;b.speed=0;b.dockOff=new V3(rnd(-1,1),rnd(-.3,.3),rnd(-1,1)).normalize().multiplyScalar(14)}
+        else if(b.sellT>90)pickDest(b);
+      }
+    }else if(b.state==='mine'){
+      const t=b.target;
+      if(b.cargo>=BOT_CAP)goSell(b);
+      else if(!t||t.userData!==b.tud||t.userData.removed||t.position.distanceTo(gp)>3200)nextJob(b);
+      else{
+        const rad=t.scale.x*.5,stand=rad+26,d=gp.distanceTo(t.position);
+        // estimate how fast the rock is drifting along its orbit
+        if(!b.tv)b.tv=new V3();
+        if(b.tp&&dt>0){b.tv.copy(t.position).sub(b.tp).divideScalar(dt);if(b.tv.length()>120)b.tv.set(0,0,0)}else b.tv.set(0,0,0);
+        (b.tp||(b.tp=new V3())).copy(t.position);
+        // park and mine; when the rock drifts out of range, move to catch up, then stop again
+        if(d>stand+22)b.chase=true;else if(d<=stand+4)b.chase=false;
+        steerTo(b,t.position,dt,b.chase?Math.min(170,(d-stand)*.9+10+b.tv.length()):0);
+        const dirT=t.position.clone().sub(gp).normalize(),fwd=new V3(0,0,-1).applyQuaternion(b.g.quaternion);
+        if(d<stand+30&&fwd.dot(dirT)>.96&&b.speed<2){ // only mine when (nearly) stationary
+          const u=t.userData,dmg=28/3*dt,gain=dmg/u.hp0*u.total;u.hp-=dmg;b.cargo+=gain;b.ore[u.k]+=gain;
+          t.scale.setScalar(u.s*(.55+.45*Math.max(0,u.hp/u.hp0)));
+          const end=t.position.clone().addScaledVector(dirT,-rad*.9);
+          setBeam(b.beam,gp.clone().addScaledVector(fwd,2.4),end,.7+.25*Math.sin(time*40));
+          if(Math.random()<dt*14)burst(end,MATS[u.k].c,1,30,.6);
+          if(u.hp<=0){breakCube(t,false);nextJob(b)}
+        }
+      }
+    }
+    // stay out of suns, planets and moons
+    eachBody((m,rad)=>{bcc.copy(gp).sub(m.position);const d=bcc.length();if(d>1e-3&&d<rad+8)gp.copy(m.position).addScaledVector(bcc,(rad+8)/d)});
+    // floating name tag
+    const p=gp.clone().add(new V3(0,5,0)).project(camera),dist=gp.distanceTo(pos);
+    if(p.z<1&&dist<2500&&Math.abs(p.x)<1.05&&Math.abs(p.y)<1.05){
+      b.el.style.display='block';b.el.style.left=((p.x*.5+.5)*innerWidth)+'px';b.el.style.top=((-p.y*.5+.5)*innerHeight)+'px';
+      b.el.textContent=b.name+' · '+(b.state==='mine'?'mining':b.state==='sell'?'trading':'cruising')+' '+Math.floor(b.cargo)+'/'+BOT_CAP;
+    }else b.el.style.display='none';
+  }
+}
+const d0=(a,b)=>a.distanceTo(b);
+
+// ---- Merchant convoys: big haulers that sail between trade posts of different solar systems ----
+const MER_HP=120,MER_CAP=200,MER_BONUS=250,MER_SHOW=8000,MER_MAX=10;
+const MER_NAMES=['Silk Road','Long Haul','Gilded Mule','Star Drover','Ironclad Cog','Lantern Barge','Salt Runner','Cobalt Argosy','Dusty Freighter','Brass Tortoise'];
+const MER_COLS=[0xe4572e,0x29b6a8,0xf2c14e,0x8e6bd8,0x4ea1f3,0xd96ba0,0x7fc45a,0xf08a4b];
+const merBox=new THREE.BoxGeometry(1,1,1),merCone=new THREE.ConeGeometry(1,1,16);
+const mbolts=[],mbGeo=new THREE.BoxGeometry(.5,.5,5),mbMat=new THREE.MeshBasicMaterial({color:0xff4d4d}),mtp=new V3();let merN=0;
+function planetPosOf(sys,p,out){
+  if(sys.loaded&&p.mesh)return out.copy(p.mesh.position);
+  return out.set(Math.cos(pa0(p)+p.w*time)*p.r,0,Math.sin(pa0(p)+p.w*time)*p.r).applyQuaternion(p.oq).add(sys.center);
+}
+function stationPos(sys,k,out){ // works for loaded systems (live position) and unloaded ones (frozen orbit)
+  const st=sys.stObjs[k];if(sys.loaded&&st)return out.copy(st.g.position);
+  const d=sys.stDefs[k];planetPosOf(sys,d.planet,out);
+  {const a=d.ang+d.w*time;out.x+=Math.cos(a)*d.orb;out.y+=Math.sin(a)*d.orb*.2;out.z+=Math.sin(a)*d.orb}return out;
+}
+const stDef=e=>e.sys.stDefs[e.k];
+function genStock(mult){return MATS.map((m,k)=>Math.max(0,Math.floor(rnd(0,48)*(1.8-mult[k]))))}
+function setMults(m){ // they sell ore at the market they loaded at (+12%) and pay what the next post pays (-8%)
+  const fm=stDef(m.from).mult,dm=m.to?stDef(m.to).mult:fm;
+  m.sellMult=fm.map(x=>x*1.12);m.buyMult=dm.map(x=>x*.92);
+}
+function pickRoute(m){
+  const from=m.from.sys,c=[];
+  for(const s of systems.values())if(s&&s!==from&&s.stDefs.length)c.push(s);
+  if(!c.length)return false;
+  c.sort((a,b)=>a.center.distanceTo(from.center)-b.center.distanceTo(from.center));
+  const s=c[Math.floor(Math.random()*Math.min(3,c.length))];
+  m.to={sys:s,k:Math.floor(Math.random()*s.stDefs.length)};setMults(m);return true;
+}
+function spawnMerchant(sys){
+  if(sys.mer||merchants.length>=MER_MAX||!sys.stDefs.length)return;sys.mer=true;
+  const k=Math.floor(Math.random()*sys.stDefs.length),L=MER_NAMES.length,col=MER_COLS[merN%MER_COLS.length],name=MER_NAMES[merN%L]+(merN>=L?' '+(Math.floor(merN/L)+1):'');merN++;
+  const m={merchant:true,name,col,rad:26,hp:MER_HP,dead:false,rt:0,from:{sys,k},to:null,state:'dock',wait:rnd(4,10),p:new V3(),q:new Q().setFromEuler(new THREE.Euler(0,rnd(0,6.28),0)),speed:0,
+    dockOff:new V3(rnd(-1,1),rnd(-.3,.3),rnd(-1,1)).normalize().multiplyScalar(55),stock:genStock(sys.stDefs[k].mult),alert:0,fireT:0,mesh:null,el:null,mk:mkMarker(col,true)};
+  m.g={position:m.p};setMults(m);pickRoute(m);stationPos(sys,k,m.p);m.p.add(m.dockOff);merchants.push(m);
+}
+function respawnMerchant(m){
+  m.dead=false;m.hp=MER_HP;m.alert=0;m.state='dock';m.wait=rnd(6,12);m.speed=0;m.to=null;
+  m.stock=genStock(stDef(m.from).mult);setMults(m);pickRoute(m);stationPos(m.from.sys,m.from.k,m.p);m.p.add(m.dockOff);
+}
+function mbox(w,h,d,mat,x,y,z){const o=new THREE.Mesh(merBox,mat);o.scale.set(w,h,d);o.position.set(x,y,z);return o}
+function buildMerchantMesh(m){
+  const g=new THREE.Group();
+  const hull=new THREE.MeshStandardMaterial({color:0x8d98a6,metalness:.6,roughness:.45}),dark=new THREE.MeshStandardMaterial({color:0x2c3440,metalness:.5,roughness:.6});
+  const cm=new THREE.MeshStandardMaterial({color:m.col,metalness:.3,roughness:.5,emissive:m.col,emissiveIntensity:.15}),glow=new THREE.MeshBasicMaterial({color:0x5cf2ff});
+  const red=new THREE.MeshBasicMaterial({color:0xff4d4d}),grn=new THREE.MeshBasicMaterial({color:0x4dff88});
+  const fm=new THREE.MeshBasicMaterial({color:0x5cf2ff,transparent:true,opacity:.5,depthWrite:false,blending:THREE.AdditiveBlending});
+  g.add(mbox(8,7,36,hull,0,0,0));
+  g.add(mbox(6,4,9,dark,0,5,-11));
+  const nose=new THREE.Mesh(merCone,hull);nose.scale.set(4.2,10,4.2);nose.rotation.x=-Math.PI/2;nose.position.set(0,0,-23);g.add(nose);
+  for(let z=-10;z<=12;z+=11)for(const s of[-1,1])g.add(mbox(5,5.5,9,cm,s*6.5,0,z));
+  g.add(mbox(10,9,5,dark,0,0,20));
+  const eng=new THREE.Mesh(new THREE.CircleGeometry(3.6,20),glow);eng.position.set(0,0,22.6);g.add(eng);
+  g.add(mbox(1.2,1.2,1.2,red,-9.5,0,-12),mbox(1.2,1.2,1.2,grn,9.5,0,-12));
+  const flame=new THREE.Mesh(new THREE.ConeGeometry(3,14,12),fm);flame.geometry.rotateX(Math.PI/2);g.add(flame);
+  m.flame=flame;m.mats=[hull,dark,cm,glow,red,grn,fm];scene.add(g);
+  m.el=document.createElement('div');m.el.className='bt';m.el.style.color=hexc(m.col);document.body.appendChild(m.el);
+  return g;
+}
+function freeMerchantMesh(m){
+  if(!m.mesh)return;scene.remove(m.mesh);m.mats.forEach(x=>x.dispose());m.flame.geometry.dispose();
+  m.mesh.traverse(n=>{if(n.geometry&&n.geometry.type==='CircleGeometry')n.geometry.dispose()});
+  if(m.el)m.el.remove();m.mesh=null;m.el=null;
+}
+function hitMerchant(m,pt){
+  if(m.dead)return;
+  m.hp-=BOT_HIT;m.alert=14;if(m.state==='dock')m.wait=Math.min(m.wait,1.5);
+  burst(pt,0xffffff,6,60,1.4);burst(pt,m.col,4,50,1.2);shake=Math.min(.6,shake+.1);
+  if(tradeOpen&&curSt===m)closeTrade();
+  if(m.hp<=0)killMerchant(m);
+}
+function killMerchant(m){ // loot: what they were hauling (up to free hold space) plus a bounty
+  let left=Math.min(m.stock.reduce((a,b)=>a+b,0),CAP-cargo());
+  for(let k=0;k<MATS.length&&left>0;k++){const n=Math.min(m.stock[k],left);left-=n;addInv(k,n)}
+  credits+=MER_BONUS;refreshUI();
+  burst(m.p,0xffffff,40,140,4);burst(m.p,m.col,50,170,4);burst(m.p,0xffb347,30,110,3);shake=1;
+  m.dead=true;m.rt=60;m.stock=MATS.map(()=>0);freeMerchantMesh(m);m.mk.style.display='none';
+}
+function updateMerchants(dt){
+  for(const m of merchants){
+    if(m.dead){m.rt-=dt;if(m.rt<=0)respawnMerchant(m);continue}
+    m.alert=Math.max(0,m.alert-dt);
+    const hold=tradeOpen&&curSt===m;let dpl=m.p.distanceTo(pos);
+    if(m.state==='dock'){
+      stationPos(m.from.sys,m.from.k,mtp);m.p.copy(mtp).add(m.dockOff);m.speed=0;
+      if(!hold){m.wait-=dt;if(m.wait<=0){if(m.to||pickRoute(m))m.state='fly';else m.wait=3}}
+    }else{
+      stationPos(m.to.sys,m.to.k,mtp);
+      const d=m.p.distanceTo(mtp);
+      let cap=Math.min(250,d*.5+25);
+      if(m.alert>0)cap=Math.min(330,cap*1.25+20);else if(dpl<320)cap=Math.min(cap,80); // slow down near a friendly pilot so you can pull alongside
+      if(hold)cap=0;
+      // steer: ponderous when on screen, quick to line up when simulated off screen
+      const dir=mtp.clone().sub(m.p).normalize();
+      tmpM.lookAt(new V3(),dir,Math.abs(dir.y)>.99?new V3(0,0,1):UPV);desQ.setFromRotationMatrix(tmpM);
+      m.q.slerp(desQ,1-Math.exp(-dt*(m.mesh&&d>600?.9:3)));
+      m.speed+=(cap-m.speed)*Math.min(1,dt*(hold?8:cap<m.speed?2.5:.8));
+      m.p.addScaledVector(new V3(0,0,-1).applyQuaternion(m.q),m.speed*dt);
+      if(d<70&&!hold){ // arrived: unload, reload, pick the next trade post
+        m.from=m.to;m.to=null;m.state='dock';m.wait=rnd(12,20);m.speed=0;m.stock=genStock(stDef(m.from).mult);setMults(m);pickRoute(m);
+        m.dockOff.set(rnd(-1,1),rnd(-.3,.3),rnd(-1,1)).normalize().multiplyScalar(55);
+      }
+    }
+    dpl=m.p.distanceTo(pos);
+    if(dpl<MER_SHOW&&!m.mesh)m.mesh=buildMerchantMesh(m);else if(dpl>MER_SHOW*1.3&&m.mesh)freeMerchantMesh(m);
+    marker(m.mk,m.p,m.name+' · '+fmt(dpl),dpl,14000);
+    if(!m.mesh)continue;
+    eachBody((bd,rad)=>{bcc.copy(m.p).sub(bd.position);const d=bcc.length();if(d>1e-3&&d<rad+40)m.p.copy(bd.position).addScaledVector(bcc,(rad+40)/d)});
+    m.mesh.position.copy(m.p);m.mesh.quaternion.copy(m.q);
+    const fs=clamp(m.speed/250,0,1.4),fz=.1+fs*1.3;m.flame.scale.set(1,1,fz);m.flame.position.z=22.5+7*fz;m.flame.material.opacity=.15+fs*.5;
+    const pr=m.p.clone().add(new V3(0,24,0)).project(camera);
+    if(pr.z<1&&dpl<5000&&Math.abs(pr.x)<1.05&&Math.abs(pr.y)<1.05){
+      m.el.style.display='block';m.el.style.left=((pr.x*.5+.5)*innerWidth)+'px';m.el.style.top=((-pr.y*.5+.5)*innerHeight)+'px';
+      m.el.textContent=m.name+' · '+(m.state==='dock'?'docked':'\u2192 '+(m.to?stDef(m.to).name:'?'))+' · hull '+Math.max(0,Math.round(m.hp/MER_HP*100))+'%';
+    }else m.el.style.display='none';
+    if(m.alert>0&&dpl<1200){ // attacked haulers shoot back with deck turrets
+      m.fireT-=dt;
+      if(m.fireT<=0){
+        m.fireT=1.0;const o=m.p.clone().add(new V3(0,9,0)),dir=pos.clone().addScaledVector(vel,.4).sub(o).normalize();
+        const b=new THREE.Mesh(mbGeo,mbMat);b.position.copy(o);b.quaternion.setFromUnitVectors(new V3(0,0,-1),dir);
+        b.userData={v:dir.multiplyScalar(300),life:2.5};scene.add(b);mbolts.push(b);
+      }
+    }
+  }
+  for(let n=mbolts.length-1;n>=0;n--){
+    const b=mbolts[n],u=b.userData;b.position.addScaledVector(u.v,dt);u.life-=dt;
+    if(b.position.distanceTo(pos)<7){
+      shake=Math.min(1,shake+.55);credits=Math.max(0,credits-8);bump.addScaledVector(u.v.clone().normalize(),5);burst(b.position,0xff4d4d,10,60,1.2);refreshUI();u.life=0;
+    }
+    if(u.life<=0){scene.remove(b);mbolts.splice(n,1)}
+  }
+}
+function renderMerchant(){
+  const m=curSt,buy=tradeTab===1,tot=m.stock.reduce((a,b)=>a+b,0);
+  let h='<h2>'+m.name+' \u00b7 Merchant \u00b7 '+(buy?'Buy ore':'Sell ore')+'</h2>';
+  MATS.forEach((mt,k)=>{
+    const p=buy?Math.round(BASE[k]*m.sellMult[k]):price(m,k),r=p/BASE[k],pct=Math.round((r-1)*100);
+    const cls=(buy?r<=.85:r>=1.15)?'up':(buy?r>=1.15:r<=.85)?'dn':'';
+    h+='<div class="row'+(k===selK?' sel':'')+'"><i style="background:'+hexc(mt.c)+'"></i><span>'+mt.n+'</span><em style="width:60px;font-style:normal;color:var(--dim)">'+(buy?'has '+m.stock[k]:'x'+inv[k])+'</em><b style="flex:1;text-align:right">'+p+' cr</b><span class="'+cls+'" style="width:64px;text-align:right">'+(pct>=0?'\u25b2 +':'\u25bc ')+pct+'%</span></div>';
+  });
+  h+='<div class="foot"><span>Route '+stDef(m.from).name+' \u2192 '+(m.to?stDef(m.to).name:'?')+'</span><span>Hold <b>'+tot+' / '+MER_CAP+'</b></span></div>';
+  h+='<div class="foot"><span>Credits <b>'+credits+'</b></span><span>Cargo <b>'+cargo()+' / '+CAP+'</b></span></div>';
+  h+='<div class="foot"><span>'+(buy?'A / Space / X / Enter buy 5':'A / Space sell 1 \u00b7 X / Enter sell all')+' \u00b7 D-pad / arrows select \u00b7 LB/RB or \u2190/\u2192 buy / sell \u00b7 B / '+kn(B.trade.k)+' close</span></div>';
+  tradeEl.innerHTML=h;
+}
+function miniMerchantModel(col){
+  const g=new THREE.Group(),mat=new THREE.MeshStandardMaterial({color:0x8d98a6,metalness:.6,roughness:.45}),cm=new THREE.MeshStandardMaterial({color:col,emissive:col,emissiveIntensity:.2});
+  g.add(own(new THREE.Mesh(new THREE.BoxGeometry(8,7,36),mat),1,1),own(new THREE.Mesh(new THREE.BoxGeometry(18,5.5,26),cm),1,1));
+  g.scale.setScalar(.09);return g;
+}
+
+// ---- Player freighters: bought at a trade post; haul ore from your drills to the best-paying post, forever ----
+const SHIP_MAX=3,SHIP_CAPS=[150,400,1000],SHIP_COL=0x6dffb0,SHIP_WAIT=10,fleet=[];let shipN=0,fleetRT=0,ftoastT=0;
+const roman=n=>['','I','II','III','IV','V','VI','VII','VIII','IX','X'][n]||String(n);
+const shipCount=k=>fleet.filter(s=>s.k===k).length; // one freighter line per ore type, up to SHIP_MAX of each
+const shipCost=k=>Math.round(BASE[k]*400*SIZE_X[Math.min(2,shipCount(k))]); // 400x the ore's base price for a Small one, 3x for a Medium, 8x for a Large
+const ftoast=document.createElement('div');ftoast.className='hud';
+ftoast.style.cssText='left:50%;bottom:calc(150px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:none;z-index:12;text-align:center';
+document.body.appendChild(ftoast);
+function fleetToast(t){ftoast.textContent=t;ftoast.style.display='block';ftoastT=5}
+const fa=new V3(),fb=new V3(),fn=new V3(),fdir=new V3();
+function siteFor(pl,d,sys,outW,outN){ // a landing spot on the planet surface, 9 units beside the drill
+  const nl=d.pos.clone().normalize(),t=new V3().crossVectors(nl,UPV);if(t.lengthSq()<1e-4)t.set(1,0,0);t.normalize();
+  const loc=nl.clone().multiplyScalar(pl.rad).addScaledVector(t,9).normalize().multiplyScalar(pl.rad+6);
+  if(sys.loaded&&pl.mesh){pl.mesh.updateMatrixWorld();pl.mesh.localToWorld(outW.copy(loc));outN.copy(outW).sub(pl.mesh.position).normalize()}
+  else{planetPosOf(sys,pl,outW);outN.copy(loc).normalize();outW.add(loc)}
+  return outW;
+}
+function bestDrill(s){ // the solar system whose drills hold the most ore, then its fullest drill
+  let bs=null,bt=0;
+  for(const sy of systems.values()){
+    if(!sy)continue;let tot=0;
+    for(const p of sy.planets)for(const d of p.drills)if(d.k===s.k&&(!d.claim||d.claim===s))tot+=drillStored(d);
+    if(tot>bt){bt=tot;bs=sy}
+  }
+  if(!bs)return null;
+  let bd=null,bpl=null,bv=0;
+  for(const p of bs.planets)for(const d of p.drills)if(d.k===s.k&&(!d.claim||d.claim===s)){const v=drillStored(d);if(v>bv){bv=v;bd=d;bpl=p}}
+  return bd?{sys:bs,pl:bpl,d:bd}:null;
+}
+function bestPost(sys,cargo){
+  let bk=0,bv=-1;
+  sys.stDefs.forEach((def,k)=>{let v=0;MATS.forEach((m,i)=>v+=cargo[i]*Math.round(BASE[i]*def.mult[i]));if(v>bv){bv=v;bk=k}});
+  return {sys,k:bk};
+}
+function fleetJob(s){
+  const t=bestDrill(s);
+  if(!t){s.state='idle';s.wait=4;s.tgt=null;return}
+  t.d.claim=s;s.tgt=t;s.state='toDrill';
+}
+function fleetLoad(s){
+  const T=s.tgt;let room=s.cap-s.cargo.reduce((a,b)=>a+b,0);
+  for(const d of [T.d].concat(T.pl.drills.filter(x=>x!==T.d))){
+    const n=Math.min(drillStored(d),room);if(n<=0)continue;
+    s.cargo[d.k]+=n;room-=n;d.t0=Math.max(d.t0,time-DRILL_CAP*DRILL_T)+n*DRILL_T;
+  }
+  T.d.claim=null;s.post=bestPost(T.sys,s.cargo);s.state='toPost';s.tgt=null;
+}
+function fleetSell(s){
+  const def=stDef(s.post);let inc=0,n=0;
+  MATS.forEach((m,k)=>{inc+=s.cargo[k]*Math.round(BASE[k]*def.mult[k]);n+=s.cargo[k];depo(def).freighters[k]+=s.cargo[k]});
+  s.cargo=MATS.map(()=>0);
+  if(n>0){s.earned+=inc;credits+=inc;refreshUI();fleetToast(s.name+' sold '+n+' ore for '+inc+' cr at '+def.name);burst(s.p,s.col,18,60,1.5)}
+  fleetJob(s);
+}
+function shipFly(s,pt,dt,cap,snap){
+  fdir.copy(pt).sub(s.p);const d=fdir.length();if(d<1e-3)return d;fdir.divideScalar(d);
+  tmpM.lookAt(new V3(),fdir,Math.abs(fdir.y)>.99?new V3(0,0,1):UPV);desQ.setFromRotationMatrix(tmpM);
+  s.q.slerp(desQ,1-Math.exp(-dt*(s.mesh&&d>600?.9:3)));
+  s.speed+=(cap-s.speed)*Math.min(1,dt*(cap<s.speed?2.5:.8));
+  s.p.addScaledVector(new V3(0,0,-1).applyQuaternion(s.q),s.speed*dt);
+  if(snap&&d<snap)s.p.lerp(pt,1-Math.exp(-dt*3)); // close in: glide exactly onto the moving target
+  return d;
+}
+function shipStatus(s){
+  const post=s.post?stDef(s.post).name:'';
+  switch(s.state){
+    case'dock':return 'preparing for launch';
+    case'idle':return 'waiting for drills to fill';
+    case'toDrill':return 'flying to '+s.tgt.pl.name;
+    case'landed':return 'loading at '+s.tgt.pl.name+' ('+Math.ceil(s.wait)+'s)';
+    case'toPost':return 'hauling to '+post;
+    default:return 'selling at '+post+' ('+Math.ceil(s.wait)+'s)';
+  }
+}
+function updateFleet(dt){
+  if(ftoastT>0){ftoastT-=dt;if(ftoastT<=0)ftoast.style.display='none'}
+  fleetRT-=dt;if(fleetRT<=0){fleetRT=1;if(tradeOpen&&(tradeTab>=2)&&!curSt.merchant)renderTrade()}
+  for(const s of fleet){
+    let skipPush=false;
+    if(s.state==='dock'||s.state==='idle'){
+      stationPos(s.post.sys,s.post.k,fa);s.p.copy(fa).add(s.dockOff);s.speed=0;
+      s.wait-=dt;if(s.wait<=0)fleetJob(s);
+    }else if(s.state==='toDrill'){
+      const T=s.tgt;siteFor(T.pl,T.d,T.sys,fa,fn);
+      const d=s.p.distanceTo(fa),aim=d>260?fb.copy(fa).addScaledVector(fn,120):fa,dd=s.p.distanceTo(aim);
+      shipFly(s,aim,dt,Math.min(360,dd*.6+30),60);skipPush=d<90;
+      if(s.p.distanceTo(fa)<10){s.state='landed';s.wait=SHIP_WAIT;s.speed=0}
+    }else if(s.state==='landed'){
+      const T=s.tgt;siteFor(T.pl,T.d,T.sys,fa,fn);s.p.copy(fa);skipPush=true;
+      fdir.set(0,1,0).addScaledVector(fn,-fn.y);if(fdir.lengthSq()<1e-3)fdir.set(1,0,0);fdir.normalize();
+      fb.crossVectors(fdir,fn);s.q.setFromRotationMatrix(tmpM.makeBasis(fb,fn,fdir.clone().negate()));
+      s.wait-=dt;if(s.wait<=0)fleetLoad(s);
+    }else if(s.state==='toPost'){
+      stationPos(s.post.sys,s.post.k,fa);const d=s.p.distanceTo(fa);
+      shipFly(s,fa,dt,Math.min(360,d*.5+25),0);
+      if(d<60){s.state='trade';s.wait=SHIP_WAIT;s.speed=0;s.dockOff.set(rnd(-1,1),rnd(-.3,.3),rnd(-1,1)).normalize().multiplyScalar(45)}
+    }else{ // trade: ride along with the moving post, then sell
+      stationPos(s.post.sys,s.post.k,fa);s.p.copy(fa).add(s.dockOff);s.speed=0;
+      s.wait-=dt;if(s.wait<=0)fleetSell(s);
+    }
+    const dpl=s.p.distanceTo(pos);
+    if(dpl<6000&&!s.mesh){s.mesh=buildMerchantMesh(s);s.mesh.scale.setScalar(.55)}else if(dpl>8000&&s.mesh)freeMerchantMesh(s);
+    marker(s.mk,s.p,s.name+' \u00b7 '+fmt(dpl),dpl,14000);
+    if(!s.mesh)continue;
+    if(!skipPush)eachBody((bd,rad)=>{bcc.copy(s.p).sub(bd.position);const d=bcc.length();if(d>1e-3&&d<rad+20)s.p.copy(bd.position).addScaledVector(bcc,(rad+20)/d)});
+    s.mesh.position.copy(s.p);s.mesh.quaternion.copy(s.q);
+    const fs=clamp(s.speed/360,0,1.4),fz=.1+fs*1.3;s.flame.scale.set(1,1,fz);s.flame.position.z=22.5+7*fz;s.flame.material.opacity=.15+fs*.5;
+    const pr=s.p.clone().add(new V3(0,14,0)).project(camera);
+    if(pr.z<1&&dpl<4000&&Math.abs(pr.x)<1.05&&Math.abs(pr.y)<1.05){
+      s.el.style.display='block';s.el.style.left=((pr.x*.5+.5)*innerWidth)+'px';s.el.style.top=((-pr.y*.5+.5)*innerHeight)+'px';
+      s.el.textContent=s.name+' \u00b7 '+shipStatus(s)+' \u00b7 '+s.cargo.reduce((a,b)=>a+b,0)+'/'+s.cap;
+    }else s.el.style.display='none';
+  }
+}
+function buyShip(k){
+  if(!curSt||curSt.merchant||shipCount(k)>=SHIP_MAX)return;
+  const c=shipCost(k),si=curSt.sys.stObjs.indexOf(curSt);if(credits<c||si<0)return;
+  credits-=c;shipN++;
+  const t=shipCount(k),s={name:MATS[k].n+' Freighter '+roman(t+1),t,cap:SHIP_CAPS[t],k,col:MATS[k].c,p:new V3(),q:new Q(),speed:0,state:'dock',wait:3,post:{sys:curSt.sys,k:si},tgt:null,cargo:MATS.map(()=>0),earned:0,
+    dockOff:new V3(rnd(-1,1),rnd(-.3,.3),rnd(-1,1)).normalize().multiplyScalar(45),mesh:null,el:null,mk:mkMarker(MATS[k].c,true)};
+  stationPos(s.post.sys,si,s.p);s.p.add(s.dockOff);fleet.push(s);
+  fleetToast(s.name+' bought \u00b7 launching in 3 s');refreshUI();
+}
+function renderShipShop(){
+  let h='<h2>'+curSt.name+' \u00b7 Cargo freighters</h2>';
+  MATS.forEach((m,k)=>{
+    const n=shipCount(k),full=n>=SHIP_MAX;
+    h+='<div class="row'+(k===selK?' sel':'')+'"><i style="background:'+hexc(m.c)+'"></i><span style="width:130px">'+(full?'':SIZES[n]+' ')+m.n+' freighter</span><em style="width:46px;font-style:normal;color:var(--dim)">'+n+'/'+SHIP_MAX+'</em><b style="flex:1;text-align:right">'+(full?'Maxed':shipCost(k)+' cr')+'</b></div>';
+  });
+  h+='<div class="foot"><span>Fleet <b>'+fleet.length+'</b></span><span>Credits <b>'+credits+'</b></span><span>Holds <b>'+SHIP_CAPS.join(' / ')+'</b></span></div>';
+  for(const s of fleet)h+='<div class="foot"><span style="color:'+hexc(s.col)+'">'+s.name+' ('+SIZES[s.t]+')</span><span>'+shipStatus(s)+' \u00b7 '+s.cargo.reduce((a,b)=>a+b,0)+'/'+s.cap+'</span><span>earned <b>'+s.earned+'</b></span></div>';
+  h+='<div class="foot"><span>A / Space / X / Enter buy \u00b7 LB/RB or \u2190/\u2192 switch tab \u00b7 B / '+kn(B.trade.k)+' close<br>An ore\u2019s freighter only hauls from drills of that ore: it flies to the solar system holding the most of it, lands beside the fullest drill for '+SHIP_WAIT+' s, then sells at that system\u2019s best-paying post for '+SHIP_WAIT+' s, and repeats. Its cargo pays you directly.</span></div>';
+  tradeEl.innerHTML=h;
+}
+// ---- Large haulers: one per ore type, bought at a trade post; they load their ore from that post's inventory, sail to the nearest other solar system, sell there and return ----
+const HAUL_MAX=3,HAUL_CAPS=[1500,4000,10000],HAUL_WAIT=10,haulers=[];let haulN=0; // one hauler line per ore type, up to HAUL_MAX of each
+const haulCount=k=>haulers.filter(h=>h.k===k).length;
+const haulCost=k=>Math.round(BASE[k]*4000*SIZE_X[Math.min(2,haulCount(k))]); // 4000x the ore's base price for a Small one, 3x for a Medium, 8x for a Large
+function nearestSys(from){let b=null,bd=1e18;for(const sy of systems.values()){if(!sy||sy===from||!sy.stDefs.length)continue;const d=sy.center.distanceTo(from.center);if(d<bd){bd=d;b=sy}}return b}
+function haulerLoad(h){ // takes up to its hold of its own ore from the home post's inventory
+  const d=depo(stDef(h.home)),srcs=[d.miners,d.freighters,d.haulers,d.player],k=h.k;
+  let have=srcs.reduce((a,x)=>a+x[k],0),n=Math.min(h.cap,have);
+  if(n<=0)return false;
+  h.cargo[k]+=n;
+  for(const x of srcs){const y=Math.min(x[k],n);x[k]-=y;n-=y}
+  return true;
+}
+function haulerSell(h){
+  const def=stDef(h.dest);let inc=0,n=0;
+  MATS.forEach((m,k)=>{inc+=h.cargo[k]*Math.round(BASE[k]*def.mult[k]);n+=h.cargo[k];depo(def).haulers[k]+=h.cargo[k]});
+  h.cargo=MATS.map(()=>0);h.earned+=inc;h.trips++;credits+=inc;refreshUI();
+  if(n>0){fleetToast(h.name+' sold '+n+' ore for '+inc+' cr at '+def.name);burst(h.p,h.col,24,80,2)}
+}
+function haulStatus(h){
+  switch(h.state){
+    case'load':return 'loading at '+stDef(h.home).name+' ('+Math.ceil(h.wait)+'s)';
+    case'out':return 'hauling to '+stDef(h.dest).name;
+    case'sell':return 'selling at '+stDef(h.dest).name+' ('+Math.ceil(h.wait)+'s)';
+    default:return 'returning to '+stDef(h.home).name;
+  }
+}
+function updateHaulers(dt){
+  for(const h of haulers){
+    let skipPush=false;
+    if(h.state==='load'){
+      stationPos(h.home.sys,h.home.k,fa);h.p.copy(fa).add(h.dockOff);h.speed=0;
+      h.wait-=dt;
+      if(h.wait<=0){
+        const ds=nearestSys(h.home.sys);
+        if(ds&&haulerLoad(h)){h.dest=bestPost(ds,h.cargo);h.state='out'}else h.wait=5; // nothing to carry yet (or nowhere to go): check again soon
+      }
+    }else if(h.state==='out'||h.state==='back'){
+      const tgt=h.state==='out'?h.dest:h.home;
+      stationPos(tgt.sys,tgt.k,fa);const d=h.p.distanceTo(fa);
+      shipFly(h,fa,dt,Math.min(520,d*.5+25),0);
+      if(d<70){h.dockOff.set(rnd(-1,1),rnd(-.3,.3),rnd(-1,1)).normalize().multiplyScalar(70);h.speed=0;h.state=h.state==='out'?'sell':'load';h.wait=HAUL_WAIT}
+    }else{ // selling at the far post
+      stationPos(h.dest.sys,h.dest.k,fa);h.p.copy(fa).add(h.dockOff);h.speed=0;
+      h.wait-=dt;if(h.wait<=0){haulerSell(h);h.state='back'}
+    }
+    const dpl=h.p.distanceTo(pos);
+    if(dpl<7000&&!h.mesh){h.mesh=buildMerchantMesh(h);h.mesh.scale.setScalar(1.5)}else if(dpl>9000&&h.mesh)freeMerchantMesh(h);
+    marker(h.mk,h.p,h.name+' \u00b7 '+fmt(dpl),dpl,14000);
+    if(!h.mesh)continue;
+    eachBody((bd,rad)=>{bcc.copy(h.p).sub(bd.position);const d=bcc.length();if(d>1e-3&&d<rad+60)h.p.copy(bd.position).addScaledVector(bcc,(rad+60)/d)});
+    h.mesh.position.copy(h.p);h.mesh.quaternion.copy(h.q);
+    const fs=clamp(h.speed/520,0,1.4),fz=.1+fs*1.3;h.flame.scale.set(1,1,fz);h.flame.position.z=22.5+7*fz;h.flame.material.opacity=.15+fs*.5;
+    const pr=h.p.clone().add(new V3(0,32,0)).project(camera),tc=h.cargo.reduce((a,b)=>a+b,0);
+    if(pr.z<1&&dpl<5000&&Math.abs(pr.x)<1.05&&Math.abs(pr.y)<1.05){
+      h.el.style.display='block';h.el.style.left=((pr.x*.5+.5)*innerWidth)+'px';h.el.style.top=((-pr.y*.5+.5)*innerHeight)+'px';
+      h.el.textContent=h.name+' \u00b7 '+haulStatus(h)+' \u00b7 '+tc+'/'+h.cap;
+    }else h.el.style.display='none';
+  }
+}
+function buyHauler(k){
+  if(!curSt||curSt.merchant||haulCount(k)>=HAUL_MAX)return;
+  const c=haulCost(k),si=curSt.sys.stObjs.indexOf(curSt);if(credits<c||si<0)return;
+  credits-=c;haulN++;
+  const t=haulCount(k),h={name:MATS[k].n+' Hauler '+roman(t+1),t,cap:HAUL_CAPS[t],k,col:MATS[k].c,home:{sys:curSt.sys,k:si},dest:null,p:new V3(),q:new Q(),speed:0,state:'load',wait:3,cargo:MATS.map(()=>0),earned:0,trips:0,
+    dockOff:new V3(rnd(-1,1),rnd(-.3,.3),rnd(-1,1)).normalize().multiplyScalar(70),mesh:null,el:null,mk:mkMarker(MATS[k].c,true)};
+  stationPos(curSt.sys,si,h.p);h.p.add(h.dockOff);haulers.push(h);
+  fleetToast(h.name+' bought \u00b7 it will work out of '+curSt.name);refreshUI();
+}
+function renderHaulShop(){
+  let h='<h2>'+curSt.name+' \u00b7 Large haulers</h2>';
+  MATS.forEach((m,k)=>{
+    const n=haulCount(k),full=n>=HAUL_MAX;
+    h+='<div class="row'+(k===selK?' sel':'')+'"><i style="background:'+hexc(m.c)+'"></i><span style="width:130px">'+(full?'':SIZES[n]+' ')+m.n+' hauler</span><em style="width:46px;font-style:normal;color:var(--dim)">'+n+'/'+HAUL_MAX+'</em><b style="flex:1;text-align:right">'+(full?'Maxed':haulCost(k)+' cr')+'</b></div>';
+  });
+  h+='<div class="foot"><span>Haulers <b>'+haulers.length+'</b></span><span>Credits <b>'+credits+'</b></span><span>Holds <b>'+HAUL_CAPS.join(' / ')+'</b></span></div>';
+  for(const x of haulers)h+='<div class="foot"><span style="color:'+hexc(x.col)+'">'+x.name+' ('+SIZES[x.t]+')</span><span>'+haulStatus(x)+' \u00b7 '+x.cargo.reduce((a,b)=>a+b,0)+'/'+x.cap+'</span><span>earned <b>'+x.earned+'</b></span></div>';
+  h+='<div class="foot"><span>A / Space / X / Enter buy \u00b7 LB/RB or \u2190/\u2192 switch tab \u00b7 B / '+kn(B.trade.k)+' close<br>It works out of the post where you buy it: it loads up to its hold of its own ore from that post\u2019s inventory, sails to the nearest other solar system, sells at the best-paying post there (you get the credits), flies back and repeats.</span></div>';
+  tradeEl.innerHTML=h;
+}
+function buyHold(){const n=HOLDS[holdT+1];if(!n||credits<n[2])return;credits-=n[2];holdT++;CAP=n[1];refreshUI()}
+function buyLaser(k){if(k===MATS.length){buyHold();return}if(laserOwned[k]||credits<laserCost(k))return;credits-=laserCost(k);laserOwned[k]=true;refreshUI()}
+function renderLaserShop(){
+  let h='<h2>'+curSt.name+' \u00b7 Laser and hold upgrades</h2>';
+  MATS.forEach((m,k)=>{
+    h+='<div class="row'+(k===selK?' sel':'')+'"><i style="background:'+hexc(m.c)+'"></i><span style="width:130px">'+m.n+' laser</span><b style="flex:1;text-align:right">'+(laserOwned[k]?'Owned':laserCost(k)+' cr')+'</b></div>';
+  });
+  {const nx=HOLDS[holdT+1];h+='<div class="row'+(selK===MATS.length?' sel':'')+'"><i style="background:#8fa"></i><span style="width:190px">Cargo hold \u00b7 '+HOLDS[holdT][0]+' ('+CAP+')</span><b style="flex:1;text-align:right">'+(nx?nx[0]+' ('+nx[1]+') \u00b7 '+nx[2]+' cr':'Maxed')+'</b></div>'}
+  h+='<div class="foot"><span>Credits <b>'+credits+'</b></span></div>';
+  h+='<div class="foot"><span>A / Space / X / Enter buy \u00b7 LB/RB or \u2190/\u2192 switch tab \u00b7 B / '+kn(B.trade.k)+' close<br>Your laser can only mine ores you own an upgrade for. The beam takes the colour of the ore it is cutting, and shows your most valuable ore when it is not on a rock.</span></div>';
+  tradeEl.innerHTML=h;
+}
+function cycleTab(d){const n=curSt&&curSt.merchant?2:6;tradeTab=(tradeTab+d+n)%n;selK=0;renderTrade()}
+
+const fmt=d=>d>1000?(d/1000).toFixed(1)+'km':Math.round(d)+'m';
+function marker(el,wp,text,dist,maxD){
+  if(dist>maxD){el.style.display='none';return}
+  el.style.display='block';
+  const p=wp.clone().project(camera);let x=p.x,y=p.y;const behind=p.z>1;
+  if(behind){x=-x;y=-y}
+  const k=Math.max(Math.abs(x)/.9,Math.abs(y)/.72);
+  if(behind||k>1){if(k<1e-4){x=0;y=-.72}else{x/=k;y/=k}}
+  el.style.left=((x*.5+.5)*innerWidth)+'px';el.style.top=((-y*.5+.5)*innerHeight)+'px';el.lastChild.textContent=text;
+}
+
+// ---- Mining drills: placed on the planet that matches their ore, produce over time ----
+function makeDrillMesh(k){
+  const col=MATS[k].c,g=new THREE.Group();
+  const dark=new THREE.MeshStandardMaterial({color:0x2a3340,metalness:.6,roughness:.5,fog:false});
+  const body=new THREE.MeshStandardMaterial({color:col,emissive:col,emissiveIntensity:.25,metalness:.4,roughness:.4,fog:false});
+  const base=new THREE.Mesh(new THREE.CylinderGeometry(2.4,2.6,.6,20),dark);base.position.y=.3;g.add(base);
+  const tower=new THREE.Mesh(new THREE.CylinderGeometry(1.1,1.6,3.2,16),body);tower.position.y=2.2;g.add(tower);
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(1.5,.22,8,24),body);ring.rotation.x=Math.PI/2;ring.position.y=1.2;g.add(ring);
+  const orb=new THREE.Mesh(new THREE.SphereGeometry(.8,14,10),new THREE.MeshBasicMaterial({color:col,fog:false}));orb.position.y=4.5;g.add(orb);
+  g.userData.orb=orb;return g;
+}
+function attachDrill(p,d){const m=makeDrillMesh(d.k);m.position.copy(d.pos);m.quaternion.copy(d.quat);p.mesh.add(m);d.mesh=m;d.orb=m.userData.orb}
+function note(m){landNote=m;landToastT=2.8}
+function nearDrill(pl){for(const d of pl.drills)if(d.pos.distanceTo(landed.lp)<14)return d;return null}
+function landedMsg(){
+  const pl=landed.mesh.userData.planet,lift=' \u00b7 '+lbl('gas')+' / '+lbl('up')+' to lift off';
+  if(!pl)return 'Landed on '+landed.name+' (drills only go on planets)'+lift;
+  const d=nearDrill(pl),r=MATS[pl.res].n;
+  if(!d){const rm=nearRemote(pl);if(rm)return 'Landed on '+landed.name+' \u00b7 drill owned by '+rm.n+lift}
+  return 'Landed on '+landed.name+' \u00b7 '+r+' planet \u00b7 '+lbl('trade')+': '+(d?'collect '+drillStored(d)+' '+MATS[d.k].n+' ore':'place '+r+' drill ('+drillInv[pl.res]+' owned)')+lift;
+}
+function landInteract(){
+  const pl=landed.mesh.userData.planet;
+  if(!pl){note('Drills can only be placed on planets');return}
+  const d=nearDrill(pl);
+  if(d){
+    const have=drillStored(d),n=Math.min(have,CAP-cargo());
+    if(have<=0){note('Drill is empty');return}
+    if(n<=0){note('Cargo full');return}
+    addInv(d.k,n);d.t0=Math.max(d.t0,time-DRILL_CAP*DRILL_T)+n*DRILL_T;
+    burst(landed.mesh.localToWorld(d.pos.clone()),MATS[d.k].c,16,45,1);note('Collected '+n+' '+MATS[d.k].n);return;
+  }
+  const rm=nearRemote(pl);if(rm){note('That drill belongs to '+rm.n);return}
+  const k=pl.res;
+  if(drillInv[k]<=0){note('You need a '+MATS[k].n+' drill \u00b7 buy one at a trade post');return}
+  if(pl.drills.length>=MAXD){note('No room for more drills on this planet');return}
+  const fl=new V3(0,0,-1).applyQuaternion(landed.lq),dir=landed.lp.clone().addScaledVector(fl,6).normalize(),ppos=dir.clone().multiplyScalar(pl.rad);
+  if(pl.drills.some(x=>x.pos.distanceTo(ppos)<7)||(pl.rd&&pl.rd.some(x=>x.pos.distanceTo(ppos)<7))){note('Too close to another drill');return}
+  drillInv[k]--;
+  const d2={k,pos:ppos,quat:new Q().setFromUnitVectors(new V3(0,1,0),dir),t0:time};pl.drills.push(d2);attachDrill(pl,d2);pubDrills();
+  burst(landed.mesh.localToWorld(ppos.clone()),MATS[k].c,18,50,1.1);note('Placed '+MATS[k].n+' drill');refreshUI();
+}
+function interact(){if(tradeOpen){closeTrade();return}if(landed){landInteract();return}openTrade()}
+
+// ---- Planet / moon contact: magnet landing when level and slow, otherwise bounce ----
+const HIT=2.3,LAND_H=1,MAGNET=16;
+let landed=null,noMag=0,landHint='',carrySt=null;
+const bump=new V3(),nn=new V3(),rel=new V3(),rv=new V3(),cc=new V3(),qa=new Q(),qr=new Q(),qi=new Q();
+const landEl=document.getElementById('land');
+function eachBody(fn){for(const sys of loaded){if(sys.star)fn(sys.star,sys.sunR,sys.name,true);for(const p of sys.planets){if(!p.mesh)continue;fn(p.mesh,p.rad,p.name);for(const m of p.moons)if(m.mesh)fn(m.mesh,m.rad,m.name)}}}
+function trackBodies(dt){eachBody(m=>{const u=m.userData,v=u.bv||(u.bv=new V3());
+  if(u.last&&dt>0){v.copy(m.position).sub(u.last).divideScalar(dt);if(v.length()>60)v.set(0,0,0)}else v.set(0,0,0);
+  (u.last||(u.last=new V3())).copy(m.position)})}
+// ---- Gravity: suns pull hard the closer you get, planets pull gently inside their moons' orbits ----
+const gdrift=new V3();let gHint='';
+function gravityPull(){
+  gdrift.set(0,0,0);gHint='';
+  for(const sys of loaded){
+    const ce=sys.center;if(ce.distanceTo(pos)>9500)continue;
+    const dd=ce.distanceTo(pos),Rg=sys.sunR*7;
+    if(dd<Rg){const t=clamp((Rg-dd)/(Rg-sys.sunR),0,1),sp=110*t*t;
+      gdrift.addScaledVector(rv.copy(ce).sub(pos).normalize(),sp);
+      if(sp>25)gHint='Strong gravity from the sun of '+sys.name+' · thrust away';}
+    for(const p of sys.planets){
+      if(!p.mesh)continue;
+      let Rp=p.rad*3.2;for(const m of p.moons)Rp=Math.max(Rp,m.orb+m.rad+p.rad*.5);
+      const d=p.mesh.position.distanceTo(pos);
+      if(d<Rp)gdrift.addScaledVector(rv.copy(p.mesh.position).sub(pos).normalize(),20*clamp((Rp-d)/(Rp-p.rad),0,1));
+    }
+  }
+}
+function landedStep(dt,i,r){
+  const b=landed.mesh;if(!b.parent){landed=null;return}
+  pos.copy(landed.lp).applyQuaternion(b.quaternion).add(b.position);
+  q.copy(b.quaternion).multiply(landed.lq);
+  r(Y,-i.lx*1.5*dt);q.normalize();            // can spin in place, nothing else
+  landed.lq.copy(b.quaternion).invert().multiply(q);
+  vel.set(0,0,0);bump.set(0,0,0);
+  const want=Math.max(i.gas,i.up,i.boost);
+  if(want<.2)landed.armed=true;
+  else if(landed.armed&&want>.3){
+    nn.copy(pos).sub(b.position).normalize();
+    vel.copy(b.userData.bv).addScaledVector(nn,10);noMag=1;landHint='';
+    burst(pos,0xcfc8bd,10,30,.8);landed=null;
+  }
+}
+function contactPass(dt,upv){
+  landHint='';
+  eachBody((mesh,rad,name,noLand)=>{
+    if(landed||dying>0)return;
+    const ud=mesh.userData,bp=mesh.position,bv=ud.bv;
+    nn.copy(pos).sub(bp);const dist=nn.length();
+    if(noLand&&dist<rad+HIT&&dying<=0){startDeath(name);return} // flew into a sun
+    if(dist>rad+MAGNET+40)return;
+    nn.divideScalar(dist||1);
+    rel.copy(vel).sub(bv);
+    const rs=rel.length(),vn=rel.dot(nn),tilt=upv.dot(nn),gap=dist-(rad+LAND_H);
+    const ok=!noLand&&noMag<=0&&tilt>(ud.mag?.7:.85)&&rs<(ud.mag?130:90)&&vn<12;
+    if(dist<rad+MAGNET&&ok){                   // landing magnet
+      ud.mag=true;landHint='Landing magnet engaged';
+      pos.addScaledVector(nn,-Math.min(gap,(5+gap*2.2)*dt));
+      pos.addScaledVector(bv,dt*clamp(1-gap/MAGNET,0,1));
+      qa.copy(q).premultiply(qr.setFromUnitVectors(upv,nn));q.slerp(qa,1-Math.exp(-dt*4));
+      if(gap<.25&&tilt>.93){
+        landed={mesh,name,armed:false,lp:new V3(),lq:new Q()};
+        pos.copy(bp).addScaledVector(nn,rad+LAND_H);
+        qi.copy(mesh.quaternion).invert();
+        landed.lp.copy(pos).sub(bp).applyQuaternion(qi);landed.lq.copy(qi).multiply(q);
+        vel.set(0,0,0);bump.set(0,0,0);burst(pos,0xcfc8bd,12,25,.9);
+      }
+      return;
+    }
+    ud.mag=false;
+    if(!noLand&&dist<rad+40&&noMag<=0&&vn<12)landHint=tilt<.85?'Level the disc above the surface to land':rs>=90?'Slow down to land':'';
+    if(dist<rad+HIT){                          // bounce
+      pos.copy(bp).addScaledVector(nn,rad+HIT);
+      if(vn<0){
+        const imp=-vn;vel.addScaledVector(nn,imp);
+        if(imp>6){
+          bump.addScaledVector(nn,Math.min(30,imp*.35+4));
+          tmp.setFromAxisAngle(rv.set(rnd(-1,1),rnd(-.3,.3),rnd(-1,1)).normalize(),Math.min(.3,imp*.004));q.multiply(tmp);
+          if(imp>15)burst(cc.copy(pos).addScaledVector(nn,-HIT),0xe6dccb,6,40,.8);
+        }
+      }
+    }
+  });
+}
+
+// ---- Death by sun: explosion you get to watch, then respawn at the nearest trade post (cargo gone, some credits lost; drills and freighters are kept) ----
+const DEATH_T=3.4,DEATH_FEE=.3;
+let dying=0,deathPull=0,reFade=0,fball=null,shock=null,deathPos=new V3(),deathSun='',deathFlags=[false,false,false];
+const deathEl=document.createElement('div');deathEl.style.cssText='position:fixed;inset:0;pointer-events:none;z-index:40;opacity:0;background:#fff0cf';document.body.appendChild(deathEl);
+const debrisCols=[0xffb347,0xff5a2a,0x6b6f78,0xcfd8e3,0xffe08a];
+function debris(p,n){
+  for(let i=0;i<n;i++){
+    const col=debrisCols[i%debrisCols.length],m=fxMats[col]||(fxMats[col]=new THREE.MeshBasicMaterial({color:col}));
+    const d=new THREE.Mesh(fxGeo,m);d.position.copy(p);d.rotation.set(rnd(0,6),rnd(0,6),rnd(0,6));
+    const sz=rnd(.6,2.4),life=rnd(2,3.2);
+    d.userData={base:sz,life,max:life,v:new V3(rnd(-1,1),rnd(-1,1),rnd(-1,1)).normalize().multiplyScalar(rnd(25,110))};
+    d.scale.setScalar(sz);scene.add(d);fx.push(d);
+  }
+}
+function startDeath(name){
+  dying=DEATH_T;deathPull=0;deathSun=name;deathPos.copy(pos);deathFlags=[false,false,false];
+  if(tradeOpen)closeTrade();landed=null;carrySt=null;
+  vel.set(0,0,0);bump.set(0,0,0);disc.visible=false;shake=1;
+  fball=new THREE.Mesh(new THREE.SphereGeometry(1,28,18),new THREE.MeshBasicMaterial({color:0xfff2b0,transparent:true,opacity:1,fog:false,blending:THREE.AdditiveBlending,depthWrite:false}));
+  fball.position.copy(pos);scene.add(fball);
+  shock=new THREE.Mesh(new THREE.RingGeometry(.92,1,64),new THREE.MeshBasicMaterial({color:0xffc977,transparent:true,opacity:.85,side:THREE.DoubleSide,fog:false,blending:THREE.AdditiveBlending,depthWrite:false}));
+  shock.position.copy(pos);scene.add(shock);
+  burst(pos,0xffffff,60,260,5);burst(pos,0xffb347,80,300,6);burst(pos,0xff5a2a,60,220,5);burst(pos,0x5cf2ff,25,200,3);debris(pos,36);
+}
+function respawnPlayer(){
+  const lost=Math.round(credits*DEATH_FEE);credits-=lost;inv.fill(0);
+  let best=null,bd=1e9;for(const st of stations){const d=st.g.position.distanceTo(deathPos);if(d<bd){bd=d;best=st}}
+  if(best){
+    pos.copy(best.g.position).add(new V3(40,20,150));
+    tmpM.lookAt(new V3(),best.g.position.clone().sub(pos).normalize(),UPV);q.setFromRotationMatrix(tmpM);camQ.copy(q);
+  }
+  for(let k=0;k<DN;k++){dpos[k*3]=pos.x+rnd(-DR,DR);dpos[k*3+1]=pos.y+rnd(-DR,DR);dpos[k*3+2]=pos.z+rnd(-DR,DR)}
+  vel.set(0,0,0);bump.set(0,0,0);noMag=1;landed=null;disc.visible=true;deathPull=0;
+  scene.remove(fball);fball.geometry.dispose();fball.material.dispose();fball=null;
+  scene.remove(shock);shock.geometry.dispose();shock.material.dispose();shock=null;
+  dying=0;reFade=.9;deathEl.style.background='#000';deathEl.style.opacity='1';
+  refreshUI();
+  fleetToast('Lost in the sun of '+deathSun+' \u00b7 cargo destroyed \u00b7 \u2212'+lost+' credits'+(best?' \u00b7 respawned at '+best.name:''));
+}
+function deathStep(dt){
+  if(dying>0){
+    dying-=dt;const t=DEATH_T-dying;
+    vel.set(0,0,0);bump.set(0,0,0);
+    const r=70*(1-Math.exp(-t*2.2)),k=Math.min(1,t/2.4);
+    fball.scale.setScalar(Math.max(.1,r));fball.material.opacity=clamp(1.1-t/2.4,0,1);fball.material.color.setHSL(.13-.12*k,1,.8-.35*k);
+    shock.scale.setScalar(Math.max(.1,t*260));shock.material.opacity=clamp(.85-t/1.6,0,.85);shock.quaternion.copy(camera.quaternion);
+    deathPull=Math.min(9,t*4);
+    if(t>.35&&!deathFlags[0]){deathFlags[0]=true;burst(deathPos,0xffb347,60,200,5);shake=.7}
+    if(t>.9&&!deathFlags[1]){deathFlags[1]=true;burst(deathPos,0xff5a2a,50,150,4);debris(deathPos,14)}
+    if(t>1.6&&!deathFlags[2]){deathFlags[2]=true;burst(deathPos,0xff9a3c,40,110,4)}
+    if(t<2.9){deathEl.style.background='#fff0cf';deathEl.style.opacity=String(t<.12?t/.12*.95:clamp(.95*(1-(t-.12)/1.1),0,.95))}
+    else{deathEl.style.background='#000';deathEl.style.opacity=String(clamp((t-2.9)/.5,0,1))}
+    if(dying<=0)respawnPlayer();
+  }else if(reFade>0){
+    reFade-=dt;deathEl.style.opacity=String(clamp(reFade/.8,0,1));
+    if(reFade<=0)deathEl.style.opacity='0';
+  }
+}
+
+// ---- Flight HUD (view 3): speed dial, 3D compass, 3D radar, nearest-contact viewer ----
+const gcv=document.getElementById('gauge'),gx=gcv.getContext('2d'),GD=Math.min(devicePixelRatio||1,2);
+gcv.width=260*GD;gcv.height=150*GD;gcv.style.width='260px';gcv.style.height='150px';
+let peak=0,peakT=0;
+function drawGauge(sp,state,dt){
+  const g=gx,cx=130,cy=92,R=80,a0=Math.PI*.8,a1=Math.PI*2.2,MAX=800,f=clamp(sp/MAX,0,1),ang=a0+(a1-a0)*f;
+  if(sp>peak){peak=sp;peakT=1.5}else{peakT-=dt;if(peakT<0)peak=Math.max(sp,peak-250*dt)}
+  g.setTransform(GD,0,0,GD,0,0);g.clearRect(0,0,260,150);g.lineCap='round';
+  g.lineWidth=11;g.strokeStyle='rgba(255,255,255,.1)';g.beginPath();g.arc(cx,cy,R,a0,a1);g.stroke();
+  const col='hsl('+(190-f*175)+',95%,60%)';
+  if(f>.004){g.save();g.shadowColor=col;g.shadowBlur=14;g.strokeStyle=col;g.beginPath();g.arc(cx,cy,R,a0,ang);g.stroke();g.restore()}
+  g.lineWidth=1.5;g.fillStyle='#8aa8c4';g.font='10px Trebuchet MS,sans-serif';g.textAlign='center';g.textBaseline='middle';
+  for(let k=0;k<=8;k++){
+    const a=a0+(a1-a0)*k/8,c=Math.cos(a),sn=Math.sin(a);
+    g.strokeStyle=k%2?'rgba(230,243,255,.35)':'rgba(230,243,255,.7)';
+    g.beginPath();g.moveTo(cx+c*(R-15),cy+sn*(R-15));g.lineTo(cx+c*(R-8),cy+sn*(R-8));g.stroke();
+    if(k%2===0)g.fillText(k*100,cx+c*(R-27),cy+sn*(R-27));
+  }
+  const pa=a0+(a1-a0)*clamp(peak/MAX,0,1);
+  g.fillStyle='#ff9a3c';g.beginPath();g.arc(cx+Math.cos(pa)*(R+11),cy+Math.sin(pa)*(R+11),3,0,6.3);g.fill();
+  g.strokeStyle='#e6f3ff';g.lineWidth=3;g.beginPath();g.moveTo(cx-Math.cos(ang)*8,cy-Math.sin(ang)*8);g.lineTo(cx+Math.cos(ang)*(R-22),cy+Math.sin(ang)*(R-22));g.stroke();
+  g.fillStyle=col;g.beginPath();g.arc(cx,cy,6,0,6.3);g.fill();
+  g.fillStyle='#e6f3ff';g.font='bold 30px Trebuchet MS,sans-serif';g.fillText(Math.round(sp),cx,cy+32);
+  g.fillStyle=state==='BOOST'?'#ff9a3c':'#8aa8c4';g.font='11px Trebuchet MS,sans-serif';g.fillText('u/s  ·  '+state,cx,cy+52);
+}
+function mkLabel(txt,col,sc){
+  const cv=document.createElement('canvas');cv.width=cv.height=64;const g=cv.getContext('2d');
+  g.fillStyle=col;g.font='bold 44px Trebuchet MS,sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(txt,32,34);
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(cv),transparent:true,depthTest:false}));sp.scale.setScalar(sc);return sp;
+}
+function miniScene(fov,cx,cy,cz){
+  const sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(fov,1,.1,100);
+  cam.position.set(cx,cy,cz);cam.lookAt(0,0,0);
+  sc.add(new THREE.AmbientLight(0xffffff,.75));const dl=new THREE.DirectionalLight(0xffffff,.9);dl.position.set(2,3,4);sc.add(dl);
+  return{sc,cam};
+}
+const basic=(c,o)=>new THREE.MeshBasicMaterial({color:c,transparent:o<1,opacity:o,side:THREE.DoubleSide,depthWrite:o>=1});
+// compass: world-fixed sphere of rings, turned opposite to the disc so headings read from the cockpit
+const cmp=miniScene(38,0,1.25,3.1),cmpG=new THREE.Group();cmp.sc.add(cmpG);
+{
+  const hr=new THREE.Mesh(new THREE.TorusGeometry(1,.014,6,72),basic(0x5cf2ff,.85));hr.rotation.x=Math.PI/2;cmpG.add(hr);
+  const m1=new THREE.Mesh(new THREE.TorusGeometry(1,.006,6,72),basic(0x3a6a8a,.7));cmpG.add(m1);
+  const m2=new THREE.Mesh(new THREE.TorusGeometry(1,.006,6,72),basic(0x3a6a8a,.7));m2.rotation.y=Math.PI/2;cmpG.add(m2);
+  const tg=new THREE.SphereGeometry(.018,6,4),tm=basic(0xe6f3ff,.8);
+  for(let k=0;k<24;k++){const t=new THREE.Mesh(tg,tm),a=k/24*6.2832;t.position.set(Math.sin(a),0,-Math.cos(a));cmpG.add(t)}
+  [['N',0,-1,'#ff6b6b'],['E',1,0,'#e6f3ff'],['S',0,1,'#e6f3ff'],['W',-1,0,'#e6f3ff']].forEach(a=>{const l=mkLabel(a[0],a[3],.36);l.position.set(a[1]*1.24,0,a[2]*1.24);cmpG.add(l)});
+  const up=mkLabel('+','#6dffb0',.26);up.position.set(0,1.18,0);cmpG.add(up);const dn=mkLabel('-','#ff7a7a',.26);dn.position.set(0,-1.18,0);cmpG.add(dn);
+  const nose=new THREE.Mesh(new THREE.ConeGeometry(.07,.2,10),basic(0xff9a3c,1));nose.rotation.x=-Math.PI/2;nose.position.set(0,0,-.22);cmp.sc.add(nose);
+  const me=new THREE.Mesh(new THREE.CylinderGeometry(.13,.13,.025,20),basic(0xd8e2ee,1));cmp.sc.add(me);
+}
+const cmpSun=new THREE.Mesh(new THREE.SphereGeometry(.08,12,8),basic(0xffd23f,1)),cmpSt=new THREE.Mesh(new THREE.OctahedronGeometry(.09),basic(0x5cf2ff,1));
+const cmpCon=new THREE.Mesh(new THREE.SphereGeometry(.13,12,8),basic(0xffffff,1));
+cmpG.add(cmpSun,cmpSt,cmpCon);
+const dir2=new V3();
+// nearest contact viewer
+const con=miniScene(35,0,1.3,6),conHold=new THREE.Group();conHold.rotation.x=.32;con.sc.add(conHold);
+let conKey='',conObj=null;
+const own=(m,g,mt)=>{if(g)m.userData.og=1;if(mt)m.userData.om=1;return m};
+function miniBotModel(col){
+  const g=new THREE.Group();g.add(new THREE.Mesh(botBodyGeo,botBodyMat));
+  const rim=own(new THREE.Mesh(botRimGeo,new THREE.MeshBasicMaterial({color:col})),0,1);rim.rotation.x=Math.PI/2;g.add(rim);
+  const dome=own(new THREE.Mesh(botDomeGeo,new THREE.MeshStandardMaterial({color:col,metalness:.3,roughness:.3})),0,1);dome.position.y=.17;g.add(dome);
+  const nose=new THREE.Mesh(botNoseGeo,botNoseMat);nose.rotation.x=-Math.PI/2;nose.position.set(0,0,-2.7);g.add(nose);
+  g.scale.setScalar(.7);return g;
+}
+function miniStationModel(col){
+  const g=new THREE.Group(),mat=new THREE.MeshBasicMaterial({color:col});
+  const t1=own(new THREE.Mesh(new THREE.TorusGeometry(16,1.3,10,48),mat),1,1),t2=own(new THREE.Mesh(t1.geometry,mat),0,0);t2.rotation.x=Math.PI/2;
+  const oc=own(new THREE.Mesh(new THREE.OctahedronGeometry(6),new THREE.MeshStandardMaterial({color:col,emissive:col,emissiveIntensity:.6,flatShading:true})),1,1);
+  g.add(t1,t2,oc);g.scale.setScalar(.1);return g;
+}
+function miniPlanetModel(p){ // planet with its ring, plus a gem in the colour of the ore it holds
+  const g=new THREE.Group(),mat=new THREE.MeshStandardMaterial({color:0xffffff,map:planetTex(p),roughness:.9});
+  g.add(own(new THREE.Mesh(new THREE.SphereGeometry(1,28,20),mat),1,1));
+  if(p.ring){const r=own(new THREE.Mesh(new THREE.RingGeometry(1.5,2.3,48),new THREE.MeshBasicMaterial({color:0xd9c9a8,transparent:true,opacity:.6,side:THREE.DoubleSide})),1,1);r.rotation.x=-Math.PI/2+.35;g.add(r)}
+  const oc=MATS[p.res].c,gem=own(new THREE.Mesh(new THREE.OctahedronGeometry(.24),new THREE.MeshStandardMaterial({color:oc,emissive:oc,emissiveIntensity:.6,flatShading:true})),1,1);
+  gem.position.set(0,1.45,0);g.add(gem);
+  g.scale.setScalar(.55+.25*clamp((p.rad-35)/125,0,1));return g;
+}
+function freeModel(o){o.traverse(n=>{if(n.userData.og)n.geometry.dispose();if(n.userData.om){if(n.material.map)n.material.map.dispose();n.material.dispose()}})}
+const hdgEl=document.getElementById('hdg'),conl=document.getElementById('conl'),cmpd=document.getElementById('cmpd');let hudTxtT=0,conLast='';
+function updateHud3(dt,i,fwd){
+  const state=landed?'LANDED':carrySt?'DOCKED':i.boost>.5?'BOOST':speed<1?'IDLE':'CRUISE';
+  if(hudMode===2)drawGauge(speed,state,dt);
+  // compass
+  cmpG.quaternion.copy(q).invert();
+  let hd=Math.atan2(fwd.x,-fwd.z)*180/Math.PI;if(hd<0)hd+=360;
+  hdgEl.textContent='HDG '+String(Math.round(hd)%360).padStart(3,'0')+'°  PIT '+(fwd.y>=0?'+':'')+Math.round(Math.asin(clamp(fwd.y,-1,1))*180/Math.PI)+'°';
+  if(nearSys){dir2.copy(nearSys.center).sub(pos).normalize();cmpSun.position.copy(dir2);cmpSun.material.color.setHex(nearSys.sunC);cmpSun.visible=true}else cmpSun.visible=false;
+  let bs=null,bd=1e9;for(const st of stations){const d=st.g.position.distanceTo(pos);if(d<bd){bd=d;bs=st}}
+  if(bs){dir2.copy(bs.g.position).sub(pos).normalize();cmpSt.position.copy(dir2);cmpSt.material.color.setHex(bs.col);cmpSt.visible=true}else cmpSt.visible=false;
+  // nearest ship or trade post (same contact as the viewer)
+  let best=null,kind='',cd=4000;
+  if(hudMode===1){ // inventory HUD: nearest trade post or planet, whichever is closer (planets measured to the surface)
+    for(const st of stations){const d=st.g.position.distanceTo(pos);if(d<cd){cd=d;best=st;kind='post'}}
+    for(const sy of loaded)for(const pl of sy.planets){if(!pl.mesh)continue;const d=Math.max(0,pl.mesh.position.distanceTo(pos)-pl.rad);if(d<cd){cd=d;best=pl;kind='planet'}}
+  }
+  if(hudMode===2)for(const b of bots){if(b.dead)continue;const d=b.g.position.distanceTo(pos);if(d<cd){cd=d;best=b;kind='ship'}}
+  if(hudMode===2)for(const m of merchants){if(m.dead||!m.mesh)continue;const d=m.p.distanceTo(pos);if(d<cd){cd=d;best=m;kind='ship'}}
+  if(best){dir2.copy(kind==='planet'?best.mesh.position:best.g.position).sub(pos).normalize();cmpCon.position.copy(dir2);cmpCon.material.color.setHex(best.col);const bl=Math.sin(time*9);cmpCon.visible=bl>0;cmpCon.scale.setScalar(1+.3*bl);if(kind==='post'&&best===bs)cmpSt.visible=false}else cmpCon.visible=false;
+  const key=best?kind+best.name:'';
+  if(key!==conKey){
+    conKey=key;if(conObj){conHold.remove(conObj);freeModel(conObj);conObj=null}
+    if(best){conObj=kind==='post'?miniStationModel(best.col):kind==='planet'?miniPlanetModel(best):best.merchant?miniMerchantModel(best.col):miniBotModel(best.col);conHold.add(conObj)}
+  }
+  if(conObj){
+    conObj.rotation.y+=dt*.9;
+    }
+  hudTxtT-=dt;
+  if(hudTxtT<=0||key!==conLast){ // labels refresh ~8x a second, with the distance to whatever each mini HUD is showing
+    hudTxtT=.12;conLast=key;
+    if(best){
+      const ds=fmt(cd);
+      if(kind==='post')conl.innerHTML='TRADE POST<br>'+best.name+' \u00b7 '+ds;
+      else if(kind==='planet')conl.innerHTML='PLANET \u00b7 '+best.name+'<br><b style="color:'+hexc(MATS[best.res].c)+'">'+MATS[best.res].n+' ore</b> \u00b7 '+ds;
+      else conl.innerHTML=(best.merchant?'MERCHANT':'MINER')+' \u00b7 '+best.name+'<br>'+ds+' \u00b7 '+(best.merchant?(best.state==='dock'?'docked':'sailing'):best.state==='mine'?'mining':best.state==='sell'?'trading':'cruising');
+    }else conl.textContent='No contact in range';
+    const ln=[];
+    if(nearSys)ln.push('<b style="color:'+hexc(nearSys.sunC)+'">SUN</b> '+fmt(Math.max(0,nearSys.center.distanceTo(pos)-nearSys.sunR)));
+    if(bs&&cmpSt.visible)ln.push('<b style="color:'+hexc(bs.col)+'">POST</b> '+fmt(bd));
+    if(best)ln.push('<b style="color:#fff">'+(kind==='post'?'POST':kind==='planet'?'PLANET':'SHIP')+'</b> '+fmt(cd));
+    cmpd.innerHTML=ln.join('\n');
+  }
+}
+const miniEls=[[document.getElementById('mcmp'),cmp],[document.getElementById('mcon'),con]];
+function drawMinis(){
+  renderer.autoClear=false;renderer.setScissorTest(true);renderer.setClearColor(0x050a18,1);
+  for(const m of miniEls){
+    const r=m[0].getBoundingClientRect();if(r.width<2)continue;
+    const x=r.left,y=innerHeight-r.bottom;
+    renderer.setViewport(x,y,r.width,r.height);renderer.setScissor(x,y,r.width,r.height);renderer.clear();
+    m[1].cam.aspect=r.width/r.height;m[1].cam.updateProjectionMatrix();renderer.render(m[1].sc,m[1].cam);
+  }
+  renderer.setScissorTest(false);renderer.setViewport(0,0,innerWidth,innerHeight);renderer.autoClear=true;
+}
+
+function update(dt,i){
+  time=MP.on?wclock():time+dt;animateSuns();
+  updateWorld(dt);trackBodies(dt);deathStep(dt);
+  const r=(a,ang)=>{tmp.setFromAxisAngle(a,ang);q.multiply(tmp)};
+  if(landed)landedStep(dt,i,r);else{r(X,i.ly*1.7*dt);r(Y,-i.lx*1.5*dt);r(Z,i.roll*3.4*dt);q.normalize()}
+  const fwd=new V3(0,0,-1).applyQuaternion(q),upv=new V3(0,1,0).applyQuaternion(q);
+  const g=Math.max(i.gas,i.boost);if(landed||carrySt||dying>0){gdrift.set(0,0,0);gHint=''}else gravityPull();
+  const tv=fwd.clone().multiplyScalar(g*140*(1+i.boost*4.5)-i.back*60).addScaledVector(upv,(i.up-i.down)*50).add(gdrift);
+  if(landed){speed=0;camPush*=.9}else{
+  // distinct accel (slow surge) vs decel (quicker brake, soft stop)
+  const tvLen=tv.length(),diff=tv.clone().sub(vel),dl=diff.length();
+  const accelerating=tvLen>vel.length()+1;
+  if(dl>1e-4){
+    const rate=accelerating?42*(1+i.boost*4):130+speed*.6;            // u/s^2
+    const step=Math.min(dl,(rate+dl*(accelerating?.25:1.6))*dt);
+    vel.addScaledVector(diff,step/dl);
+  }
+  speed=vel.length();
+  const pushT=clamp((tvLen-speed)/60,-1,1)*(accelerating?1:.8);
+  camPush+=(pushT-camPush)*Math.min(1,dt*2.5);
+  {const nS=Math.max(1,Math.ceil((speed+bump.length())*dt/6)); // substeps so fast flight can't tunnel through a moon
+  for(let s=0;s<nS&&!landed;s++){pos.addScaledVector(vel,dt/nS).addScaledVector(bump,dt/nS);contactPass(dt/nS,upv)}
+  bump.multiplyScalar(Math.exp(-dt*2.2));noMag-=dt}
+  }
+  model.rotation.y+=dt*(4+speed*.05);
+  const gg=landed?0:g,fs=.05+gg*1.4+(landed?0:i.boost*2);
+  flame.scale.set(1,1,fs);flame.position.z=2.15+1.5*fs;flame.material.opacity=gg*.7;flame.visible=gg>.02; // nothing at idle, so no faint ovalshipFx(gg);
+
+  // camera
+  camQ.slerp(q,1-Math.exp(-dt*5));
+  lookYaw+=(-i.rx*2.4-lookYaw)*Math.min(1,dt*8);
+  lookPitch+=(clamp(-i.ry*1.1,-1.2,1.2)-lookPitch)*Math.min(1,dt*8);
+  lookQ.setFromEuler(new THREE.Euler(lookPitch,lookYaw,0,'YXZ'));
+  const off=new V3(0,2.4,8.5).multiplyScalar(1+camPush*.16+deathPull).applyQuaternion(lookQ).applyQuaternion(camQ);
+  camera.position.copy(pos).add(off);
+  eachBody((m,rad)=>{const d=camera.position.distanceTo(m.position);if(d>0&&d<rad+1.5){cc.copy(camera.position).sub(m.position).multiplyScalar((rad+1.5)/d);camera.position.copy(m.position).add(cc)}});
+  if(shake>.01){camera.position.add(new V3(rnd(-1,1),rnd(-1,1),rnd(-1,1)).multiplyScalar(shake));shake*=Math.exp(-dt*12)}else shake=0;
+  camera.quaternion.copy(camQ).multiply(lookQ).multiply(tilt);
+  camera.fov+=((72+Math.min(34,speed*.1)+camPush*9)-camera.fov)*Math.min(1,dt*6);camera.updateProjectionMatrix();stars.position.copy(camera.position);
+
+  // find what the disc is aiming at
+  let tgt=null,tt=1e9;
+  for(const c of spheres){
+    const d=c.position.clone().sub(pos),t=d.dot(fwd),rad=c.scale.x*.52;
+    if(t<0||t-rad>LR)continue;
+    if(d.addScaledVector(fwd,-t).length()<rad&&t<tt){tt=t;tgt=c}
+  }
+  const muzzle=pos.clone().add(new V3(0,-.5,-2.6).applyQuaternion(q));
+
+  // mining laser
+  if(i.laser){
+    const end=tgt?pos.clone().addScaledVector(fwd,Math.max(3,tt-tgt.scale.x*.5)):muzzle.clone().addScaledVector(fwd,120);
+    const len=end.distanceTo(muzzle),w=1+.4*Math.sin(time*50);
+    beam.visible=true;beam.position.copy(muzzle).add(end).multiplyScalar(.5);beam.lookAt(end);
+    beam.scale.set(w,w,len);
+    const canMine=tgt&&laserOwned[tgt.userData.k];
+    beam.material.color.setHex(canMine?MATS[tgt.userData.k].c:MATS[topLaser()].c); // cutting: that ore's colour; otherwise your best ore's colour
+    beam.material.opacity=tgt?(canMine?.85:.35):.3;
+    if(canMine&&cargo()<CAP){
+      const u=tgt.userData;u.hp-=40*dt;u.pd=(u.pd||0)+40*dt;giveYield(tgt);
+      tgt.scale.setScalar(u.s*(.55+.45*Math.max(0,u.hp/u.hp0)));
+      sparkT-=dt;if(sparkT<=0){sparkT=.025;burst(end,MATS[u.k].c,6,65,1);burst(end,0xffffff,2,90,.6)}
+      if(u.hp<=0)breakCube(tgt,true);
+    }
+  }else beam.visible=false;
+
+  let nl='';
+  if(tgt&&tgt.userData){ // ore remaining is shown on the inventory HUD only; the speed HUD just names the deposit
+    const u=tgt.userData; // the speed HUD no longer names the deposit; it only warns when the hold is full
+    if(!laserOwned[u.k]){tgtEl.style.display='block';tgtEl.textContent='Needs the '+MATS[u.k].n+' laser upgrade'}
+    else if(i.laser&&cargo()>=CAP){tgtEl.style.display='block';tgtEl.textContent='CARGO FULL · sell at a station'}else tgtEl.style.display='none';
+    nl=!laserOwned[u.k]?'<b style="color:'+hexc(MATS[u.k].c)+'">'+MATS[u.k].n+' deposit</b> \u00b7 needs the '+MATS[u.k].n+' laser upgrade (trade post)':'<b style="color:'+hexc(MATS[u.k].c)+'">Mining '+MATS[u.k].n+' deposit</b> \u00b7 '+Math.max(0,Math.round(u.hp/u.hp0*100))+'% left \u00b7 '+Math.round(u.total*Math.max(0,u.hp)/u.hp0)+' ore remaining'+(cargo()>=CAP?' \u00b7 <b class=\"dn\">CARGO FULL</b>':'');
+  }else if(i.laser&&cargo()>=CAP){tgtEl.style.display='block';tgtEl.textContent='CARGO FULL · sell at a station'}else tgtEl.style.display='none';
+  if(nl!==tgtLine){tgtLine=nl;if(invOpen)renderInv()}
+
+  // bullets (chip spheres, break small ones, no ore)
+  fireCd-=dt;
+  if(i.fire&&fireCd<=0){
+    fireCd=.09;side=-side;
+    const m=new THREE.Mesh(bGeo,bMat);
+    m.position.copy(pos).add(new V3(side*1.3,0,-2).applyQuaternion(q));
+    // slight aim assist: if a bot is within ~10 degrees of where you're aiming (and within 700 units), bend the shot partway toward where it will be
+    let aim=null,bestDot=.985;
+    for(const bt of bots){
+      if(bt.dead)continue;
+      const rl=bt.g.position.clone().sub(pos),L=rl.length();if(L>700||L<1)continue;
+      const bv=new V3(0,0,-1).applyQuaternion(bt.g.quaternion).multiplyScalar(bt.docked?0:bt.speed);
+      rl.addScaledVector(bv.sub(vel),L/260).normalize();
+      const dd=rl.dot(fwd);if(dd>bestDot){bestDot=dd;aim=rl}
+    }
+    const sdir=aim?fwd.clone().lerp(aim,.65).normalize():fwd;
+    if(aim)m.quaternion.setFromUnitVectors(new V3(0,0,-1),sdir);else m.quaternion.copy(q);
+    m.userData={v:sdir.clone().multiplyScalar(260).add(vel),life:1.8};m.add(new THREE.Mesh(bGlowGeo,bGlowMat));scene.add(m);bullets.push(m);
+  }
+  for(let n=bullets.length-1;n>=0;n--){
+    const b=bullets[n],u=b.userData;sp0.copy(b.position);b.position.addScaledVector(u.v,dt);u.life-=dt;ssg.copy(b.position).sub(sp0);const sl=ssg.lengthSq();
+    let hit=false;
+    for(const c of spheres){
+      ssw.copy(c.position).sub(sp0);const st2=sl>0?clamp(ssw.dot(ssg)/sl,0,1):0;
+      if(ssw.addScaledVector(ssg,-st2).length()<c.scale.x*.5+2){ // swept test so fast bullets can't skip small rocks
+        hit=true;c.userData.hp-=3;
+        if(c.userData.hp<=0)breakCube(c,false);else{burst(b.position,0xffffff,7,55,1.3);burst(b.position,MATS[c.userData.k].c,5,45,1.1);shake=Math.min(.6,shake+.06)}
+        break;
+      }
+    }
+    if(!hit)for(const bt of bots){
+      if(bt.dead)continue;
+      ssw.copy(bt.g.position).sub(sp0);const t3=sl>0?clamp(ssw.dot(ssg)/sl,0,1):0;
+      if(ssw.addScaledVector(ssg,-t3).length()<6){hit=true;hitBot(bt,b.position);break}
+    }
+    if(!hit)for(const mm of merchants){
+      if(mm.dead||!mm.mesh)continue;
+      ssw.copy(mm.p).sub(sp0);const t4=sl>0?clamp(ssw.dot(ssg)/sl,0,1):0;
+      if(ssw.addScaledVector(ssg,-t4).length()<mm.rad){hit=true;hitMerchant(mm,b.position);break}
+    }
+    if(hit||u.life<=0){scene.remove(b);bullets.splice(n,1)}
+  }
+  for(let n=fx.length-1;n>=0;n--){
+    const p=fx[n],u=p.userData;u.life-=dt;p.position.addScaledVector(u.v,dt);
+    p.scale.setScalar(Math.max(.001,u.base*u.life/u.max));
+    if(u.life<=0){scene.remove(p);fx.splice(n,1)}
+  }
+
+  // stations: wrap, markers, docking range
+  camera.updateMatrixWorld();dockSt=null;let dockD=1e9;
+  const fly=Math.max(i.gas,i.boost,i.back,i.up,i.down)>.2;
+  if(carrySt&&!stations.includes(carrySt))carrySt=null;
+  for(const st of stations){
+    st.g.rotation.y+=dt*.3;st.g.rotation.z+=dt*.15;
+    const dist=st.g.position.distanceTo(pos);
+    // inside the rings with no thrust: float along with the trade post until the player flies again
+    if(!st.last)st.last=st.g.position.clone();
+    bcc.copy(st.g.position).sub(st.last);st.last.copy(st.g.position);
+    if(carrySt===st){pos.add(bcc);if(fly||dist>26)carrySt=null}
+    else if(!carrySt&&!fly&&!landed&&dist<20)carrySt=st;
+    if(dist<48&&dist<dockD){dockD=dist;dockSt=st}
+    marker(st.el,st.g.position,st.name+' · '+fmt(dist),dist,9000);
+  }
+  for(const sys of loaded){const d=sys.center.distanceTo(pos);marker(sys.marker,sys.center,'System '+sys.name+' · '+fmt(d),d,30000)}
+  for(const m of merchants){ // a merchant close by can be traded with too
+    if(m.dead||!m.mesh)continue;const d=m.p.distanceTo(pos);
+    if(d<90&&d<dockD){dockD=d;dockSt=m}
+  }
+  if(tradeOpen&&(curSt.merchant?(curSt.dead||curSt.p.distanceTo(pos)>130):(!stations.includes(curSt)||curSt.g.position.distanceTo(pos)>70)))closeTrade(); // drifted away from the post
+  if(dockSt&&!tradeOpen){dockEl.style.display='block';dockEl.textContent=(dockSt.merchant?'Merchant ':'')+dockSt.name+' · '+lbl('trade')+' to trade'}else dockEl.style.display='none';
+
+  updateBots(dt);updateMerchants(dt);updateFleet(dt);updateHaulers(dt);
+  for(const sys of loaded)for(const p of sys.planets)for(const d of p.drills)if(d.orb){const f=drillStored(d)/DRILL_CAP;d.orb.scale.setScalar(.5+.9*f);d.orb.visible=f<1||Math.sin(time*8)>0}
+
+  // world wrap
+  for(let k=0;k<DN;k++)for(let a=0;a<3;a++){
+    const idx=k*3+a,o=[pos.x,pos.y,pos.z][a],d=dpos[idx]-o;
+    if(d>DR)dpos[idx]-=2*DR;else if(d<-DR)dpos[idx]+=2*DR;
+  }
+  dg.attributes.position.needsUpdate=true;
+  if(hudMode>=1)updateHud3(dt,i,fwd);
+  landToastT-=dt;const lm=landed?(landToastT>0?landNote:landedMsg()):carrySt?'Floating with '+carrySt.name+' · thrust to fly off':landHint;
+  landEl.style.display=lm?'block':'none';if(lm)landEl.textContent=lm;
+}
+
+
+// ---- Multiplayer: one persistent universe on Firebase Realtime Database (static hosting such as github.io needs an outside backend) ----
+// Paste your Firebase web config here (see the setup notes). While it is null the game stays single player.
+const MP_CONFIG=null; // e.g. {apiKey:"...",authDomain:"x.firebaseapp.com",databaseURL:"https://x-default-rtdb.firebaseio.com",projectId:"x",appId:"..."}
+const MP={on:false,uid:null,db:null,off:0,name:'Pilot',peers:new Map(),rd:new Map(),pres:null,pt:0,last:'',nEl:null};
+const wclock=()=>(Date.now()+MP.off)/1000-1767225600;
+function loadScript(u){return new Promise((ok,no)=>{const e=document.createElement('script');e.src=u;e.onload=ok;e.onerror=no;document.head.appendChild(e)})}
+async function mpInit(){
+  const local=()=>{let S=null;try{S=JSON.parse(localStorage.getItem(SAVE_KEY)||'null')}catch(e){}return S};
+  if(!MP_CONFIG)return local();
+  try{
+    const base='https://www.gstatic.com/firebasejs/9.23.0/';
+    await Promise.race([(async()=>{for(const n of ['app','auth','database'])await loadScript(base+'firebase-'+n+'-compat.js')})(),new Promise((_,no)=>setTimeout(()=>no(new Error('timeout')),12000))]);
+    firebase.initializeApp(MP_CONFIG);
+    const cr=await firebase.auth().signInAnonymously();
+    MP.uid=cr.user.uid;MP.db=firebase.database();
+    MP.off=(await MP.db.ref('.info/serverTimeOffset').once('value')).val()||0;
+    MP.db.ref('.info/serverTimeOffset').on('value',s=>{MP.off=s.val()||0});
+    let nm='';try{nm=localStorage.getItem('discflyer.name')||''}catch(e){}
+    if(!nm){nm=(prompt('Pilot name for the shared universe?')||'').trim().slice(0,14)||('Pilot'+Math.floor(Math.random()*900+100));try{localStorage.setItem('discflyer.name',nm)}catch(e){}}
+    MP.name=nm;
+    const v=(await MP.db.ref('players/'+MP.uid+'/save').once('value')).val();
+    MP.on=true;
+    return v?JSON.parse(v):null;
+  }catch(e){console.warn('Multiplayer unavailable, playing solo:',e);MP.on=false;return local()}
+}
+function pubDrills(){
+  if(!MP.on)return;
+  try{
+    const list=[];
+    for(const [key,sy] of systems){if(!sy)continue;sy.planets.forEach((p,i)=>{for(const d of p.drills)list.push({s:key,i,k:d.k,p:[+d.pos.x.toFixed(2),+d.pos.y.toFixed(2),+d.pos.z.toFixed(2)],q:[+d.quat.x.toFixed(4),+d.quat.y.toFixed(4),+d.quat.z.toFixed(4),+d.quat.w.toFixed(4)]})})}
+    MP.db.ref('drills/'+MP.uid).set({n:MP.name,l:JSON.stringify(list)});
+  }catch(e){}
+}
+function syncRemote(sys){ // other pilots' drills appear on the planets they were placed on
+  if(!MP.on||!sys||!sys.loaded)return;
+  sys.planets.forEach((p,i)=>{
+    for(const r of p.rd||[]){if(r.mesh&&r.mesh.parent)r.mesh.parent.remove(r.mesh)}
+    p.rd=[];
+    if(!p.mesh)return;
+    for(const [uid,o] of MP.rd){
+      if(uid===MP.uid)continue;
+      for(const e of o.list)if(e.s===sys.key&&e.i===i&&MATS[e.k]){
+        const r={n:o.n,k:e.k,pos:new V3(e.p[0],e.p[1],e.p[2])};
+        const m=makeDrillMesh(e.k);m.position.copy(r.pos);m.quaternion.set(e.q[0],e.q[1],e.q[2],e.q[3]);p.mesh.add(m);r.mesh=m;p.rd.push(r);
+      }
+    }
+  });
+}
+function nearRemote(pl){if(!pl.rd)return null;for(const r of pl.rd)if(r.pos.distanceTo(landed.lp)<14)return r;return null}
+function mpAvatar(uid){
+  const g=new THREE.Group(),m=model.clone();g.add(m);
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(2.9,.09,8,48),new THREE.MeshBasicMaterial({color:0xffd24a}));ring.rotation.x=Math.PI/2;g.add(ring);
+  scene.add(g);const el=document.createElement('div');el.className='pt';document.body.appendChild(el);
+  const a={g,el,tp:new V3(),tq:new Q(),n:'',s:'',init:false};MP.peers.set(uid,a);return a;
+}
+function mpStart(){
+  if(!MP.on)return;
+  const db=MP.db;
+  MP.nEl=document.getElementById('net');
+  MP.pres=db.ref('presence/'+MP.uid);MP.pres.onDisconnect().remove();
+  db.ref('presence').on('child_added',snap=>mpPeer(snap.key,snap.val()));
+  db.ref('presence').on('child_changed',snap=>mpPeer(snap.key,snap.val()));
+  db.ref('presence').on('child_removed',snap=>{const a=MP.peers.get(snap.key);if(a){scene.remove(a.g);a.el.remove();MP.peers.delete(snap.key)}});
+  const dr=snap=>{
+    const v=snap.val();if(snap.key===MP.uid)return;
+    if(!v){MP.rd.delete(snap.key)}else{let list=[];try{list=JSON.parse(v.l||'[]')}catch(e){}MP.rd.set(snap.key,{n:String(v.n||'Pilot').slice(0,14),list})}
+    for(const sy of loaded)syncRemote(sy);
+  };
+  db.ref('drills').on('child_added',dr);db.ref('drills').on('child_changed',dr);db.ref('drills').on('child_removed',dr);
+  for(const sy of loaded)syncRemote(sy);
+  pubDrills();
+}
+function mpPeer(uid,v){
+  if(uid===MP.uid||!v)return;
+  const a=MP.peers.get(uid)||mpAvatar(uid);
+  a.tp.set(v.x,v.y,v.z);a.tq.set(v.qx,v.qy,v.qz,v.qw);a.n=String(v.n||'Pilot').slice(0,14);a.s=v.s||'';
+  if(!a.init){a.g.position.copy(a.tp);a.g.quaternion.copy(a.tq);a.init=true}
+}
+const mpV=new V3();
+function mpFrame(dt){
+  if(!MP.on)return;
+  MP.pt-=dt;
+  if(MP.pt<=0){
+    MP.pt=.4;
+    const r=x=>Math.round(x*10)/10,c=x=>Math.round(x*1000)/1000;
+    const o={n:MP.name,x:r(pos.x),y:r(pos.y),z:r(pos.z),qx:c(q.x),qy:c(q.y),qz:c(q.z),qw:c(q.w),s:nearSys?nearSys.key:'',t:firebase.database.ServerValue.TIMESTAMP};
+    try{MP.pres.set(o)}catch(e){}
+  }
+  const k=1-Math.exp(-dt*9);
+  for(const [uid,a] of MP.peers){
+    a.g.position.lerp(a.tp,k);a.g.quaternion.slerp(a.tq,k);
+    mpV.copy(a.g.position).project(camera);
+    const d=a.g.position.distanceTo(pos);
+    if(mpV.z<1&&mpV.z>-1&&Math.abs(mpV.x)<1.1&&Math.abs(mpV.y)<1.1){
+      a.el.style.display='block';a.el.style.left=((mpV.x+1)/2*innerWidth)+'px';a.el.style.top=((1-mpV.y)/2*innerHeight-18)+'px';
+      const t=a.n+' \u00b7 '+(d>=1000?(d/1000).toFixed(1)+'k':Math.round(d));if(a.el.textContent!==t)a.el.textContent=t;
+    }else a.el.style.display='none';
+  }
+  if(MP.nEl){const t='Online: '+(MP.peers.size+1)+' \u00b7 '+MP.name;if(MP.nEl.textContent!==t)MP.nEl.textContent=t}
+}
+const SAVE_KEY='discflyer.save1';let noSave=false;
+function sysByKey(key){let sy=systems.get(key);if(sy===undefined){const c=key.split(',').map(Number);sy=genSystem(c[0],c[1],c[2]);if(sy)sy.key=key;systems.set(key,sy)}return sy}
+function makeSave(){ // credits, cargo, upgrades, drills, post inventories, freighters and haulers; the world itself is regenerated from its seeds
+  try{
+    const S={v:1,time,credits,inv:inv.slice(),drillInv:drillInv.slice(),laser:laserOwned.slice(),mined:spheresMined,shipN,haulN,hold:holdT,sys:nearSys?nearSys.key:null,systems:{},fleet:[],haulers:[]};
+    for(const [key,sy] of systems){
+      if(!sy)continue;
+      const pl=sy.planets.map(p=>p.drills.map(d=>({k:d.k,p:[d.pos.x,d.pos.y,d.pos.z],q:[d.quat.x,d.quat.y,d.quat.z,d.quat.w],t:d.t0})));
+      const dep=sy.stDefs.map(d=>d.dep||null);
+      if(pl.some(a=>a.length)||dep.some(Boolean))S.systems[key]={pl,dep};
+    }
+    for(const f of fleet)S.fleet.push({name:f.name,t:f.t|0,k:f.k,post:[f.post.sys.key,f.post.k],cargo:f.cargo,earned:f.earned});
+    for(const h of haulers)S.haulers.push({name:h.name,t:h.t|0,k:h.k,home:[h.home.sys.key,h.home.k],dest:h.dest?[h.dest.sys.key,h.dest.k]:null,cargo:h.cargo,earned:h.earned,trips:h.trips});
+    return S;
+  }catch(e){return null}
+}
+function saveGame(){
+  if(noSave)return;
+  const S=makeSave();if(!S)return;
+  try{
+    if(MP.on){MP.db.ref('players/'+MP.uid+'/save').set(JSON.stringify(S));pubDrills()}
+    else localStorage.setItem(SAVE_KEY,JSON.stringify(S));
+  }catch(e){}
+}
+function loadGame(S){
+  if(!S||S.v!==1)return null;
+  try{
+    if(!MP.on)time=S.time||0;credits=S.credits||0;spheresMined=S.mined||0;shipN=S.shipN||0;haulN=S.haulN||0;holdT=Math.max(0,Math.min(HOLDS.length-1,S.hold|0));CAP=HOLDS[holdT][1];
+    (S.inv||[]).forEach((n,k)=>{if(k<inv.length)inv[k]=n|0});(S.drillInv||[]).forEach((n,k)=>{if(k<drillInv.length)drillInv[k]=n|0});(S.laser||[]).forEach((b,k)=>{if(k<laserOwned.length)laserOwned[k]=!!b});laserOwned[0]=true;
+    for(const key in S.systems||{}){
+      const sy=sysByKey(key),dta=S.systems[key];if(!sy)continue;
+      dta.pl.forEach((arr,i)=>{const p=sy.planets[i];if(p)p.drills=arr.map(o=>({k:o.k,pos:new V3(o.p[0],o.p[1],o.p[2]),quat:new Q(o.q[0],o.q[1],o.q[2],o.q[3]),t0:o.t}))});
+      dta.dep.forEach((dp,i)=>{if(dp&&sy.stDefs[i])sy.stDefs[i].dep=dp});
+    }
+    for(const f of S.fleet||[]){
+      const sy=sysByKey(f.post[0]);if(!sy||!sy.stDefs[f.post[1]])continue;
+      const col=MATS[f.k].c,has=f.cargo.reduce((a,b)=>a+b,0)>0;
+      const s={name:f.name,t:Math.min(2,f.t|0),cap:SHIP_CAPS[Math.min(2,f.t|0)],k:f.k,col,p:new V3(),q:new Q(),speed:0,state:has?'toPost':'dock',wait:3,post:{sys:sy,k:f.post[1]},tgt:null,cargo:f.cargo,earned:f.earned||0,
+        dockOff:new V3(rnd(-1,1),rnd(-.3,.3),rnd(-1,1)).normalize().multiplyScalar(45),mesh:null,el:null,mk:mkMarker(col,true)};
+      stationPos(sy,f.post[1],s.p);s.p.add(s.dockOff);fleet.push(s);
+    }
+    for(const h of S.haulers||[]){
+      const sy=sysByKey(h.home[0]);if(!sy||!sy.stDefs[h.home[1]])continue;
+      const dsy=h.dest?sysByKey(h.dest[0]):null,col=MATS[h.k].c,has=h.cargo.reduce((a,b)=>a+b,0)>0&&dsy;
+      const o={name:h.name,t:Math.min(2,h.t|0),cap:HAUL_CAPS[Math.min(2,h.t|0)],k:h.k,col,home:{sys:sy,k:h.home[1]},dest:has?{sys:dsy,k:h.dest[1]}:null,p:new V3(),q:new Q(),speed:0,state:has?'out':'load',wait:3,cargo:h.cargo,earned:h.earned||0,trips:h.trips||0,
+        dockOff:new V3(rnd(-1,1),rnd(-.3,.3),rnd(-1,1)).normalize().multiplyScalar(70),mesh:null,el:null,mk:mkMarker(col,true)};
+      if(!has)o.cargo=MATS.map(()=>0);
+      stationPos(sy,h.home[1],o.p);o.p.add(o.dockOff);haulers.push(o);
+    }
+    return {sys:S.sys};
+  }catch(e){return null}
+}
+function startAtStation(key){
+  const home=key&&systems.get(key);
+  if(home)pos.copy(home.center); // continue in the solar system you left
+  updateWorld(0);
+  const st=(home||systems.get('0,0,0')).stObjs[0];
+  pos.copy(st.g.position).add(new V3(40,20,150));
+  tmpM.lookAt(new V3(),st.g.position.clone().sub(pos).normalize(),UPV);q.setFromRotationMatrix(tmpM);camQ.copy(q);
+  for(let k=0;k<DN;k++){dpos[k*3]=pos.x+rnd(-DR,DR);dpos[k*3+1]=pos.y+rnd(-DR,DR);dpos[k*3+2]=pos.z+rnd(-DR,DR)}
+  updateWorld(0);
+}
+let savedGame=null;function boot(S){if(MP.on)time=wclock();savedGame=loadGame(S);startAtStation(savedGame&&savedGame.sys);warm();mpStart()}
+function warm(){try{ // warm-up: compile the sun, planet, merchant, drill and HUD shaders now so nothing stalls later when they first appear
+  const tm={col:0x888888};tm.mesh=buildMerchantMesh(tm);
+  const dm=makeDrillMesh(0);scene.add(dm);
+  renderer.compile(scene,camera);renderer.compile(cmp.sc,cmp.cam);renderer.compile(con.sc,con.cam);
+  scene.remove(dm);dm.traverse(n=>{if(n.geometry)n.geometry.dispose();if(n.material)n.material.dispose()});freeMerchantMesh(tm);
+}catch(e){}}
+addEventListener('pagehide',saveGame);addEventListener('beforeunload',saveGame);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)saveGame()});
+setInterval(saveGame,20000);
+let last=performance.now();
+function loop(t){
+  const dt=Math.min(.05,(t-last)/1000);last=t;
+  const inp=readInput(),P=prev;
+  const wasL=listen!=null;
+  if(inp.start&&!P.start){if(wasL){listen=null;renderPause()}else togglePause()}
+  if(wasL&&listen!=null)for(const n of inp.pressed||[])if(n!==9&&!(P.pressed||[]).includes(n)){finishListen(null,n);break}
+  if(paused){if(!wasL)pauseNav(inp,P)}
+  else{
+  const trWas=tradeOpen;
+  if(!tradeOpen&&inp.hudBtn&&!P.hudBtn)toggleInv();
+  if(inp.tradeBtn&&!P.tradeBtn&&!(tradeOpen&&[0,1,2,4,5].includes(B.trade.g)))interact(); // on a panel button (X by default) it only opens the panel; B closes it
+  if(trWas&&tradeOpen){
+    if(inp.dUp&&!P.dUp)selMove(-1);
+    if(inp.dDown&&!P.dDown)selMove(1);
+    if(inp.lb&&!P.lb)cycleTab(-1);else if(inp.rb&&!P.rb)cycleTab(1);
+    if(inp.x&&!P.x){if(tradeTab)buyDrill(selK);else sell(inv[selK])}
+    if(inp.b&&!P.b)closeTrade();
+    sellT-=dt;
+    if(tradeTab===0){if((inp.a||keys.Space)&&sellT<=0){sell(1);sellT=.12}}
+    else if(((inp.a&&!P.a)||(keys.Space&&!spWas))&&sellT<=0){buyDrill(selK);sellT=.2}
+  }
+  }
+  prev=inp;spWas=!!keys.Space;
+  if(!paused||MP.on){ // neither the inventory nor the trade panel pauses the game (and online nothing ever pauses); flight input is ignored while trading or in a menu
+    const fi=paused||tradeOpen||dying>0?Object.assign({},inp,{boost:0,lx:0,ly:0,rx:0,ry:0,gas:0,back:0,up:0,down:0,roll:0,fire:false,laser:false}):inp;
+    update(dt,fi);
+  }
+  pumpTex(4);mpFrame(dt);
+  renderer.render(scene,camera);
+  if(hudMode>=1)drawMinis();
+  requestAnimationFrame(loop);
+}
+mpInit().then(S=>{boot(S);last=performance.now();requestAnimationFrame(loop)});
+</script>
+</body>
+</html>
