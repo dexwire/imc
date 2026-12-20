@@ -1,0 +1,12 @@
+{
+  "rules": {
+    "players":  { "$uid": { ".read": "auth.uid === $uid", ".write": "auth.uid === $uid" } },
+    "presence": { ".read": "auth != null", "$uid": { ".write": "auth.uid === $uid" } },
+    "drills":   { ".read": "auth != null", "$uid": { ".write": "auth.uid === $uid" } },
+    "rocks":    { ".read": "auth != null",
+                  "$sys": { "$belt": { "$idx": {
+                    ".write": "auth != null",
+                    ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 1000000"
+                  } } } }
+  }
+}

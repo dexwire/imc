@@ -330,7 +330,7 @@ function genSystem(cx,cy,cz){
   const center=origin?new V3(0,0,-2600):new V3(cx*C+R(-2000,2000),cy*C+R(-2000,2000),cz*C+R(-2000,2000));
   let name='';for(let i=0,n=2+Math.floor(rng()*2);i<n;i++)name+=pick(SYL);
   name=name[0].toUpperCase()+name.slice(1)+'-'+(1+Math.floor(rng()*99));
-  const sys={name,center,sunR:R(300,440),sunC:varySun(pick(SUNS),center),planets:[],belts:[],stDefs:[],stObjs:[],objs:[],rocks:[],loaded:false};
+  const sys={name,center,seed:hash3(cx,cy,cz),sunR:R(300,440),sunC:varySun(pick(SUNS),center),planets:[],belts:[],stDefs:[],stObjs:[],objs:[],rocks:[],loaded:false};
   // one shared orbital plane per system; planets stay within 12 or 30 degrees of it, moons within 12 of their planet
   sys.pq=origin?new Q():new Q().setFromEuler(new THREE.Euler(R(0,1.5708),R(0,6.2832),0,'YXZ'));
   const spread=rng()<.4?.21:.5236;
@@ -492,13 +492,15 @@ function mkMarker(col,diamond){
   const el=document.createElement('div');el.className='mk';el.style.color=hexc(col);
   el.innerHTML='<i style="background:'+hexc(col)+(diamond?'':';border-radius:50%')+'"></i><span></span>';document.body.appendChild(el);return el;
 }
-function initAsteroid(c,belt){
-  const r=Math.random(),s=r<.06?rnd(40,90):r<.22?rnd(18,40):rnd(3,13);
+function initAsteroid(c,belt,idx,gen){ // everything about a rock is a pure function of (system, belt, rock no., generation), so every player sees the same rocks
+  gen|=0;const bi=belt.sys.belts.indexOf(belt);
+  const Rn=sRnd((belt.sys.seed^Math.imul(bi+1,2654435761)^Math.imul(idx+1,40503)^Math.imul(gen+1,9973))|0),rn=(x,y)=>x+Rn()*(y-x);
+  const r=Rn(),s=r<.06?rn(40,90):r<.22?rn(18,40):rn(3,13);
   let tw=0;const w=MATS.map((m,k)=>{const x=m.w*(k===belt.rich?4:1);tw+=x;return x});
-  let t=Math.random()*tw,k=0;for(;k<w.length;k++){t-=w[k];if(t<=0)break}if(k>=w.length)k=0;
-  c.material=sphereMats[k];c.scale.setScalar(s);
+  let t=Rn()*tw,k=0;for(;k<w.length;k++){t-=w[k];if(t<=0)break}if(k>=w.length)k=0;
+  c.geometry=ROCKGEO[Math.floor(Rn()*ROCKGEO.length)];c.material=sphereMats[k];c.scale.setScalar(s);
   const hp=Math.max(8,s*s/8);
-  c.userData={s,k,hp,hp0:hp,total:Math.max(2,Math.round(s*.9)),given:0,belt,sys:belt.sys,off:rnd(0,6.283),rr:belt.r+rnd(-belt.width,belt.width),y:rnd(-1,1)*(belt.yr||70),rot:[rnd(0,6.28),rnd(0,6.28),rnd(0,6.28)],sp:rnd(-.35,.35)*Math.min(1,10/s)};
+  c.userData={s,k,hp,hp0:hp,total:Math.max(2,Math.round(s*.9)),given:0,belt,sys:belt.sys,bi,idx,gen,off:rn(0,6.283),rr:belt.r+rn(-belt.width,belt.width),y:rn(-1,1)*(belt.yr||70),rot:[rn(0,6.28),rn(0,6.28),rn(0,6.28)],sp:rn(-.35,.35)*Math.min(1,10/s)};
   placeAsteroid(c);
 }
 function placeAsteroid(c){
@@ -599,9 +601,11 @@ function buildSystem(sys){
   }
   sys.marker=mkMarker(0xffffff,false);
   orbitSystem(sys,0);syncRemote(sys);
-  for(const b of sys.belts)for(let n=0;n<b.count;n++){
-    const c=new THREE.Mesh(ROCKGEO[Math.floor(Math.random()*ROCKGEO.length)],sphereMats[0]);initAsteroid(c,b);scene.add(c);spheres.push(c);sys.rocks.push(c);
-  }
+  sys.rockMap={};
+  sys.belts.forEach((b,bi)=>{for(let n=0;n<b.count;n++){
+    const c=new THREE.Mesh(ROCKGEO[0],sphereMats[0]);initAsteroid(c,b,n,rockGen(sys,bi,n));scene.add(c);spheres.push(c);sys.rocks.push(c);sys.rockMap[bi+'_'+n]=c;
+  }});
+  mpRockListen(sys);
   for(const p of sys.planets)bots.push(makeBot(sys,p));
   spawnMerchant(sys);
 }
@@ -610,7 +614,7 @@ function disposeSystem(sys){
   for(const o of sys.objs){scene.remove(o);o.traverse(n=>{if(n.geometry)n.geometry.dispose();if(n.material){if(n.material.map)n.material.map.dispose();n.material.dispose()}})}
   sys.objs=[];
   for(let i=spheres.length-1;i>=0;i--)if(spheres[i].userData.sys===sys){spheres[i].userData.removed=true;scene.remove(spheres[i]);spheres.splice(i,1)}
-  sys.rocks=[];removeBots(sys);
+  sys.rocks=[];sys.rockMap=null;sys.rkSeen=false;mpRockUnlisten(sys);removeBots(sys);
   for(const st of sys.stObjs){st.el.remove();const k=stations.indexOf(st);if(k>=0)stations.splice(k,1)}
   sys.stObjs=[];sys.marker.remove();
 }
@@ -703,7 +707,7 @@ function readInput(){
 // ---- Pause menu ----
 let paused=false,pview='menu',psel=0;
 const pauseEl=document.getElementById('pause'),pbody=document.getElementById('pbody'),ptitle=document.getElementById('ptitle');
-const INFO=()=>`${MP.on?'<h3>Online</h3><p>You are in the shared universe as '+MP.name+'. Everyone sees the same planets, stations and drills; credits, ships, freighters and haulers are yours alone. Gold-ringed discs are other pilots. The game does not pause in menus while online, so park somewhere safe first.</p>':''}<h3>Controls</h3><p>Change keys and buttons in Paused \u2192 Controls. Settings are remembered in this browser.</p>
+const INFO=()=>`${MP.on?'<h3>Online</h3><p>You are in the shared universe as '+MP.name+'. Everyone sees the same planets, stations, drills and asteroids (when someone mines a rock out, it is gone for everybody and a new one grows in its place); credits, ships, freighters and haulers are yours alone. Gold-ringed discs are other pilots. The game does not pause in menus while online, so park somewhere safe first.</p>':''}<h3>Controls</h3><p>Change keys and buttons in Paused \u2192 Controls. Settings are remembered in this browser.</p>
 <h3>Gamepad</h3><p><b>${gn(B.gas.g)}</b> gas · <b>${gn(B.back.g)}</b> reverse · <b>${gn(B.up.g)}</b> up · <b>${gn(B.down.g)}</b> down · <b>${gn(B.fire.g)}</b> bullets · <b>${gn(B.laser.g)}</b> mining laser · <b>${gn(B.boost.g)}</b> hyperdrive</p>
 <p><b>Left stick</b> up dives, down pulls up, sideways turns · <b>Right stick</b> look · <b>${gn(B.rollL.g)} / ${gn(B.rollR.g)}</b> roll left / right</p>
 <p><b>${gn(B.hud.g)}</b> cycle HUD view · <b>${gn(B.trade.g)}</b> trade (at a trade post) · <b>Start</b> pause</p>
@@ -790,11 +794,12 @@ function giveYield(c){
   const owed=u.hp<=0?Math.round(u.total*pf):Math.min(u.total,Math.floor(u.total*pf));
   const add=Math.min(owed-u.given,CAP-cargo());if(add>0){addInv(u.k,add);u.given+=add}
 }
-function breakCube(c,mined){
+function breakCube(c,mined,local){
   const u=c.userData,col=MATS[u.k].c;if(mined)spheresMined++;
   burst(c.position,0xffffff,8,40,c.scale.x*.12);
   burst(c.position,col,mined?22:12,mined?70:50,Math.max(.6,u.s*.14));
-  initAsteroid(c,c.userData.belt);
+  if(local)initAsteroid(c,u.belt,u.idx,u.gen); // AI miners: the rock just grows back (nothing is shared)
+  else{const ng=u.gen+1;initAsteroid(c,u.belt,u.idx,ng);mpRockBreak(u.sys,u.bi,u.idx,ng)} // the next rock in this slot is the same for everyone online
 }
 
 // ---- AI bots: roam, mine spheres, haul ore to stations ----
@@ -923,7 +928,7 @@ function updateBots(dt){
           const end=t.position.clone().addScaledVector(dirT,-rad*.9);
           setBeam(b.beam,gp.clone().addScaledVector(fwd,2.4),end,.7+.25*Math.sin(time*40));
           if(Math.random()<dt*14)burst(end,MATS[u.k].c,1,30,.6);
-          if(u.hp<=0){breakCube(t,false);nextJob(b)}
+          if(u.hp<=0){breakCube(t,false,true);nextJob(b)}
         }
       }
     }
@@ -1653,7 +1658,7 @@ function drawMinis(){
 }
 
 function update(dt,i){
-  time=MP.on?wclock():time+dt;animateSuns();
+  time=wclock();animateSuns();
   updateWorld(dt);trackBodies(dt);deathStep(dt);
   const r=(a,ang)=>{tmp.setFromAxisAngle(a,ang);q.multiply(tmp)};
   if(landed)landedStep(dt,i,r);else{r(X,i.ly*1.7*dt);r(Y,-i.lx*1.5*dt);r(Z,i.roll*3.4*dt);q.normalize()}
@@ -1816,12 +1821,12 @@ function update(dt,i){
 // ---- Multiplayer: one persistent universe on Firebase Realtime Database (static hosting such as github.io needs an outside backend) ----
 // Paste your Firebase web config here (see the setup notes). While it is null the game stays single player.
 const MP_CONFIG=null; // e.g. {apiKey:"...",authDomain:"x.firebaseapp.com",databaseURL:"https://x-default-rtdb.firebaseio.com",projectId:"x",appId:"..."}
-const MP={on:false,uid:null,db:null,off:0,name:'Pilot',peers:new Map(),rd:new Map(),pres:null,pt:0,last:'',nEl:null};
+const MP={why:'',rk:{},on:false,uid:null,db:null,off:0,name:'Pilot',peers:new Map(),rd:new Map(),pres:null,pt:0,last:'',nEl:null};
 const wclock=()=>(Date.now()+MP.off)/1000-1767225600;
 function loadScript(u){return new Promise((ok,no)=>{const e=document.createElement('script');e.src=u;e.onload=ok;e.onerror=no;document.head.appendChild(e)})}
 async function mpInit(){
   const local=()=>{let S=null;try{S=JSON.parse(localStorage.getItem(SAVE_KEY)||'null')}catch(e){}return S};
-  if(!MP_CONFIG)return local();
+  if(!MP_CONFIG){MP.why='SOLO \u00b7 not connected: add your Firebase config (MP_CONFIG) to play with others';return local()}
   try{
     const base='https://www.gstatic.com/firebasejs/9.23.0/';
     await Promise.race([(async()=>{for(const n of ['app','auth','database'])await loadScript(base+'firebase-'+n+'-compat.js')})(),new Promise((_,no)=>setTimeout(()=>no(new Error('timeout')),12000))]);
@@ -1836,8 +1841,29 @@ async function mpInit(){
     const v=(await MP.db.ref('players/'+MP.uid+'/save').once('value')).val();
     MP.on=true;
     return v?JSON.parse(v):null;
-  }catch(e){console.warn('Multiplayer unavailable, playing solo:',e);MP.on=false;return local()}
+  }catch(e){console.warn('Multiplayer unavailable, playing solo:',e);MP.on=false;MP.why='OFFLINE \u00b7 shared universe unreachable ('+String((e&&(e.code||e.message))||e).slice(0,60)+') \u00b7 playing solo';return local()}
 }
+// shared rock depletion: rocks/<system>/<belt>/<rock> = how many times that slot has been mined out (the rock in it is a pure function of that number)
+const rockGen=(sys,bi,n)=>MP.rk[sys.key+'|'+bi+'|'+n]|0;
+function mpRockBreak(sys,bi,n,g){
+  MP.rk[sys.key+'|'+bi+'|'+n]=g;
+  if(MP.on)try{MP.db.ref('rocks/'+sys.key+'/'+bi+'/'+n).set(g)}catch(e){}
+}
+function mpRockListen(sys){
+  if(!MP.on||sys.rkRef||!sys.key)return;
+  const ref=MP.db.ref('rocks/'+sys.key);
+  sys.rkRef=ref;sys.rkCb=ref.on('value',snap=>{
+    const quiet=!sys.rkSeen;sys.rkSeen=true; // the first snapshot on arrival just brings the rocks up to date without fireworks
+    snap.forEach(bs=>{bs.forEach(is=>{
+      const g=is.val()|0,k=sys.key+'|'+bs.key+'|'+is.key;
+      if((MP.rk[k]|0)>=g)return;
+      MP.rk[k]=g;
+      const c=sys.rockMap&&sys.rockMap[bs.key+'_'+is.key];
+      if(c&&c.userData.gen<g){if(!quiet)burst(c.position,MATS[c.userData.k].c,10,50,Math.max(.6,c.userData.s*.12));initAsteroid(c,c.userData.belt,+is.key,g)} // another pilot mined it out
+    })});
+  });
+}
+function mpRockUnlisten(sys){if(sys.rkRef){try{sys.rkRef.off('value',sys.rkCb)}catch(e){}sys.rkRef=null}}
 function pubDrills(){
   if(!MP.on)return;
   try{
@@ -1893,7 +1919,7 @@ function mpPeer(uid,v){
 }
 const mpV=new V3();
 function mpFrame(dt){
-  if(!MP.on)return;
+  if(!MP.on){if(!MP.nEl)MP.nEl=document.getElementById('net');if(MP.nEl&&MP.nEl.textContent!==MP.why)MP.nEl.textContent=MP.why;return}
   MP.pt-=dt;
   if(MP.pt<=0){
     MP.pt=.4;
@@ -1917,7 +1943,7 @@ const SAVE_KEY='discflyer.save1';let noSave=false;
 function sysByKey(key){let sy=systems.get(key);if(sy===undefined){const c=key.split(',').map(Number);sy=genSystem(c[0],c[1],c[2]);if(sy)sy.key=key;systems.set(key,sy)}return sy}
 function makeSave(){ // credits, cargo, upgrades, drills, post inventories, freighters and haulers; the world itself is regenerated from its seeds
   try{
-    const S={v:1,time,credits,inv:inv.slice(),drillInv:drillInv.slice(),laser:laserOwned.slice(),mined:spheresMined,shipN,haulN,hold:holdT,sys:nearSys?nearSys.key:null,systems:{},fleet:[],haulers:[]};
+    const S={v:1,clk:1,time,credits,inv:inv.slice(),drillInv:drillInv.slice(),laser:laserOwned.slice(),mined:spheresMined,shipN,haulN,hold:holdT,sys:nearSys?nearSys.key:null,systems:{},fleet:[],haulers:[]};
     for(const [key,sy] of systems){
       if(!sy)continue;
       const pl=sy.planets.map(p=>p.drills.map(d=>({k:d.k,p:[d.pos.x,d.pos.y,d.pos.z],q:[d.quat.x,d.quat.y,d.quat.z,d.quat.w],t:d.t0})));
@@ -1940,11 +1966,11 @@ function saveGame(){
 function loadGame(S){
   if(!S||S.v!==1)return null;
   try{
-    if(!MP.on)time=S.time||0;credits=S.credits||0;spheresMined=S.mined||0;shipN=S.shipN||0;haulN=S.haulN||0;holdT=Math.max(0,Math.min(HOLDS.length-1,S.hold|0));CAP=HOLDS[holdT][1];
+    const shift=(S.clk===1||(S.time||0)>1e6)?0:wclock()-(S.time||0); /* old solo saves counted game seconds: move drill timers onto the world clock */credits=S.credits||0;spheresMined=S.mined||0;shipN=S.shipN||0;haulN=S.haulN||0;holdT=Math.max(0,Math.min(HOLDS.length-1,S.hold|0));CAP=HOLDS[holdT][1];
     (S.inv||[]).forEach((n,k)=>{if(k<inv.length)inv[k]=n|0});(S.drillInv||[]).forEach((n,k)=>{if(k<drillInv.length)drillInv[k]=n|0});(S.laser||[]).forEach((b,k)=>{if(k<laserOwned.length)laserOwned[k]=!!b});laserOwned[0]=true;
     for(const key in S.systems||{}){
       const sy=sysByKey(key),dta=S.systems[key];if(!sy)continue;
-      dta.pl.forEach((arr,i)=>{const p=sy.planets[i];if(p)p.drills=arr.map(o=>({k:o.k,pos:new V3(o.p[0],o.p[1],o.p[2]),quat:new Q(o.q[0],o.q[1],o.q[2],o.q[3]),t0:o.t}))});
+      dta.pl.forEach((arr,i)=>{const p=sy.planets[i];if(p)p.drills=arr.map(o=>({k:o.k,pos:new V3(o.p[0],o.p[1],o.p[2]),quat:new Q(o.q[0],o.q[1],o.q[2],o.q[3]),t0:o.t+shift}))});
       dta.dep.forEach((dp,i)=>{if(dp&&sy.stDefs[i])sy.stDefs[i].dep=dp});
     }
     for(const f of S.fleet||[]){
@@ -1975,7 +2001,7 @@ function startAtStation(key){
   for(let k=0;k<DN;k++){dpos[k*3]=pos.x+rnd(-DR,DR);dpos[k*3+1]=pos.y+rnd(-DR,DR);dpos[k*3+2]=pos.z+rnd(-DR,DR)}
   updateWorld(0);
 }
-let savedGame=null;function boot(S){if(MP.on)time=wclock();savedGame=loadGame(S);startAtStation(savedGame&&savedGame.sys);warm();mpStart()}
+let savedGame=null;function boot(S){time=wclock();savedGame=loadGame(S);startAtStation(savedGame&&savedGame.sys);warm();mpStart()}
 function warm(){try{ // warm-up: compile the sun, planet, merchant, drill and HUD shaders now so nothing stalls later when they first appear
   const tm={col:0x888888};tm.mesh=buildMerchantMesh(tm);
   const dm=makeDrillMesh(0);scene.add(dm);
