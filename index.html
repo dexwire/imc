@@ -1697,11 +1697,29 @@ function gravityPull(){
     }
   }
 }
+// turning has inertia: the turn rate builds up when you push the stick and eases out when you let go,
+// so pitch, yaw and roll glide instead of starting and stopping dead
+const angV=new V3(); // pitch, yaw, roll rates in rad/s
+const TURN_MAX=[1.7,1.5,3.4],TURN_UP=[5.5,5,6.5],TURN_DOWN=[3.6,3.2,4.2];
+function turnStep(dt,i){
+  const want=[i.ly*TURN_MAX[0],-i.lx*TURN_MAX[1],i.roll*TURN_MAX[2]];
+  if(landed){want[0]=want[2]=0;angV.x=angV.z=0}
+  for(let k=0;k<3;k++){
+    const c=angV.getComponent(k),w=want[k];
+    // speeding up (or reversing) uses the quicker rate; easing off uses the softer one
+    const up=Math.abs(w)>Math.abs(c)+1e-3||w*c<0;
+    let n=c+(w-c)*(1-Math.exp(-dt*(up?TURN_UP[k]:TURN_DOWN[k])));
+    if(Math.abs(n)<1e-3&&Math.abs(w)<1e-3)n=0;
+    angV.setComponent(k,n);
+  }
+  // the hull banks a little into yaw turns (looks only: aim follows the ship)
+  model.rotation.z+=(angV.y*.16-model.rotation.z)*Math.min(1,dt*6);
+}
 function landedStep(dt,i,r){
   const b=landed.mesh;if(!b.parent){landed=null;return}
   pos.copy(landed.lp).applyQuaternion(b.quaternion).add(b.position);
   q.copy(b.quaternion).multiply(landed.lq);
-  r(Y,-i.lx*1.5*dt);q.normalize();            // can spin in place, nothing else
+  r(Y,angV.y*dt);q.normalize();              // can spin in place, nothing else
   landed.lq.copy(b.quaternion).invert().multiply(q);
   vel.set(0,0,0);bump.set(0,0,0);
   const want=Math.max(i.gas,i.up,i.boost);
@@ -1786,7 +1804,7 @@ function respawnPlayer(){
     tmpM.lookAt(new V3(),best.g.position.clone().sub(pos).normalize(),UPV);q.setFromRotationMatrix(tmpM);camQ.copy(q);
   }
   for(let k=0;k<DN;k++){dpos[k*3]=pos.x+rnd(-DR,DR);dpos[k*3+1]=pos.y+rnd(-DR,DR);dpos[k*3+2]=pos.z+rnd(-DR,DR)}
-  vel.set(0,0,0);bump.set(0,0,0);noMag=1;landed=null;disc.visible=true;deathPull=0;
+  vel.set(0,0,0);bump.set(0,0,0);noMag=1;landed=null;disc.visible=true;deathPull=0;angV.set(0,0,0);
   scene.remove(fball);fball.geometry.dispose();fball.material.dispose();fball=null;
   scene.remove(shock);shock.geometry.dispose();shock.material.dispose();shock=null;
   dying=0;reFade=.9;deathEl.style.background='#000';deathEl.style.opacity='1';sfx.respawn();
@@ -2562,7 +2580,7 @@ function teleportTo(p,qt,quiet){ // used when you accept an invite and when you 
   if(dying>0)return;
   landed=null;carrySt=null;if(tradeOpen)closeTrade();
   pos.copy(p);if(!quiet)pos.add(new V3(25,8,50).applyQuaternion(qt));
-  q.copy(qt);camQ.copy(q);vel.set(0,0,0);bump.set(0,0,0);noMag=1;
+  q.copy(qt);camQ.copy(q);vel.set(0,0,0);bump.set(0,0,0);noMag=1;angV.set(0,0,0);
   for(let k=0;k<DN;k++){dpos[k*3]=pos.x+rnd(-DR,DR);dpos[k*3+1]=pos.y+rnd(-DR,DR);dpos[k*3+2]=pos.z+rnd(-DR,DR)}
 }
 function spawnRBullet(p,v){
@@ -2633,7 +2651,8 @@ function update(dt,i){
   if(carrySt&&!stations.includes(carrySt))carrySt=null;
   for(const st of stations){if(!st.last)st.last=st.g.position.clone();bcc.copy(st.g.position).sub(st.last);st.last.copy(st.g.position);if(carrySt===st)pos.add(bcc)}
   const r=(a,ang)=>{tmp.setFromAxisAngle(a,ang);q.multiply(tmp)};
-  if(landed)landedStep(dt,i,r);else{r(X,i.ly*1.7*dt);r(Y,-i.lx*1.5*dt);r(Z,i.roll*3.4*dt);q.normalize()}
+  turnStep(dt,i);
+  if(landed)landedStep(dt,i,r);else{r(X,angV.x*dt);r(Y,angV.y*dt);r(Z,angV.z*dt);q.normalize()}
   const fwd=new V3(0,0,-1).applyQuaternion(q),upv=new V3(0,1,0).applyQuaternion(q);
   const g=Math.max(i.gas,i.boost);if(landed||carrySt||dying>0)gdrift.set(0,0,0);else gravityPull();
   const tv=fwd.clone().multiplyScalar(g*140*(1+i.boost*4.5)-i.back*60).addScaledVector(upv,(i.up-i.down)*50).add(gdrift);
