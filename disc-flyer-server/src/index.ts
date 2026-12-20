@@ -117,7 +117,29 @@ const npc = table(
   }
 );
 
-const spacetimedb = schema({ player, drill, depot, fleet, shiphp, invites, rock, npc });
+// Pirate bosses: big flagships that turn up now and then in the empty space between solar systems. Everyone fights the
+// same one; when it dies its bounty is split equally between every player who hit it. The nearest player simulates its flight.
+const boss = table(
+  { name: 'boss', public: true },
+  {
+    id: t.u32().primaryKey().autoInc(),
+    tier: t.u32(), // ore tier 0-4: tougher and richer the higher
+    x: t.f64(), y: t.f64(), z: t.f64(), // where it appeared; it stays near here
+    hp: t.f64(),
+    hp0: t.f64(),
+    bounty: t.f64(),
+    born: t.f64(), // server ms
+    ctrl: t.string(),
+    ts: t.f64(),
+    data: t.string(), // JSON {p,q,s} written by the controller
+    dead: t.bool(),
+    deadAt: t.f64(),
+    hitters: t.string(), // JSON {name: damage}
+    paid: t.string(), // JSON [names that collected their share]
+  }
+);
+
+const spacetimedb = schema({ player, drill, depot, fleet, shiphp, invites, rock, npc, boss });
 export default spacetimedb;
 
 const nowMs = (ctx: { timestamp: { microsSinceUnixEpoch: bigint } }) => Number(ctx.timestamp.microsSinceUnixEpoch / 1000n);
@@ -424,4 +446,96 @@ export const npchold = spacetimedb.reducer({ id: t.string() }, (ctx, { id }) => 
   if (!row || row.kind !== 'm' || row.dead) return;
   if (nowMs(ctx) < row.alert) return; // an attacked convoy won't stop for anyone
   ctx.db.npc.id.update({ ...row, hold: nowMs(ctx) + 4_000 });
+});
+
+// ---- Pirate bosses ----
+const BOSS_GAP = 3 * 60_000, BOSS_LIFE = 15 * 60_000, BOSS_KEEP = 30 * 60_000, BOSS_MAX = 3;
+const bossHp = (tier: number) => 1200 + 600 * tier;
+const bossBounty = (tier: number) => 3000 + 3000 * tier;
+const parseObj = (s: string): Record<string, number> => { try { const o = JSON.parse(s); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch { return {}; } };
+const parseList = (s: string): string[] => { try { const o = JSON.parse(s); return Array.isArray(o) ? o.filter(x => typeof x === 'string') : []; } catch { return []; } };
+function bossTidy(ctx: { db: any }, now: number) { // old wrecks and bosses nobody beat in time are cleared away
+  for (const b of ctx.db.boss.iter()) {
+    if (b.dead ? now - b.deadAt > BOSS_KEEP : now - b.born > BOSS_LIFE) ctx.db.boss.id.delete(b.id);
+  }
+}
+
+// A player out between the systems asks for one to appear. The client decides it is outside any solar system;
+// the server keeps them rare: one at a time near a spot, at most BOSS_MAX at once, and a gap between appearances.
+export const bossspawn = spacetimedb.reducer(
+  { tier: t.u32(), x: t.f64(), y: t.f64(), z: t.f64(), data: t.string() },
+  (ctx, a) => {
+    const p = me(ctx);
+    if (a.tier > 4 || !fin(a.x, a.y, a.z) || a.data.length > 400) throw new SenderError('Bad boss');
+    const now = nowMs(ctx);
+    bossTidy(ctx, now);
+    let alive = 0, last = 0;
+    for (const b of ctx.db.boss.iter()) {
+      last = Math.max(last, b.born);
+      if (!b.dead) { alive++; if (Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) < 20_000) return; }
+    }
+    if (alive >= BOSS_MAX || now - last < BOSS_GAP) return;
+    const hp0 = bossHp(a.tier);
+    ctx.db.boss.insert({
+      id: 0, tier: a.tier, x: a.x, y: a.y, z: a.z, hp: hp0, hp0, bounty: bossBounty(a.tier), born: now,
+      ctrl: p.nick, ts: now, data: a.data, dead: false, deadAt: 0, hitters: '{}', paid: '[]',
+    });
+  }
+);
+
+// The player simulating it writes where it is.
+export const bosssync = spacetimedb.reducer({ id: t.u32(), data: t.string() }, (ctx, { id, data }) => {
+  const p = me(ctx);
+  const b = ctx.db.boss.id.find(id);
+  if (!b || b.ctrl !== p.nick || b.dead || data.length > 400) return;
+  ctx.db.boss.id.update({ ...b, data, ts: nowMs(ctx) });
+});
+
+// Take over its flight when nobody is running it, its pilot went offline, or the asker is clearly nearer.
+export const bossclaim = spacetimedb.reducer({ id: t.u32() }, (ctx, { id }) => {
+  const p = me(ctx);
+  const b = ctx.db.boss.id.find(id);
+  if (!b || b.dead || b.ctrl === p.nick) return;
+  const now = nowMs(ctx);
+  let grant = now - b.ts > 5_000;
+  if (!grant) {
+    const c = ctx.db.player.nick.find(b.ctrl);
+    if (!c || now - c.seen > 12_000) grant = true;
+    else {
+      let at: number[] | null = null;
+      try { const d = JSON.parse(b.data); if (Array.isArray(d.p) && d.p.length === 3 && fin(d.p[0], d.p[1], d.p[2])) at = d.p; } catch { at = null; }
+      if (at) { const dist = (q: PlayerRow) => Math.hypot(q.px - at![0], q.py - at![1], q.pz - at![2]); grant = dist(p) + 1500 < dist(c); }
+    }
+  }
+  if (grant) ctx.db.boss.id.update({ ...b, ctrl: p.nick, ts: now });
+});
+
+// Shots that hit it: JSON [[id, dmg], ...]. Every player who hits it is on the bounty list.
+export const bosshits = spacetimedb.reducer({ data: t.string() }, (ctx, { data }) => {
+  const p = me(ctx);
+  if (data.length > 2000) throw new SenderError('Too much at once');
+  let list: unknown;
+  try { list = JSON.parse(data); } catch { throw new SenderError('Bad hits'); }
+  if (!Array.isArray(list)) throw new SenderError('Bad hits');
+  const now = nowMs(ctx);
+  for (const h of list.slice(0, 10)) {
+    if (!Array.isArray(h)) continue;
+    const [id, dmg] = h;
+    if (typeof id !== 'number' || !fin(dmg) || dmg <= 0 || dmg > 400) continue;
+    const b = ctx.db.boss.id.find(id);
+    if (!b || b.dead) continue;
+    const hitters = parseObj(b.hitters);
+    hitters[p.nick] = (Number(hitters[p.nick]) || 0) + dmg;
+    const hp = b.hp - dmg;
+    ctx.db.boss.id.update({ ...b, hp: Math.max(0, hp), hitters: JSON.stringify(hitters), dead: hp <= 0, deadAt: hp <= 0 ? now : 0 });
+  }
+});
+
+// Mark your share of a dead boss's bounty as collected (the game adds the credits), so it is paid once.
+export const bosspaid = spacetimedb.reducer({ id: t.u32() }, (ctx, { id }) => {
+  const p = me(ctx);
+  const b = ctx.db.boss.id.find(id);
+  if (!b || !b.dead || !(p.nick in parseObj(b.hitters))) return;
+  const paid = parseList(b.paid);
+  if (!paid.includes(p.nick)) { paid.push(p.nick); ctx.db.boss.id.update({ ...b, paid: JSON.stringify(paid) }); }
 });
