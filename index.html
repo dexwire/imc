@@ -107,12 +107,11 @@ body:not(.hm1):not(.hm2) .mini{display:none!important}
 <div id="mcon" class="mini"><span id="conl">No contact</span></div>
 <div id="pause"><div class="panel"><h2 id="ptitle">Paused</h2><div id="pbody"></div></div></div>
 <div id="tgt" class="hud"></div>
-<div id="login"><div class="panel"><h2>Disc Flyer</h2><p>Pick a name to sign in. No password. Everyone who signs in is automatically your friend, and you can invite them to fly together.</p><input id="lname" maxlength="16" placeholder="Your name" autocomplete="off" spellcheck="false"><div id="lerr"></div><button class="pb" id="lgo">Sign in</button><button class="pb" id="lskip">Play offline</button></div></div>
+<div id="login"><div class="panel"><h2>Disc Flyer</h2><p>Pick a name to sign in. No password. Everyone who signs in is automatically your friend, the world keeps going when you leave, and you pick up where you left off.</p><input id="lname" maxlength="16" placeholder="Your name" autocomplete="off" spellcheck="false"><div id="lerr"></div><button class="pb" id="lgo">Sign in</button><button class="pb" id="lskip">Play offline</button></div></div>
 <button id="fbtn" class="hud">Sign in</button>
 <div id="friends" class="hud"></div>
 <div id="invs"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
 const V3=THREE.Vector3,Q=THREE.Quaternion;
 const renderer=new THREE.WebGLRenderer({antialias:true,logarithmicDepthBuffer:true});
@@ -264,7 +263,7 @@ function selMove(d){selK=(selK+d+MATS.length)%MATS.length;renderTrade()}
 function sell(n){
   const k=selK;let c=Math.min(n,inv[k]);
   if(curSt.merchant)c=Math.min(c,MER_CAP-curSt.stock.reduce((a,b)=>a+b,0)); // merchants only have so much hold space
-  if(c<=0)return;credits+=c*price(curSt,k);inv[k]-=c;if(curSt.merchant)curSt.stock[k]+=c;else depo(curSt.def).player[k]+=c;refreshUI();
+  if(c<=0)return;credits+=c*price(curSt,k);inv[k]-=c;if(curSt.merchant)curSt.stock[k]+=c;else depoAdd(curSt.def,'player',k,c);refreshUI();
 }
 function pickMat(){let r=Math.random()*100;for(let k=0;k<MATS.length;k++){r-=MATS[k].w;if(r<=0)return k}return 0}
 
@@ -383,6 +382,7 @@ function genSystem(cx,cy,cz){
     const p=origin?sys.planets[0]:pick(sys.planets),orb=p.rad*(p.ring?2.8:2.0)+50;
     sys.stDefs.push({planet:p,name:pick(STN)+' '+name.split('-')[0],col:pick(STC),orb,ang:R(0,6.28),w:R(6,9)/orb,mult:MATS.map(()=>R(.5,1.7))});
   }
+  sys.key=cx+','+cy+','+cz;sys.stDefs.forEach((d,i)=>{d.key=sys.key+'#'+i});
   return sys;
 }
 // ---- Procedural planet and moon textures (seeded, so a world always looks the same) ----
@@ -529,7 +529,7 @@ function placeAsteroid(c){
   c.rotation.set(u.rot[0],u.rot[1]+time*u.sp,u.rot[2]); // slow tumble
 }
 function orbitSystem(sys,dt){
-  const ce=sys.center,T=Date.now()/1000%1e6; // shared clock so friends see the same sky
+  const ce=sys.center,T=srvNow()%1e6; // the database's clock, so every player sees the same sky
   const ab=o=>{if(o.a0===undefined)o.a0=o.ang;o.ang=o.a0+o.w*T};
   for(const p of sys.planets){
     ab(p);p.mesh.position.set(Math.cos(p.ang)*p.r,0,Math.sin(p.ang)*p.r).applyQuaternion(p.oq).add(ce);p.mesh.rotation.y+=dt*.05;if(p.clouds)p.clouds.rotation.y+=dt*.012;
@@ -744,7 +744,7 @@ const INFO=()=>`<h3>Controls</h3><p>Change keys and buttons in Paused \u2192 Con
 <h3>Merchants</h3><p>Large merchant ships sail between trade posts in different solar systems. They dock for a while, then head to a post in another system, and they slow down when you fly close so you can pull alongside. Get within about 90 units and press <b>${lbl('trade')}</b> to trade with one: you can sell ore at what the next post pays (minus a small cut) and buy from their hold at what their last post charged (plus a markup), which is a good way to find bargains. Moving away more than about 130 units closes the panel, and they hold still while you trade. Or shoot one (about 30 bullet hits): you take its cargo plus a 250 credit bounty, but once hit it flees at speed and returns fire, and each turret hit costs you 8 credits. A wrecked merchant returns to its home post after a minute.</p>
 <h3>Freighters</h3><p>Open a trade post and switch to the third tab (<b>${gn(4)}/${gn(5)}</b> or the left and right arrows) to buy a freighter for each ore type (Iron, Copper, Gold, Crystal, Void). The price follows the ore's value: 400 times its base price, and each extra freighter of the same type costs 1.6 times more, up to three per ore. An Iron freighter only hauls from Iron drills, and so on. Each one works on its own: it finds the solar system whose drills of its ore hold the most in total, flies to its fullest drill and lands beside it for 10 seconds to load up to 150 ore from the drills on that planet, then flies to that system\u2019s best-paying trade post for the cargo, spends 10 seconds there selling it (the money goes straight to you), and starts again. If every drill is empty it waits at its post. Freighters are never attacked and need no fuel.</p>
 <h3>Haulers</h3><p>The fourth tab of the trade panel sells large haulers, one for each ore type. The price follows the ore's value: 4000 times its base price, and each extra hauler of the same type costs 1.6 times more, up to three per ore. A hauler works out of the post where you bought it. It loads up to 1500 of its own ore from that post's inventory tab (everything you, your freighters, other haulers and the miners dropped there), sails to the nearest other solar system, sells at the best-paying post there for you, flies home and repeats. If the pile has none of its ore it waits and checks again.</p>
-<h3>Friends and invites</h3><p>Sign in with just a name (no password). Everyone who signs in is automatically your friend. Press <b>${lbl('friends')}</b> or click the Friends button to see who is online and send an invite. When someone accepts, you appear next to the player who invited you and see each other's discs and shots. Planets, moons and trade posts are in the same place for everyone; asteroids, AI miners and merchants are still your own.</p>
+<h3>Online world</h3><p>Sign in with just a name, no password. Everyone who signs in is automatically your friend. The world lives in a SpacetimeDB database, so it keeps going when you leave: your credits, cargo, upgrades and last position are saved and you resume where you stopped. Drills you place stay on their planets and keep producing (only you can collect them), and trade post inventories are shared. Press <b>${lbl('friends')}</b> or click the Friends button to see who is online and send an invite; accepting puts you beside the sender. Everyone online is visible in the same sky. Asteroids, AI miners and merchants are still different for each player, and freighters and haulers only work while their owner is online.</p>
 <h3>Suns</h3><p>Suns pull hard as you get close, and touching one destroys your ship. You watch the explosion, then respawn next to the nearest trade post with an empty hold and 30% fewer credits. Your drills and freighters are not affected.</p>`;
 function pItems(){
   if(pview==='info')return[['Back',()=>{pview='menu';psel=2}]];
@@ -1161,10 +1161,10 @@ function fleetLoad(s){
 }
 function fleetSell(s){
   const def=stDef(s.post);let inc=0,n=0;
-  MATS.forEach((m,k)=>{inc+=s.cargo[k]*Math.round(BASE[k]*def.mult[k]);n+=s.cargo[k];depo(def).freighters[k]+=s.cargo[k]});
+  MATS.forEach((m,k)=>{inc+=s.cargo[k]*Math.round(BASE[k]*def.mult[k]);n+=s.cargo[k];depoAdd(def,'freighters',k,s.cargo[k])});
   s.cargo=MATS.map(()=>0);
   if(n>0){s.earned+=inc;credits+=inc;refreshUI();fleetToast(s.name+' sold '+n+' ore for '+inc+' cr at '+def.name);burst(s.p,s.col,18,60,1.5)}
-  fleetJob(s);
+  fleetSave(s);fleetJob(s);
 }
 function shipFly(s,pt,dt,cap,snap){
   fdir.copy(pt).sub(s.p);const d=fdir.length();if(d<1e-3)return d;fdir.divideScalar(d);
@@ -1232,7 +1232,7 @@ function buyShip(k){
   credits-=c;shipN++;
   const s={name:MATS[k].n+' Freighter '+roman(shipCount(k)+1),k,col:MATS[k].c,p:new V3(),q:new Q(),speed:0,state:'dock',wait:3,post:{sys:curSt.sys,k:si},tgt:null,cargo:MATS.map(()=>0),earned:0,
     dockOff:new V3(rnd(-1,1),rnd(-.3,.3),rnd(-1,1)).normalize().multiplyScalar(45),mesh:null,el:null,mk:mkMarker(MATS[k].c,true)};
-  stationPos(s.post.sys,si,s.p);s.p.add(s.dockOff);fleet.push(s);
+  stationPos(s.post.sys,si,s.p);s.p.add(s.dockOff);fleet.push(s);fleetBought(s,'f');
   fleetToast(s.name+' bought \u00b7 launching in 3 s');refreshUI();
 }
 function renderShipShop(){
@@ -1256,14 +1256,16 @@ function haulerLoad(h){ // takes up to HAUL_CAP of its own ore from the home pos
   let have=srcs.reduce((a,x)=>a+x[k],0),n=Math.min(HAUL_CAP,have);
   if(n<=0)return false;
   h.cargo[k]+=n;
-  for(const x of srcs){const y=Math.min(x[k],n);x[k]-=y;n-=y}
+  const nm=['miners','freighters','haulers','player'],hd=stDef(h.home);
+  srcs.forEach((x,ix)=>{const y=Math.min(x[k],n);x[k]-=y;n-=y;if(y>0&&ix>0&&stOn()&&hd.key)stCall('depotadd',[hd.key,nm[ix],k,-y]).catch(()=>{})});
   return true;
 }
 function haulerSell(h){
   const def=stDef(h.dest);let inc=0,n=0;
-  MATS.forEach((m,k)=>{inc+=h.cargo[k]*Math.round(BASE[k]*def.mult[k]);n+=h.cargo[k];depo(def).haulers[k]+=h.cargo[k]});
+  MATS.forEach((m,k)=>{inc+=h.cargo[k]*Math.round(BASE[k]*def.mult[k]);n+=h.cargo[k];depoAdd(def,'haulers',k,h.cargo[k])});
   h.cargo=MATS.map(()=>0);h.earned+=inc;h.trips++;credits+=inc;refreshUI();
   if(n>0){fleetToast(h.name+' sold '+n+' ore for '+inc+' cr at '+def.name);burst(h.p,h.col,24,80,2)}
+  fleetSave(h);
 }
 function haulStatus(h){
   switch(h.state){
@@ -1312,7 +1314,7 @@ function buyHauler(k){
   credits-=c;haulN++;
   const h={name:MATS[k].n+' Hauler '+roman(haulCount(k)+1),k,col:MATS[k].c,home:{sys:curSt.sys,k:si},dest:null,p:new V3(),q:new Q(),speed:0,state:'load',wait:3,cargo:MATS.map(()=>0),earned:0,trips:0,
     dockOff:new V3(rnd(-1,1),rnd(-.3,.3),rnd(-1,1)).normalize().multiplyScalar(70),mesh:null,el:null,mk:mkMarker(MATS[k].c,true)};
-  stationPos(curSt.sys,si,h.p);h.p.add(h.dockOff);haulers.push(h);
+  stationPos(curSt.sys,si,h.p);h.p.add(h.dockOff);haulers.push(h);fleetBought(h,'h');
   fleetToast(h.name+' bought \u00b7 it will work out of '+curSt.name);refreshUI();
 }
 function renderHaulShop(){
@@ -1374,10 +1376,12 @@ function landInteract(){
   if(!pl){note('Drills can only be placed on planets');return}
   const d=nearDrill(pl);
   if(d){
+    if(stOn()&&d.owner&&d.owner!==net.name){note('That drill belongs to '+d.owner);return}
     const have=drillStored(d),n=Math.min(have,CAP-cargo());
     if(have<=0){note('Drill is empty');return}
     if(n<=0){note('Cargo full');return}
     addInv(d.k,n);d.t0=Math.max(d.t0,time-DRILL_CAP*DRILL_T)+n*DRILL_T;
+    if(d.id!=null&&stOn()){d.hold=time+3;stCall('collectdrill',[d.id,srvNow()-(time-d.t0)]).catch(e=>note('Could not save: '+e.message))}
     burst(landed.mesh.localToWorld(d.pos.clone()),MATS[d.k].c,16,45,1);note('Collected '+n+' '+MATS[d.k].n);return;
   }
   const k=pl.res;
@@ -1385,8 +1389,15 @@ function landInteract(){
   if(pl.drills.length>=MAXD){note('No room for more drills on this planet');return}
   const fl=new V3(0,0,-1).applyQuaternion(landed.lq),dir=landed.lp.clone().addScaledVector(fl,6).normalize(),ppos=dir.clone().multiplyScalar(pl.rad);
   if(pl.drills.some(x=>x.pos.distanceTo(ppos)<7)){note('Too close to another drill');return}
+  const quat=new Q().setFromUnitVectors(new V3(0,1,0),dir);
+  if(stOn()){ // placed in the shared world: it appears for everyone once the database has it
+    const sys=loaded.find(sy=>sy.planets.includes(pl));if(!sys||placingDrill)return;
+    placingDrill=true;drillInv[k]--;refreshUI();
+    stCall('placedrill',[sys.key,sys.planets.indexOf(pl),k,ppos.x,ppos.y,ppos.z,quat.x,quat.y,quat.z,quat.w]).then(()=>stSlow()).catch(e=>{drillInv[k]++;refreshUI();note('Could not place drill: '+e.message)}).finally(()=>{placingDrill=false});
+    burst(landed.mesh.localToWorld(ppos.clone()),MATS[k].c,18,50,1.1);note('Placed '+MATS[k].n+' drill');return;
+  }
   drillInv[k]--;
-  const d2={k,pos:ppos,quat:new Q().setFromUnitVectors(new V3(0,1,0),dir),t0:time};pl.drills.push(d2);attachDrill(pl,d2);
+  const d2={k,pos:ppos,quat,t0:time};pl.drills.push(d2);attachDrill(pl,d2);
   burst(landed.mesh.localToWorld(ppos.clone()),MATS[k].c,18,50,1.1);note('Placed '+MATS[k].n+' drill');refreshUI();
 }
 function interact(){if(tradeOpen){closeTrade();return}if(landed){landInteract();return}openTrade()}
@@ -1670,157 +1681,230 @@ function drawMinis(){
   renderer.setScissorTest(false);renderer.setViewport(0,0,innerWidth,innerHeight);renderer.autoClear=true;
 }
 
-// ---- Online: PeerJS sign-in (name only), everyone who signs in is a friend, invites to fly together ----
-// One signed-in player also runs a small "hub" peer that only keeps the list of who is online. If the hub leaves, someone else takes over.
-const NET_PRE='discflyer-u-',HUB_ID='discflyer-hub-v1';
-const net={name:'',me:null,hubPeer:null,hubConn:null,isHub:false,hubClients:new Map(),roster:[],links:new Map(),remotes:new Map(),joinTo:null,sendT:0,state:'out'};
-const rbullets=[];let friendsOpen=false;
+// ---- Online: SpacetimeDB (persistent shared world). Sign in with a name, no password; everyone who signs in is a friend. ----
+// Talks to the database over its HTTP API (no build step needed, works from a static GitHub Pages file).
+// Set these two to your published database, or override with ?db=NAME and &host=URL in the page address.
+const STDB_HOST_DEFAULT='https://maincloud.spacetimedb.com',STDB_DB_DEFAULT='disc-flyer';
+const _q=new URLSearchParams(location.search),STDB_HOST=(_q.get('host')||STDB_HOST_DEFAULT).replace(/\/+$/,''),STDB_DB=_q.get('db')||STDB_DB_DEFAULT;
+const net={name:'',state:'out',token:'',ident:'',skew:0,roster:[],online:new Set(),remotes:new Map(),me:null,
+  busy:{fast:false,slow:false,sync:false,save:false},t:{fast:0,slow:0,sync:0,save:0},fails:0,lastSaved:'',invInit:false,invSeen:new Set(),invDone:new Set()};
+const rbullets=[];let friendsOpen=false,placingDrill=false;
 const $id=id=>document.getElementById(id);
 const loginEl=$id('login'),lname=$id('lname'),lerr=$id('lerr'),fbtn=$id('fbtn'),frEl=$id('friends'),invsEl=$id('invs');
 const cleanName=s=>String(s||'').toLowerCase().replace(/[^a-z0-9_-]/g,'').slice(0,16);
 const ok3=(a,n)=>Array.isArray(a)&&a.length===(n||3)&&a.every(Number.isFinite);
-let seen=[];
-try{seen=JSON.parse(localStorage.getItem('discflyer.friends')||'[]').map(cleanName).filter(Boolean)}catch(e){seen=[]}
-function saveSeen(){try{localStorage.setItem('discflyer.friends',JSON.stringify(seen.slice(-200)))}catch(e){}}
+const stOn=()=>net.state==='online';
+const srvNow=()=>(Date.now()+net.skew)/1000; // seconds on the database's clock, so everyone's sky and drills agree
+const normId=s=>String(s||'').toLowerCase().replace(/^0x/,'');
+const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}},lsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}},lsDel=k=>{try{localStorage.removeItem(k)}catch(e){}};
 
-// ---- sign in / out ----
-function netSignIn(raw){
-  const name=cleanName(raw);
-  if(name.length<2){lerr.textContent='Use 2 to 16 letters, numbers, - or _.';return}
-  if(typeof Peer==='undefined'){lerr.textContent='Could not load PeerJS. You can still play offline.';return}
-  lerr.textContent='Signing in\u2026';
-  netStop();
-  net.name=name;net.state='connecting';
-  const me=net.me=new Peer(NET_PRE+name);
-  me.on('open',()=>{
-    if(net.me!==me)return;
-    try{localStorage.setItem('discflyer.name',name)}catch(e){}
-    net.state='online';loginEl.style.display='none';lerr.textContent='';
-    net.roster=[name];fleetToast('Signed in as '+name);
-    joinHub();netUI();
-  });
-  me.on('connection',onIncoming);
-  me.on('disconnected',()=>{if(net.me===me&&!me.destroyed){try{me.reconnect()}catch(e){}}});
-  me.on('error',err=>{
-    if(net.me!==me)return;
-    const msg=String(err&&err.message||'');
-    if(err.type==='unavailable-id'){lerr.textContent='Someone is already online as "'+name+'". Try another name.';netStop();return}
-    if(err.type==='peer-unavailable'){
-      if(msg.indexOf(HUB_ID)>=0)becomeHub();
-      else if(msg.indexOf(NET_PRE)>=0)fleetToast('That friend just went offline');
-      return;
-    }
-    if(net.state==='connecting'){lerr.textContent='Could not reach the PeerJS server ('+err.type+'). Try again, or play offline.';netStop()}
-  });
+// ---- HTTP helpers ----
+async function stFetch(path,init,ms){
+  const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),ms||8000);
+  try{return await fetch(STDB_HOST+path,Object.assign({signal:ac.signal},init))}finally{clearTimeout(tm)}
 }
-function netStop(){
-  for(const n of [...net.remotes.keys()])removeRemote(n,true);
-  const ls=[...net.links.values()];net.links.clear();
-  for(const c of ls){try{c.close()}catch(e){}}
-  if(net.hubConn){const c=net.hubConn;net.hubConn=null;try{c.close()}catch(e){}}
-  if(net.hubPeer){const h=net.hubPeer;net.hubPeer=null;try{h.destroy()}catch(e){}}
-  if(net.me){const m=net.me;net.me=null;try{m.destroy()}catch(e){}}
-  net.hubClients.clear();net.isHub=false;net.state='out';net.roster=[];net.name='';net.joinTo=null;
-  netUI();
+async function stEnsureToken(){
+  net.token=lsGet('discflyer.st.token')||'';net.ident=lsGet('discflyer.st.ident')||'';
+  if(net.token)return;
+  const r=await stFetch('/v1/identity',{method:'POST'});
+  if(!r.ok)throw new Error('Could not create an identity ('+r.status+')');
+  const j=await r.json();net.token=j.token;net.ident=j.identity;
+  lsSet('discflyer.st.token',net.token);lsSet('discflyer.st.ident',net.ident);
 }
-function netSignOut(){netStop();friendsOpen=false;loginEl.style.display='flex';lerr.textContent='';netUI()}
-
-// ---- hub: the shared "who is online" list ----
-function joinHub(){
-  if(net.state!=='online'||net.isHub||net.hubPeer||net.hubConn)return;
-  const me=net.me,c=me.connect(HUB_ID,{reliable:true});net.hubConn=c;
-  c.on('open',()=>c.send({t:'hi',name:net.name}));
-  c.on('data',d=>{if(d&&d.t==='roster'&&Array.isArray(d.names))setRoster(d.names.map(cleanName).filter(Boolean))});
-  c.on('close',()=>{
-    if(net.hubConn!==c)return;
-    net.hubConn=null;net.roster=[net.name];netUI();
-    if(net.me===me)setTimeout(joinHub,500+Math.random()*1500);
-  });
+async function stCall(reducer,args,keep){
+  const r=await stFetch('/v1/database/'+encodeURIComponent(STDB_DB)+'/call/'+reducer,{method:'POST',keepalive:!!keep,headers:{'Content-Type':'application/json','Authorization':'Bearer '+net.token},body:JSON.stringify(args)});
+  if(!r.ok){let m='';try{m=(await r.text()).trim()}catch(e){}throw new Error(m||('Server said '+r.status))}
 }
-function becomeHub(){
-  if(net.isHub||net.hubPeer)return;
-  if(net.hubConn){const c=net.hubConn;net.hubConn=null;try{c.close()}catch(e){}}
-  const hp=net.hubPeer=new Peer(HUB_ID);
-  hp.on('open',()=>{if(net.hubPeer!==hp)return;net.isHub=true;net.hubClients.clear();hubBroadcast()});
-  hp.on('connection',c=>{
-    c.on('data',d=>{
-      if(!d||d.t!=='hi')return;
-      const n=cleanName(d.name);if(!n||n===net.name)return;
-      const old=net.hubClients.get(n);c._n=n;net.hubClients.set(n,c);
-      if(old&&old!==c){try{old.close()}catch(e){}}
-      hubBroadcast();
-    });
-    c.on('close',()=>{if(c._n&&net.hubClients.get(c._n)===c){net.hubClients.delete(c._n);hubBroadcast()}});
-  });
-  hp.on('disconnected',()=>{if(net.hubPeer===hp&&!hp.destroyed){try{hp.reconnect()}catch(e){}}});
-  hp.on('error',err=>{
-    if(net.hubPeer!==hp)return;
-    if(err.type==='unavailable-id'){net.hubPeer=null;net.isHub=false;if(net.state==='online')setTimeout(joinHub,600+Math.random()*1200)}
-  });
+async function stSql(q){
+  const r=await stFetch('/v1/database/'+encodeURIComponent(STDB_DB)+'/sql',{method:'POST',headers:{'Content-Type':'text/plain','Authorization':'Bearer '+net.token},body:q});
+  if(!r.ok){let m='';try{m=(await r.text()).trim()}catch(e){}throw new Error(m||('Server said '+r.status))}
+  return r.json();
 }
-function hubBroadcast(){
-  const names=[net.name,...net.hubClients.keys()].filter((v,i,a)=>a.indexOf(v)===i);
-  setRoster(names);
-  for(const c of net.hubClients.values())if(c.open)c.send({t:'roster',names});
-}
-function setRoster(names){
-  net.roster=names;let ch=false;
-  for(const n of names)if(n!==net.name&&seen.indexOf(n)<0){seen.push(n);ch=true}
-  if(ch)saveSeen();
-  netUI();
+function rowsOf(res){ // turn the SQL result (schema + rows of arrays) into plain objects
+  if(!res)return [];
+  const cols=((res.schema&&res.schema.elements)||[]).map(e=>{const n=e.name;return n&&typeof n==='object'?n.some:n});
+  return (res.rows||[]).map(row=>{if(!Array.isArray(row))return row;const o={};cols.forEach((c,i)=>{o[c]=row[i]});return o});
 }
 
-// ---- direct links between friends ----
-function onIncoming(c){c.on('data',d=>netData(c,d));c.on('close',()=>dropLink(c))}
-function linkTo(name,cb){
-  const ex=net.links.get(name);if(ex&&ex.open){cb&&cb(ex);return}
-  if(!net.me)return;
-  const c=net.me.connect(NET_PRE+name,{reliable:true});c._n=name;
-  c.on('open',()=>{net.links.set(name,c);c.send({t:'hello',name:net.name});cb&&cb(c)});
-  c.on('data',d=>netData(c,d));c.on('close',()=>dropLink(c));
-}
-function dropLink(c){
-  if(!c._n)return;
-  if(net.links.get(c._n)===c)net.links.delete(c._n);
-  const l=net.links.get(c._n);
-  if(!l||!l.open)removeRemote(c._n);
-}
-function netData(c,d){
-  if(!d||typeof d!=='object')return;
-  if(d.t==='hello'){const n=cleanName(d.name);if(n&&n!==net.name){c._n=n;net.links.set(n,c)}return}
-  const n=c._n;if(!n)return;
-  switch(d.t){
-    case'invite':showInvite(n,c);break;
-    case'accept':{
-      const others=[...net.remotes.keys()].filter(x=>x!==n);
-      addRemote(n);c.send({t:'party',names:others});break;
-    }
-    case'decline':fleetToast(n+' declined your invite');break;
-    case'party':
-      for(const m of Array.isArray(d.names)?d.names:[]){const x=cleanName(m);if(x&&x!==net.name&&!net.remotes.has(x)){addRemote(x);linkTo(x,cc=>cc.send({t:'mesh'}))}}
-      break;
-    case'mesh':if(net.remotes.size)addRemote(n);break;
-    case's':updateRemote(n,d);break;
-    case'b':remoteBullet(n,d);break;
+// ---- sign in ----
+async function stSignIn(raw,silent){
+  lsDel('discflyer.signedout');
+  const typed=cleanName(raw);
+  if(typed.length<2){if(!silent)lerr.textContent='Use 2 to 16 letters, numbers, - or _.';return false}
+  if(!silent)lerr.textContent='Signing in\u2026';
+  try{
+    await stEnsureToken();
+    await stCall('register',[typed]);
+    const rows=rowsOf((await stSql('SELECT * FROM player'))[0]);
+    const mine=rows.find(r=>normId(r.owner)===normId(net.ident))||rows.find(r=>r.nick===typed);
+    if(!mine)throw new Error('Signed in, but could not find your player. Try again.');
+    net.name=mine.nick;net.me=mine;net.skew=(mine.seen||Date.now())-Date.now();
+    lsSet('discflyer.name',net.name);
+    restoreFromRow(mine);
+    net.state='online';net.fails=0;loginEl.style.display='none';lerr.textContent='';
+    for(const k in net.t)net.t[k]=0;
+    await stSlow().catch(()=>{});await stFast().catch(()=>{});
+    fleetToast('Signed in as '+net.name+(mine.spawned?' \u00b7 back where you left off':''));
+    netUI();return true;
+  }catch(e){
+    net.state='out';
+    const m=String(e&&e.message||e);
+    lerr.textContent=silent?'':(e&&e.name==='AbortError'?'Could not reach the database. Check the host and database name.':m.replace(/^.*?:\s*/,''));
+    if(silent)loginEl.style.display='flex';
+    return false;
   }
 }
-function sendAll(msg){for(const n of net.remotes.keys()){const c=net.links.get(n);if(c&&c.open)c.send(msg)}}
+function restoreFromRow(r){
+  try{credits=Number(r.credits)||0;const a=JSON.parse(r.inv),b=JSON.parse(r.drills);
+    for(let k=0;k<MATS.length;k++){inv[k]=Math.max(0,Math.floor(+a[k]||0));drillInv[k]=Math.max(0,Math.floor(+b[k]||0));laserOwned[k]=k===0||!!((r.lasers>>k)&1)}
+  }catch(e){}
+  net.lastSaved=snapState();refreshUI();
+  if(r.spawned&&[r.px,r.py,r.pz,r.qx,r.qy,r.qz,r.qw].every(Number.isFinite)){
+    teleportTo(new V3(r.px,r.py,r.pz),new Q(r.qx,r.qy,r.qz,r.qw).normalize(),true);
+  }
+}
+const laserMask=()=>laserOwned.reduce((a,o,k)=>a|(o?1<<k:0),0);
+const snapState=()=>JSON.stringify([Math.round(credits),inv,drillInv,laserMask()]);
+function netSignOut(){ // keeps your saved key in this browser; reloading gives a clean game and the sign-in screen
+  lsSet('discflyer.signedout','1');net.state='out';try{stCall('savestate',[Math.round(credits),JSON.stringify(inv),JSON.stringify(drillInv),laserMask()],true).catch(()=>{})}catch(e){}
+  setTimeout(()=>location.reload(),150);
+}
+
+// ---- background loops (independent of pause so friends still see you) ----
+function stFail(e){
+  net.fails++;
+  if(net.fails===3)fleetToast('Lost contact with the database \u00b7 retrying');
+  fbtn.textContent=net.fails>=3?'Reconnecting\u2026':fbtn.textContent;
+}
+async function stFast(){
+  if(net.busy.fast||!stOn())return;net.busy.fast=true;
+  try{const res=await stSql('SELECT * FROM player; SELECT * FROM invites');applyPlayers(rowsOf(res[0]));applyInvites(rowsOf(res[1]));if(net.fails>=3)fleetToast('Reconnected');net.fails=0}
+  catch(e){stFail(e)}finally{net.busy.fast=false}
+}
+async function stSlow(){
+  if(net.busy.slow||!stOn())return;net.busy.slow=true;
+  try{const res=await stSql('SELECT * FROM drill; SELECT * FROM depot; SELECT * FROM fleet');applyDrills(rowsOf(res[0]));applyDepots(rowsOf(res[1]));applyFleet(rowsOf(res[2]))}
+  catch(e){stFail(e)}finally{net.busy.slow=false}
+}
+function stSync(){
+  if(net.busy.sync||!stOn())return;net.busy.sync=true;
+  stCall('sync',[pos.x,pos.y,pos.z,q.x,q.y,q.z,q.w,vel.x,vel.y,vel.z,speed,!!disc.visible,!!fireHeld]).catch(stFail).finally(()=>{net.busy.sync=false});
+}
+function stSave(){
+  if(net.busy.save||!stOn())return;
+  const s=snapState();if(s===net.lastSaved)return;
+  net.busy.save=true;
+  stCall('savestate',[Math.round(credits),JSON.stringify(inv),JSON.stringify(drillInv),laserMask()]).then(()=>{net.lastSaved=s}).catch(stFail).finally(()=>{net.busy.save=false});
+}
+setInterval(()=>{
+  if(!stOn())return;const n=performance.now(),T=net.t;
+  if(n-T.sync>250){T.sync=n;stSync()}
+  if(n-T.fast>350){T.fast=n;stFast()}
+  if(n-T.slow>3000){T.slow=n;stSlow()}
+  if(n-T.save>1000){T.save=n;stSave()}
+},60);
+
+// ---- applying what the database says ----
+function applyPlayers(rows){
+  const mine=rows.find(r=>r.nick===net.name);
+  if(mine&&Number.isFinite(mine.seen)){const sk=mine.seen-Date.now();net.skew=net.skew*.8+sk*.2}
+  const now=Date.now()+net.skew,onl=new Set();
+  for(const r of rows){
+    if(r.nick===net.name)continue;
+    if(!(r.spawned&&now-r.seen<12000))continue;
+    onl.add(r.nick);
+    if(!net.remotes.has(r.nick))addRemote(r.nick);
+    updateRemote(r.nick,r);
+  }
+  for(const n of [...net.remotes.keys()])if(!onl.has(n))removeRemote(n);
+  net.online=onl;net.roster=rows.map(r=>r.nick).filter(n=>n!==net.name).sort();
+  netUI();
+}
+function applyInvites(rows){
+  const now=Date.now()+net.skew;
+  for(const r of rows){
+    if(r.dest===net.name&&r.status==='pending'&&now-r.ts<60000&&!net.invSeen.has(r.id)){net.invSeen.add(r.id);showInvite(r)}
+    if(r.src===net.name&&r.status!=='pending'&&!net.invDone.has(r.id)){net.invDone.add(r.id);if(net.invInit)fleetToast(r.dest+(r.status==='accepted'?' accepted':' declined')+' your invite')}
+    if(!net.invInit){net.invSeen.add(r.id);if(r.src===net.name&&r.status!=='pending')net.invDone.add(r.id)}
+  }
+  net.invInit=true;
+}
+const sysByKey=key=>{
+  let sys=systems.get(key);
+  if(sys===undefined){const c=String(key).split(',').map(Number);if(c.length!==3||!c.every(n=>Number.isInteger(n)&&Math.abs(n)<1000))return null;sys=genSystem(c[0],c[1],c[2]);systems.set(key,sys)}
+  return sys;
+};
+const defByPost=post=>{const [k,i]=String(post).split('#'),sys=sysByKey(k);return sys&&sys.stDefs[+i]||null};
+const drillById=new Map();
+function applyDrills(rows){
+  const ids=new Set();
+  for(const r of rows){
+    ids.add(r.id);
+    const sys=sysByKey(r.sys),p=sys&&sys.planets[r.planet];if(!p)continue;
+    const t0=time-(srvNow()-r.t0);let d=drillById.get(r.id);
+    if(!d){
+      d={id:r.id,k:r.k,owner:r.owner,pos:new V3(r.px,r.py,r.pz),quat:new Q(r.qx,r.qy,r.qz,r.qw),t0,pl:p};
+      p.drills.push(d);drillById.set(r.id,d);if(p.mesh)attachDrill(p,d);
+    }else if(!(d.hold>time))d.t0=t0;
+  }
+  for(const [id,d] of drillById)if(!ids.has(id)){
+    const i=d.pl.drills.indexOf(d);if(i>=0)d.pl.drills.splice(i,1);
+    if(d.mesh&&d.pl.mesh)d.pl.mesh.remove(d.mesh);drillById.delete(id);
+  }
+}
+function applyDepots(rows){
+  for(const r of rows){
+    const def=defByPost(r.post);if(!def)continue;
+    let j;try{j=JSON.parse(r.data)}catch(e){continue}
+    const d=depo(def);
+    for(const w of ['player','freighters','haulers'])if(Array.isArray(j[w])&&j[w].length===MATS.length)d[w]=j[w].map(x=>Math.max(0,+x||0));
+  }
+  if(tradeOpen&&tradeTab===5&&!curSt.merchant)renderTrade();
+}
+function depoAdd(def,who,k,n){
+  depo(def)[who][k]+=n;
+  if(stOn()&&def.key&&n)stCall('depotadd',[def.key,who,k,Math.round(n)]).catch(()=>{});
+}
+// ---- freighters and haulers: remembered by the database, run by their owner while online ----
+function claimFleetRow(r){
+  const all=r.kind==='f'?fleet:haulers;
+  if(all.some(s=>s.fid===r.id))return;
+  const home=s=>r.kind==='f'?s.post:s.home;
+  const loose=all.find(s=>s.fid==null&&s.k===r.k&&home(s).sys.key===r.sys&&home(s).k===r.post);
+  if(loose){loose.fid=r.id;return}
+  const sys=sysByKey(r.sys);if(!sys||!sys.stDefs[r.post])return;
+  const k=r.k,si=r.post,base={name:'',k,col:MATS[k].c,p:new V3(),q:new Q(),speed:0,state:r.kind==='f'?'dock':'load',wait:3,cargo:MATS.map(()=>0),earned:r.earned,fid:r.id,mesh:null,el:null,mk:mkMarker(MATS[k].c,true)};
+  if(r.kind==='f'){
+    Object.assign(base,{name:MATS[k].n+' Freighter '+roman(shipCount(k)+1),post:{sys,k:si},tgt:null,dockOff:new V3(rnd(-1,1),rnd(-.3,.3),rnd(-1,1)).normalize().multiplyScalar(45)});
+    stationPos(sys,si,base.p);base.p.add(base.dockOff);fleet.push(base);
+  }else{
+    Object.assign(base,{name:MATS[k].n+' Hauler '+roman(haulCount(k)+1),home:{sys,k:si},dest:null,trips:r.trips,dockOff:new V3(rnd(-1,1),rnd(-.3,.3),rnd(-1,1)).normalize().multiplyScalar(70)});
+    stationPos(sys,si,base.p);base.p.add(base.dockOff);haulers.push(base);
+  }
+  fleetToast(base.name+' is back at work');
+}
+function applyFleet(rows){for(const r of rows)if(r.owner===net.name)claimFleetRow(r)}
+function fleetBought(s,kind){
+  if(!stOn())return;const pp=kind==='f'?s.post:s.home;
+  stCall('buyfleet',[kind,s.k,pp.sys.key,pp.k]).then(()=>stSlow()).catch(e=>fleetToast('Could not save ship: '+e.message));
+}
+function fleetSave(s){if(stOn()&&s.fid!=null)stCall('fleetearn',[s.fid,Math.round(s.earned),s.trips||0]).catch(()=>{})}
 
 // ---- invites ----
 function invite(n){
-  if(net.state!=='online'||!n)return;
-  linkTo(n,c=>{c.send({t:'invite'});fleetToast('Invite sent to '+n)});
+  if(!stOn()||!n)return;
+  stCall('sendinvite',[n]).then(()=>fleetToast('Invite sent to '+n)).catch(e=>fleetToast('Could not invite: '+e.message));
 }
-function showInvite(from,c){
-  const old=document.getElementById('inv-'+from);if(old)old.remove();
+function showInvite(r){
+  const from=r.src,old=document.getElementById('inv-'+from);if(old)old.remove();
   const d=document.createElement('div');d.className='hud';d.id='inv-'+from;
   d.innerHTML='<b></b> invites you to fly together <button class="sb" data-a="1">Accept</button><button class="sb" data-a="0">Decline</button>';
   d.firstChild.textContent=from;
   d.onclick=e=>{
     const a=e.target.dataset&&e.target.dataset.a;if(a==null)return;
     d.remove();
-    if(a==='1'){net.joinTo=from;addRemote(from);linkTo(from,cc=>cc.send({t:'accept'}))}
-    else linkTo(from,cc=>cc.send({t:'decline'}));
+    stCall('answerinvite',[r.id,a==='1']).catch(()=>{});
+    if(a==='1'){const rm=net.remotes.get(from);if(rm&&rm.has)teleportTo(rm.tp,rm.tq);else fleetToast(from+' is not online right now')}
   };
   invsEl.appendChild(d);setTimeout(()=>d.remove(),60000);
 }
@@ -1834,54 +1918,46 @@ function addRemote(n){
   const ring=new THREE.Mesh(new THREE.TorusGeometry(2.8,.08,6,48),new THREE.MeshBasicMaterial({color:col}));ring.rotation.x=Math.PI/2;ring.position.y=-.35;g.add(ring);
   g.visible=false;scene.add(g);
   const el=document.createElement('div');el.className='pt';el.style.color=hexc(col);document.body.appendChild(el);
-  net.remotes.set(n,{n,g,mdl,ring,el,mk:mkMarker(col,true),col,tp:new V3(),tq:new Q(),vl:new V3(),has:false,vis:true,sp:0});
-  fleetToast(n+' joined your flight');netUI();
+  net.remotes.set(n,{n,g,mdl,ring,el,mk:mkMarker(col,true),col,tp:new V3(),tq:new Q(),vl:new V3(),has:false,vis:true,fire:false,fireT:0,sp:0});
+  fleetToast(n+' is flying nearby');netUI();
 }
 function removeRemote(n,silent){
   const r=net.remotes.get(n);if(!r)return;
   net.remotes.delete(n);scene.remove(r.g);r.ring.geometry.dispose();r.ring.material.dispose();r.el.remove();r.mk.remove();
-  if(!silent)fleetToast(n+' left your flight');
+  if(!silent)fleetToast(n+' signed off');
   netUI();
 }
 function updateRemote(n,d){
-  const r=net.remotes.get(n);if(!r||!ok3(d.p)||!ok3(d.q,4)||!ok3(d.v))return;
-  r.tp.fromArray(d.p);r.tq.set(d.q[0],d.q[1],d.q[2],d.q[3]).normalize();r.vl.fromArray(d.v);r.vis=!!d.h;r.sp=Number.isFinite(d.s)?d.s:0;
+  const r=net.remotes.get(n);if(!r)return;
+  const p=[d.px,d.py,d.pz],qq=[d.qx,d.qy,d.qz,d.qw],v=[d.vx,d.vy,d.vz];
+  if(!ok3(p)||!ok3(qq,4)||!ok3(v))return;
+  r.tp.fromArray(p);r.tq.set(qq[0],qq[1],qq[2],qq[3]).normalize();r.vl.fromArray(v);r.vis=!!d.vis;r.fire=!!d.fire&&r.vis;r.sp=Number.isFinite(d.spd)?d.spd:0;
   if(!r.has){r.has=true;r.g.position.copy(r.tp);r.g.quaternion.copy(r.tq);r.g.visible=true}
-  if(net.joinTo===n){net.joinTo=null;teleportTo(r)}
 }
-function teleportTo(r){ // accepting an invite puts you beside whoever invited you
+function teleportTo(p,qt,quiet){ // used when you accept an invite and when you sign back in
   if(dying>0)return;
   landed=null;carrySt=null;if(tradeOpen)closeTrade();
-  pos.copy(r.tp).add(new V3(25,8,50).applyQuaternion(r.tq));
-  q.copy(r.tq);camQ.copy(q);vel.set(0,0,0);bump.set(0,0,0);noMag=1;
+  pos.copy(p);if(!quiet)pos.add(new V3(25,8,50).applyQuaternion(qt));
+  q.copy(qt);camQ.copy(q);vel.set(0,0,0);bump.set(0,0,0);noMag=1;
   for(let k=0;k<DN;k++){dpos[k*3]=pos.x+rnd(-DR,DR);dpos[k*3+1]=pos.y+rnd(-DR,DR);dpos[k*3+2]=pos.z+rnd(-DR,DR)}
 }
-function netFire(p,v){ // friends see your shots (cosmetic only)
-  if(!net.remotes.size)return;
-  sendAll({t:'b',p:[p.x,p.y,p.z],v:[v.x,v.y,v.z]});
-}
-function remoteBullet(n,d){
-  if(!net.remotes.has(n)||!ok3(d.p)||!ok3(d.v))return;
-  const b=new THREE.Mesh(bGeo,bMat),v=new V3().fromArray(d.v),L=v.length();if(L<1)return;
-  b.position.fromArray(d.p);b.quaternion.setFromUnitVectors(new V3(0,0,-1),v.clone().divideScalar(L));
-  b.add(new THREE.Mesh(bGlowGeo,bGlowMat));b.userData={v,life:1.8};scene.add(b);rbullets.push(b);
+function spawnRBullet(p,v){
+  const b=new THREE.Mesh(bGeo,bMat),L=v.length();if(L<1)return;
+  b.position.copy(p);b.quaternion.setFromUnitVectors(new V3(0,0,-1),v.clone().divideScalar(L));
+  b.add(new THREE.Mesh(bGlowGeo,bGlowMat));b.userData={v:v.clone(),life:1.8};scene.add(b);rbullets.push(b);
   if(rbullets.length>150)scene.remove(rbullets.shift());
 }
-function netTick(dt){
-  if(net.remotes.size){
-    net.sendT-=dt;
-    if(net.sendT<=0){
-      net.sendT=.1;
-      sendAll({t:'s',p:[pos.x,pos.y,pos.z],q:[q.x,q.y,q.z,q.w],v:[vel.x,vel.y,vel.z],s:speed,h:disc.visible?1:0});
-    }
-  }
+let fireHeld=false,fireSide=1;
+function netTick(dt,firing){
+  fireHeld=!!firing;
   for(const r of net.remotes.values()){
     if(!r.has)continue;
     r.tp.addScaledVector(r.vl,dt); // glide on between updates
-    const k=1-Math.exp(-dt*10);r.g.position.lerp(r.tp,k);r.g.quaternion.slerp(r.tq,k);
+    const k=1-Math.exp(-dt*9);r.g.position.lerp(r.tp,k);r.g.quaternion.slerp(r.tq,k);
     r.g.visible=r.vis;r.mdl.rotation.y+=dt*(4+r.sp*.05);
     const dist=r.g.position.distanceTo(pos);
     if(!r.vis){r.mk.style.display='none';r.el.style.display='none';continue}
+    if(r.fire&&dist<3000){r.fireT-=dt;if(r.fireT<=0){r.fireT=.09;fireSide=-fireSide;const f=new V3(0,0,-1).applyQuaternion(r.g.quaternion);spawnRBullet(r.g.position.clone().add(new V3(fireSide*1.3,0,-2).applyQuaternion(r.g.quaternion)),f.multiplyScalar(260).add(r.vl))}}
     marker(r.mk,r.g.position,r.n+' \u00b7 '+fmt(dist),dist,30000);
     const p=r.g.position.clone().add(new V3(0,5,0)).project(camera);
     if(p.z<1&&dist<4000&&Math.abs(p.x)<1.05&&Math.abs(p.y)<1.05){
@@ -1897,16 +1973,16 @@ function netTick(dt){
 // ---- friends panel ----
 function toggleFriends(){friendsOpen=!friendsOpen;netUI()}
 function netUI(){
-  const on=net.state==='online';
-  fbtn.textContent=on?'Friends \u00b7 '+Math.max(0,net.roster.length-1)+' online':'Sign in';
+  const on=stOn();
+  if(net.fails<3)fbtn.textContent=on?'Friends \u00b7 '+net.online.size+' online':'Sign in';
   frEl.style.display=friendsOpen?'block':'none';
   if(!friendsOpen)return;
-  if(!on){frEl.innerHTML='<h2>Friends</h2><div class="foot"><span>You are offline. Sign in to see friends and send invites.</span></div><button class="sb" data-a="login">Sign in</button>';return}
-  const online=net.roster.filter(n=>n!==net.name),off=seen.filter(n=>n!==net.name&&online.indexOf(n)<0);
-  const row=(n,up)=>'<div class="row"><i style="background:'+(up?'#6dffb0':'#555')+'"></i><span style="color:'+(up?'var(--hud)':'var(--dim)')+'">'+n+'</span>'+
-    (net.remotes.has(n)?'<em>flying with you</em>':up?'<button class="sb" data-a="inv" data-n="'+n+'">Invite</button>':'<em>offline</em>')+'</div>';
+  if(!on){frEl.innerHTML='<h2>Friends</h2><div class="sub">You are playing offline. Sign in to see friends, send invites and keep your progress.</div><button class="sb" data-a="login">Sign in</button>';return}
+  const row=n=>{const up=net.online.has(n);return '<div class="row"><i style="background:'+(up?'#6dffb0':'#555')+'"></i><span style="color:'+(up?'var(--hud)':'var(--dim)')+'">'+n+'</span>'+
+    (up?'<button class="sb" data-a="inv" data-n="'+n+'">Invite</button>':'<em>offline</em>')+'</div>'};
+  const names=net.roster.slice().sort((a,b)=>(net.online.has(b)?1:0)-(net.online.has(a)?1:0)||a.localeCompare(b));
   frEl.innerHTML='<h2>Friends</h2><div class="sub">Signed in as <b>'+net.name+'</b>. Everyone who signs in is a friend.</div>'+
-    (online.length||off.length?online.map(n=>row(n,true)).join('')+off.map(n=>row(n,false)).join(''):'<div class="sub">No one else is online yet. Share the page link and ask them to sign in.</div>')+
+    (names.length?names.map(row).join(''):'<div class="sub">No one else has signed in yet. Share the page link.</div>')+
     '<div class="foot"><span>'+(lbl('friends')||'')+' closes this</span><button class="sb" data-a="out">Sign out</button></div>';
 }
 frEl.onclick=e=>{
@@ -1916,13 +1992,14 @@ frEl.onclick=e=>{
   else if(a==='login'){friendsOpen=false;loginEl.style.display='flex';netUI();lname.focus()}
 };
 fbtn.onclick=toggleFriends;
-$id('lgo').onclick=()=>netSignIn(lname.value);
+$id('lgo').onclick=()=>stSignIn(lname.value);
 $id('lskip').onclick=()=>{loginEl.style.display='none'};
-lname.addEventListener('keydown',e=>{if(e.key==='Enter')netSignIn(lname.value)});
+lname.addEventListener('keydown',e=>{if(e.key==='Enter')stSignIn(lname.value)});
 addEventListener('click',e=>{if(e.target&&e.target.tagName==='BUTTON'&&e.target.blur)e.target.blur()},true); // so Space (gas) never "presses" a focused button
-addEventListener('pagehide',()=>{try{net.me&&net.me.destroy()}catch(e){}try{net.hubPeer&&net.hubPeer.destroy()}catch(e){}});
-try{lname.value=localStorage.getItem('discflyer.name')||''}catch(e){}
-setTimeout(()=>lname.focus(),50);
+addEventListener('pagehide',()=>{if(stOn()){try{stCall('savestate',[Math.round(credits),JSON.stringify(inv),JSON.stringify(drillInv),laserMask()],true).catch(()=>{});stCall('sync',[pos.x,pos.y,pos.z,q.x,q.y,q.z,q.w,0,0,0,0,true,false],true).catch(()=>{})}catch(e){}}});
+lname.value=lsGet('discflyer.name')||'';
+if(lsGet('discflyer.st.token')&&lname.value&&!lsGet('discflyer.signedout'))setTimeout(()=>stSignIn(lname.value,true),0); // quietly sign back in on this browser
+else setTimeout(()=>lname.focus(),50);
 netUI();
 
 function update(dt,i){
@@ -2017,7 +2094,7 @@ function update(dt,i){
     }
     const sdir=aim?fwd.clone().lerp(aim,.65).normalize():fwd;
     if(aim)m.quaternion.setFromUnitVectors(new V3(0,0,-1),sdir);else m.quaternion.copy(q);
-    m.userData={v:sdir.clone().multiplyScalar(260).add(vel),life:1.8};m.add(new THREE.Mesh(bGlowGeo,bGlowMat));scene.add(m);bullets.push(m);netFire(m.position,m.userData.v);
+    m.userData={v:sdir.clone().multiplyScalar(260).add(vel),life:1.8};m.add(new THREE.Mesh(bGlowGeo,bGlowMat));scene.add(m);bullets.push(m);
   }
   for(let n=bullets.length-1;n>=0;n--){
     const b=bullets[n],u=b.userData;sp0.copy(b.position);b.position.addScaledVector(u.v,dt);u.life-=dt;ssg.copy(b.position).sub(sp0);const sl=ssg.lengthSq();
@@ -2071,7 +2148,7 @@ function update(dt,i){
   if(tradeOpen&&(curSt.merchant?(curSt.dead||curSt.p.distanceTo(pos)>130):(!stations.includes(curSt)||curSt.g.position.distanceTo(pos)>70)))closeTrade(); // drifted away from the post
   if(dockSt&&!tradeOpen){dockEl.style.display='block';dockEl.textContent=(dockSt.merchant?'Merchant ':'')+dockSt.name+' · '+lbl('trade')+' to trade'}else dockEl.style.display='none';
 
-  updateBots(dt);updateMerchants(dt);updateFleet(dt);updateHaulers(dt);netTick(dt);
+  updateBots(dt);updateMerchants(dt);updateFleet(dt);updateHaulers(dt);netTick(dt,i.fire);
   for(const sys of loaded)for(const p of sys.planets)for(const d of p.drills)if(d.orb){const f=drillStored(d)/DRILL_CAP;d.orb.scale.setScalar(.5+.9*f);d.orb.visible=f<1||Math.sin(time*8)>0}
 
   // world wrap
