@@ -83,6 +83,7 @@ body:not(.hm1):not(.hm2) .mini{display:none!important}
 #tut .pg{color:#6dffb0;font-weight:700}
 #tut .ft{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:var(--dim)}
 #tut a{color:var(--dim);text-decoration:underline;cursor:pointer}
+#tutarr{position:fixed;left:50%;top:50%;display:none;width:0;height:0;padding:0;background:none;border:none;border-radius:0;box-shadow:none;backdrop-filter:none;border-top:19px solid transparent;border-bottom:19px solid transparent;border-left:40px solid #6dffb0;filter:drop-shadow(0 0 6px rgba(109,255,176,.8));z-index:14;pointer-events:none;transition:opacity .3s}
 #land{left:50%;bottom:calc(140px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:none;max-width:92vw;text-align:center}
 .bt{position:fixed;transform:translate(-50%,-100%);font-size:11px;pointer-events:none;text-shadow:0 0 4px #000;white-space:nowrap;display:none}
 #login{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:rgba(3,6,14,.82);backdrop-filter:blur(3px)}
@@ -273,6 +274,13 @@ const laserOwned=MATS.map((m,k)=>k===0); // you start with an iron-only mining l
 const laserCost=k=>Math.round(BASE[k]*120);
 const topLaser=()=>{for(let k=MATS.length-1;k>=0;k--)if(laserOwned[k])return k;return 0};
 const drillCost=k=>Math.round(BASE[k]*75);
+// Progression: each ore's drills unlock with a freighter of the ore before it (an iron freighter opens copper drills, and so on);
+// a freighter needs your drill on its planet; a hauler needs a freighter of its ore in that system; laser upgrades from gold
+// on need a drill and freighter of the ore two below (iron for gold, copper for crystal, gold for void).
+const hasFreighter=k=>fleet.some(s=>s.k===k);
+const drillLock=k=>k>0&&!hasFreighter(k-1)?'Needs '+MATS[k-1].n+' freighter':'';
+const laserLock=k=>k>=2&&!hasFreighter(k-2)?'Needs '+MATS[k-2].n+' drill + freighter':'';
+const mineDrill=d=>!d.owner||d.owner===net.name;
 const drillStored=d=>Number.isFinite(d.t0)?Math.min(DRILL_CAP,Math.floor(Math.max(0,time-d.t0)/DRILL_T)):0;
 const cargo=()=>inv.reduce((a,b)=>a+b,0);
 function refreshUI(){for(let k=0;k<MATS.length;k++){if(!Number.isFinite(inv[k]))inv[k]=0;if(!Number.isFinite(drillInv[k]))drillInv[k]=0}if(!Number.isFinite(credits))credits=0; // mend any bad number
@@ -304,13 +312,14 @@ const price=(st,k)=>Math.round(BASE[k]*(st.merchant?st.buyMult[k]:st.mult[k]));
 function renderDrillShop(){
   const st=curSt;
   let h='<h2>'+st.name+' \u00b7 Mining drills</h2>';
-  MATS.forEach((m,k)=>{h+='<div class="row'+(k===selK?' sel':'')+'"><i style="background:'+hexc(m.c)+'"></i><span style="width:110px">'+m.n+' drill</span><em style="width:46px;font-style:normal;color:var(--dim)">x'+drillInv[k]+'</em><b style="flex:1;text-align:right">'+drillCost(k)+' cr</b></div>'});
+  MATS.forEach((m,k)=>{const lk=drillLock(k);h+='<div class="row'+(k===selK?' sel':'')+'"><i style="background:'+hexc(m.c)+'"></i><span style="width:110px">'+m.n+' drill</span><em style="width:46px;font-style:normal;color:var(--dim)">x'+drillInv[k]+'</em><b style="flex:1;text-align:right'+(lk?';color:var(--dim)':'')+'">'+(lk||drillCost(k)+' cr')+'</b></div>'});
   h+='<div class="foot"><span>Planets here: '+st.sys.planets.map(p=>p.name+' <b style="color:'+hexc(MATS[p.res].c)+'">'+MATS[p.res].n+'</b>').join(' \u00b7 ')+'</span></div>';
   h+='<div class="foot"><span>Credits <b>'+credits+'</b></span></div>';
-  h+='<div class="foot"><span>A / Space buy 1 \u00b7 \u2190/\u2192 or LB/RB: sell tab \u00b7 B / '+kn(B.trade.k)+' close<br>Land on a planet of that ore type and press '+lbl('trade')+' to place it, again to collect.</span></div>';
+  h+='<div class="foot"><span>A / Space buy 1 \u00b7 \u2190/\u2192 or LB/RB: sell tab \u00b7 B / '+kn(B.trade.k)+' close<br>Land on a planet of that ore type and press '+lbl('trade')+' to place it, again to collect.<br>Iron drills are always for sale; each other ore’s drills unlock once you own a freighter of the ore before it.</span></div>';
   tradeEl.innerHTML=h;
 }
 function buyDrill(k){
+  tmsg=''; // a new try clears the last refusal
   if(tradeTab===7)return;
   if(tradeTab===6){buyLaser(k);return}
   if(tradeTab===5){repairShip(repairList()[k]);return}
@@ -321,8 +330,13 @@ function buyDrill(k){
     const p=Math.round(BASE[k]*curSt.sellMult[k]),n=Math.min(5,curSt.stock[k],CAP-cargo(),Math.floor(credits/p));
     if(n<=0)return;credits-=n*p;curSt.stock[k]-=n;addInv(k,n);sfx.buy();if(stOn()&&curSt.id)stCall('npctrade',[curSt.id,k,-n]).catch(()=>{});return;
   }
+  const lk=drillLock(k);if(lk){tnote(MATS[k].n+' drills: '+lk.toLowerCase()+' first');return}
   const c=drillCost(k);if(credits>=c){credits-=c;drillInv[k]++;sfx.buy();refreshUI()}}
-function renderTrade(){
+let tmsg='',tmsgT=0;
+const an=w=>(/^[AEIOU]/.test(w)?'an ':'a ')+w;
+function tnote(m){landNote=m;tmsg=m;tmsgT=time+4;sfx.click();if(tradeOpen)renderTrade()} // a shop refusal, shown at the bottom of the trade panel
+function renderTrade(){renderTrade0();if(tmsg&&time<tmsgT)tradeEl.insertAdjacentHTML('beforeend','<div class="foot"><span style="color:#ffb36b"><b>'+tmsg+'</b></span></div>')}
+function renderTrade0(){
   if(curSt.merchant){renderMerchant();return}
   if(tradeTab===2){renderShipShop();return}
   if(tradeTab===3){renderHaulShop();return}
@@ -359,7 +373,7 @@ function renderStockpile(){
   tradeEl.innerHTML=h;
 }
 function openTrade(){
-  if(!dockSt||tradeOpen)return;
+  if(!dockSt||tradeOpen)return;tmsg='';
   if(invOpen)setHud(0);
   tradeOpen=true;curSt=dockSt;selK=0;sellT=.4;tradeTab=0;sfx.open();
   tradeEl.style.display='block';beam.visible=false;tgtEl.style.display='none';dockEl.style.display='none';renderTrade();
@@ -449,7 +463,7 @@ function shipFx(gg){ // the white core of the thrust sheet shimmers, the vents b
 }
 // ---- Procedural solar systems (seeded per grid cell, streamed in around the player) ----
 const BASE=[4,7,18,32,65];
-const C=15000,LOAD=10500,UNLOAD=12500; // grid spacing of solar systems (was 12000: old saves are moved with their system)
+const C=20000,LOAD=10500,UNLOAD=12500; // grid spacing of solar systems (was 12000, then 15000: old offline saves are moved with their system)
 const stations=[],spheres=[],systems=new Map(),loaded=[],merchants=[];
 // Lumpy, pitted rocks: a faceted icosphere pushed around by noise, with deep craters (dark inside, lighter rims) so they read like swiss cheese
 function makeRock(seed){
@@ -526,9 +540,11 @@ function genSystem(cx,cy,cz){
     sys.belts.push({r:fr,w:R(8,14)/fr,width:R(250,450),count:Math.floor(R(10,17)),rich:Math.floor(rng()*MATS.length),ang:R(0,6.28),sys,yr:140});
   }
   if(!origin)rng(); // this used to pick how many posts a system had: still drawn so every system keeps its old layout
-  for(let k=0;k<1;k++){ // one trade post per solar system
-    const p=origin?sys.planets[0]:pick(sys.planets),orb=p.rad*(p.ring?2.8:2.0)+50;
-    sys.stDefs.push({planet:p,name:pick(STN)+' '+name.split('-')[0],col:pick(STC),orb,ang:R(0,6.28),w:R(6,9)/orb,mult:MATS.map(()=>R(.5,1.7))});
+  for(let k=0;k<1;k++){ // one trade post per solar system, sharing a planet's orbit 60 degrees ahead of or behind it: well clear of the planet and its moons
+    const p=origin?sys.planets[0]:pick(sys.planets),off=(rng()<.5?-1:1)*1.0472;
+    const d={planet:p,off,name:pick(STN)+' '+name.split('-')[0],col:pick(STC),mult:MATS.map(()=>R(.5,1.7))};
+    if(origin)d.mult=MATS.map(()=>1); // the home post pays a flat base price for everything; other systems pay more or less
+    sys.stDefs.push(d);
   }
   sys.key=cx+','+cy+','+cz;sys.stDefs.forEach((d,i)=>{d.key=sys.key+'#'+i});
   return sys;
@@ -682,14 +698,14 @@ function orbitSystem(sys,dt){
     for(const m of p.moons){ab(m);m.mesh.rotation.y+=dt*.08;m.ring.position.copy(pp);m.mesh.position.set(Math.cos(m.ang)*m.orb,0,Math.sin(m.ang)*m.orb).applyQuaternion(m.oq).add(pp)}
   }
   for(const st of sys.stObjs){
-    ab(st);const pp=st.planet.mesh.position;
-    st.g.position.set(pp.x+Math.cos(st.ang)*st.orb,pp.y+Math.sin(st.ang)*st.orb*.2,pp.z+Math.sin(st.ang)*st.orb);
+    const p=st.planet,a=p.ang+st.def.off;st.g.position.set(Math.cos(a)*p.r,0,Math.sin(a)*p.r).applyQuaternion(p.oq).add(ce);
     if(st.spin)st.spin.rotation.z=T*.05; // the habitat ring turns slowly
     if(st.lights)for(let k=0;k<st.lights.length;k++)st.lights[k].visible=Math.sin(T*2.6+k*1.9)>.45; // beacons blink
   }
   for(const b of sys.belts)ab(b);
 }
 // ---- Trade post model: two crossed rings around a glowing core, now with habitat pods, glowing seams, spokes, docking spires, solar wings and beacons ----
+const ST_S=1.45; // trade posts are drawn this much bigger than the model (docking ranges grow with it)
 function buildStationMesh(col){
   const g=new THREE.Group(),lights=[],P=Math.PI;
   const metal=new THREE.MeshStandardMaterial({color:0xc9d3de,metalness:.7,roughness:.35,fog:false}),dark=new THREE.MeshStandardMaterial({color:0x2b3340,metalness:.6,roughness:.5,fog:false});
@@ -797,8 +813,8 @@ function buildSystem(sys){
   }
   for(const d of sys.stDefs){
     const S=buildStationMesh(d.col),g=S.g;
-    add(g);
-    const st={lights:S.lights,spin:S.spin,name:d.name,col:d.col,g,el:mkMarker(d.col,true),def:d,mult:d.mult,planet:d.planet,orb:d.orb,ang:d.ang,w:d.w,sys};
+    g.scale.setScalar(ST_S);add(g);
+    const st={lights:S.lights,spin:S.spin,name:d.name,col:d.col,g,el:mkMarker(d.col,true),def:d,mult:d.mult,planet:d.planet,sys};
     sys.stObjs.push(st);stations.push(st);
   }
   sys.marker=mkMarker(0xffffff,false);
@@ -926,16 +942,16 @@ const INFO=()=>`<h3>Controls</h3><p>Change keys and buttons in Paused \u2192 Con
 <h3>Tutorial</h3><p>A short tutorial runs on your first flight: fly, mine, sell, buy a drill and place it. Restart or skip it from <b>Tutorial</b> in the pause menu.</p>
 <h3>Sound</h3><p>Engine, weapons, mining, landings, trading and explosions all have sound. It starts after your first key press, click or tap. Pick <b>Sound</b> in the pause menu to choose High, Medium, Low or Off.</p>
 <h3>HUD views</h3><p>${lbl('hud')} cycles three views. <b>1</b> blank. <b>2</b> inventory box with cargo and credits, orbit lines, system, trade post and planet markers, plus a 3D compass and a viewer for the nearest trade post, which blinks on the compass. <b>3</b> flight view: transparent speed dial with peak marker, bot name tags, 3D compass (N, E, S, W, sun and nearest trade post), a viewer for the nearest miner, which blinks on the compass, plus the mining target readout and trade and landing prompts.</p>
-<h3>Mining and trading</h3><p>Aim at a sphere and hold the laser to mine it. You start with an iron-only laser: buy an upgrade for each other ore on the seventh trade tab. The beam shows the colour of the ore it is cutting, or your most valuable ore when it is not on a rock. Bullets only chip rocks and give no ore. Cargo holds 120 units. Fly into a trade post (within about 48 units) and open trade to sell ore. The game keeps running while you trade, so stay close: drift more than about 70 units from the post and the panel closes. Prices differ between posts, so haul ore to where it pays best.</p>
+<h3>Mining and trading</h3><p>Aim at a sphere and hold the laser to mine it. You start with an iron-only laser: buy an upgrade for each other ore on the seventh trade tab. The beam shows the colour of the ore it is cutting, or your most valuable ore when it is not on a rock. Bullets only chip rocks and give no ore. Cargo holds 120 units. Fly into a trade post (within about 70 units) and open trade to sell ore. The game keeps running while you trade, so stay close: drift more than about 100 units from the post and the panel closes. Your home post pays a flat base price for every ore; posts in other systems pay more for some ores and less for others, so haul ore to where it pays best. Gold and the costlier laser upgrades unlock as your mining grows: the gold laser needs an iron drill and iron freighter, crystal needs copper ones, void needs gold ones.</p>
 <h3>Solar systems</h3><p>Each sun has planets on their own orbits, all within a band around one shared plane. Planets can have up to four moons depending on their size, and moons orbit their planet. Orbit lines show for the nearest system only. Asteroid belts, debris fields and rock rings are rich in different ores.</p>
 <h3>Gravity</h3><p>Suns pull harder the closer you get, so thrust away before you fall in. Planets pull gently inside the orbit of their outermost moon.</p>
 <h3>Landing</h3><p>Hover level above a planet or moon and slow below about 90 u/s and the landing magnet pulls you down. Once landed you can spin and shoot but not move. Gas or up lifts off. Hitting a surface any other way, or a sun, bounces you off.</p>
-<h3>Trade posts</h3><p>Release the thrust inside a post's rings and you float along with it. Any thrust sets you free. Each solar system has one trade post. The last tab of the trade panel is the post's inventory: everything dropped off there by you, your freighters and the AI miners.</p>
-<h3>Mining drills</h3><p>Every planet has one ore type, shown by the colour of its orbit line and in the landing prompt. Buy drills for each ore at a trade post (left/right switches to the drill shop), land on a planet of the matching type and press <b>${lbl('trade')}</b> to place one in front of you. Land near a drill and press it again to collect what it produced: one ore every 2.5 seconds, up to 60, even while you are away. Each player can place up to 8 drills on every planet; other players' drills don't count against yours. Drills are not saved if you reload the page.</p>
+<h3>Trade posts</h3><p>Release the thrust inside a post's rings and you float along with it. Any thrust sets you free. Each solar system has one trade post, out on a planet's orbit well ahead of or behind the planet. The last tab of the trade panel is the post's inventory: everything dropped off there by you, your freighters and the AI miners.</p>
+<h3>Mining drills</h3><p>Every planet has one ore type, shown by the colour of its orbit line and in the landing prompt. Buy drills at a trade post (left/right switches to the drill shop): iron drills are always for sale, and each other ore's drills unlock once you own a freighter of the ore before it (an iron freighter opens copper drills, a copper freighter gold drills, and so on). Land on a planet of the matching type and press <b>${lbl('trade')}</b> to place one in front of you. Land near a drill and press it again to collect what it produced: one ore every 2.5 seconds, up to 60, even while you are away. Each player can place up to 8 drills on every planet; other players' drills don't count against yours. Drills are not saved if you reload the page.</p>
 <h3>AI miners</h3><p>Every planet has a miner that stops next to a rock to mine it in its own system, sells at trade posts for ten seconds, then goes back out. They compete with you for ore. Bullets bend slightly toward a nearby miner you're roughly aiming at. Shoot one down (about ten bullet hits) to take its cargo plus a bonus. It respawns elsewhere in its system a few seconds later.</p>
 <h3>Merchants</h3><p>Large merchant ships sail between trade posts in different solar systems. They dock for a while, then head to a post in another system, and they slow down when you fly close so you can pull alongside. Get within about 90 units and press <b>${lbl('trade')}</b> to trade with one: you can sell ore at what the next post pays (minus a small cut) and buy from their hold at what their last post charged (plus a markup), which is a good way to find bargains. Moving away more than about 130 units closes the panel, and they hold still while you trade. Or shoot one (about 30 bullet hits): you take its cargo plus a 250 credit bounty, but once hit it flees at speed and returns fire, and each turret hit costs you 8 credits. A wrecked merchant returns to its home post after a minute.</p>
-<h3>Freighters</h3><p>Open a trade post and switch to the third tab (<b>${gn(4)}/${gn(5)}</b> or the left and right arrows) to buy a freighter for each ore type (Iron, Copper, Gold, Crystal, Void). The price follows the ore's value: 400 times its base price, and each extra freighter of the same type costs 1.6 times more, up to three per ore. An Iron freighter only hauls from Iron drills, and so on. Each one works on its own: it finds the solar system whose drills of its ore hold the most in total, flies to its fullest drill and lands beside it for 10 seconds to load up to 150 ore from the drills on that planet, then flies to that system\u2019s best-paying trade post for the cargo, spends 10 seconds there selling it (the money goes straight to you), and starts again. If every drill is empty it waits at its post. Freighters are never attacked and need no fuel.</p>
-<h3>Haulers</h3><p>The fourth tab of the trade panel sells large haulers, one for each ore type. The price follows the ore's value: 4000 times its base price, and each extra hauler of the same type costs 1.6 times more, up to three per ore. A hauler works out of the post where you bought it. It loads up to 1500 of its own ore from that post's inventory tab (everything you, your freighters, other haulers and the miners dropped there), sails to the nearest other solar system, sells at the best-paying post there for you, flies home and repeats. If the pile has none of its ore it waits and checks again.</p>
+<h3>Freighters</h3><p>Open a trade post and switch to the third tab (<b>${gn(4)}/${gn(5)}</b> or the left and right arrows) to buy a freighter. Each planet can have one of your freighters, and only once you have placed a drill on it: a system with three gold planets takes three gold freighters. The price follows the ore's value: 400 times its base price, and each extra freighter of the same ore costs 1.6 times more. A freighter works its own planet: it flies to your fullest drill there and lands beside it for 10 seconds to load up to 150 ore from your drills on that planet, then flies to the system\u2019s trade post, spends 10 seconds selling it (the money goes straight to you), and starts again. If its drills are empty it waits at the post. Freighters are never attacked and need no fuel.</p>
+<h3>Haulers</h3><p>The fourth tab of the trade panel sells large haulers. You can have one hauler of each ore in every solar system, and only once you own a freighter of that ore there. The price follows the ore's value: 4000 times its base price, and each extra hauler of the same ore costs 1.6 times more. A hauler works out of the post where you bought it. It loads up to 1500 of its own ore from that post's inventory tab (everything you, your freighters, other haulers and the miners dropped there), sails to the nearest other solar system, sells at the best-paying post there for you, flies home and repeats. If the pile has none of its ore it waits and checks again.</p>
 <h3>Pirates</h3><p>Pirates lurk in the empty space between solar systems and now and then jump a hauler on its run. They circle it and shoot until it is crippled, then take a quarter of its ore and leave. They break off near a solar system, and they shoot at you too if you fly close or fire at them. Shoot one down for a bounty that grows with its ore tier.</p>
 <h3>Pirate bosses</h3><p>Now and then, while you cruise through the empty space between solar systems, a pirate flagship shows up ahead of you. Bosses never appear inside a system. Its marker shows from far away so friends can come and help. It stays near where it appeared and fires volleys at anyone close (each hit costs 20 credits). Bosses come in five ore tiers, tougher and richer the higher: the bounty runs from 3000 to 15000 credits. Online, everyone fights the same boss and the bounty is split equally between every pilot who hit it, even if you had to leave before it fell. A boss nobody beats leaves after 15 minutes.</p>
 <h3>Escort fighters</h3><p>The fifth tab sells escort fighters, one line per ore. A fighter guards a hauler of its own ore (iron fighters guard iron haulers), so you need that hauler first, and you can own one fighter per hauler. It flies beside its hauler, docks with it, and attacks pirates that come near, usually driving them off (you get half the bounty for any it shoots down). Pirates sometimes turn on the fighter instead.</p>
@@ -1208,8 +1224,7 @@ function planetPosOf(sys,p,out){
 }
 function stationPos(sys,k,out){ // works for loaded systems (live position) and unloaded ones (frozen orbit)
   const st=sys.stObjs[k];if(sys.loaded&&st)return out.copy(st.g.position);
-  const d=sys.stDefs[k];planetPosOf(sys,d.planet,out);
-  out.x+=Math.cos(d.ang)*d.orb;out.y+=Math.sin(d.ang)*d.orb*.2;out.z+=Math.sin(d.ang)*d.orb;return out;
+  const d=sys.stDefs[k],p=d.planet,a=p.ang+d.off;return out.set(Math.cos(a)*p.r,0,Math.sin(a)*p.r).applyQuaternion(p.oq).add(sys.center);
 }
 const stDef=e=>e.sys.stDefs[e.k];
 function genStock(mult){return MATS.map((m,k)=>Math.max(0,Math.floor(rnd(0,48)*(1.8-mult[k]))))}
@@ -1406,9 +1421,19 @@ function miniMerchantModel(col){
 }
 
 // ---- Player freighters: bought at a trade post; haul ore from your drills to the best-paying post, forever ----
-const SHIP_MAX=3,SHIP_CAP=150,SHIP_WAIT=10,fleet=[];let fleetRT=0,ftoastT=0;
+const SHIP_CAP=150,SHIP_WAIT=10,fleet=[];let fleetRT=0,ftoastT=0; // one freighter per planet: it hauls from your drills there
 const roman=n=>['','I','II','III','IV','V','VI','VII','VIII','IX','X'][n]||String(n);
-const shipCount=k=>fleet.filter(s=>s.k===k).length; // one freighter line per ore type, up to SHIP_MAX of each
+const shipCount=k=>fleet.filter(s=>s.k===k).length;
+const frOn=(sys,pi)=>fleet.find(s=>s.post.sys===sys&&s.pi===pi);
+function freighterSpot(sys,k){ // the planet a new freighter of this ore would serve here: one of that ore with your drill on it and no freighter yet
+  const ps=[];sys.planets.forEach((p,i)=>{if(p.res===k)ps.push([p,i])});
+  if(!ps.length)return{why:'No '+MATS[k].n+' planet here',n:0,m:0};
+  const free=ps.filter(([p,i])=>!frOn(sys,i)),n=ps.length-free.length;
+  if(!free.length)return{why:'Maxed',n,m:ps.length,full:1};
+  const ok=free.find(([p])=>p.drills.some(d=>d.k===k&&mineDrill(d)));
+  if(!ok)return{why:'Place a drill first',n,m:ps.length,pl:free[0][0]};
+  return{pi:ok[1],p:ok[0],n,m:ps.length};
+}
 const shipCost=k=>Math.round(BASE[k]*400*Math.pow(1.6,shipCount(k))); // 400x the ore's base price, 1.6x more for each extra of the same type
 const ftoast=document.createElement('div');ftoast.className='hud';
 ftoast.style.cssText='left:50%;bottom:calc(150px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:none;z-index:12;text-align:center';
@@ -1422,16 +1447,21 @@ function siteFor(pl,d,sys,outW,outN){ // a landing spot on the planet surface, 9
   else{planetPosOf(sys,pl,outW);outN.copy(loc).normalize();outW.add(loc)}
   return outW;
 }
-function bestDrill(s){ // the solar system whose drills hold the most ore, then its fullest drill
+function bestDrill(s){ // a freighter's fullest drill on its own planet (an old freighter with no planet: the system whose drills hold the most, then its fullest)
+  if(s.pi!=null){
+    const sy=s.post.sys,p=sy.planets[s.pi];if(!p)return null;let bd=null,bv=0;
+    for(const d of p.drills)if(d.k===s.k&&mineDrill(d)&&(!d.claim||d.claim===s)){const v=drillStored(d);if(v>bv){bv=v;bd=d}}
+    return bd?{sys:sy,pl:p,d:bd}:null;
+  }
   let bs=null,bt=0;
   for(const sy of systems.values()){
     if(!sy)continue;let tot=0;
-    for(const p of sy.planets)for(const d of p.drills)if(d.k===s.k&&(!d.claim||d.claim===s))tot+=drillStored(d);
+    for(const p of sy.planets)for(const d of p.drills)if(d.k===s.k&&mineDrill(d)&&(!d.claim||d.claim===s))tot+=drillStored(d);
     if(tot>bt){bt=tot;bs=sy}
   }
   if(!bs)return null;
   let bd=null,bpl=null,bv=0;
-  for(const p of bs.planets)for(const d of p.drills)if(d.k===s.k&&(!d.claim||d.claim===s)){const v=drillStored(d);if(v>bv){bv=v;bd=d;bpl=p}}
+  for(const p of bs.planets)for(const d of p.drills)if(d.k===s.k&&mineDrill(d)&&(!d.claim||d.claim===s)){const v=drillStored(d);if(v>bv){bv=v;bd=d;bpl=p}}
   return bd?{sys:bs,pl:bpl,d:bd}:null;
 }
 function bestPost(sys,cargo){
@@ -1446,7 +1476,7 @@ function fleetJob(s){
 }
 function fleetLoad(s){
   const T=s.tgt;let room=SHIP_CAP-s.cargo.reduce((a,b)=>a+b,0);
-  for(const d of [T.d].concat(T.pl.drills.filter(x=>x!==T.d))){
+  for(const d of [T.d].concat(T.pl.drills.filter(x=>x!==T.d&&x.k===s.k&&mineDrill(x)))){
     const n=Math.min(drillStored(d),room);if(n<=0)continue;
     s.cargo[d.k]+=n;room-=n;d.t0=Math.max(d.t0,time-DRILL_CAP*DRILL_T)+n*DRILL_T;
   }
@@ -1473,7 +1503,7 @@ function shipStatus(s){
   const post=s.post?stDef(s.post).name:'';
   switch(s.state){
     case'dock':return 'preparing for launch';
-    case'idle':return 'waiting for drills to fill';
+    case'idle':return s.pi!=null&&s.post.sys.planets[s.pi]?'waiting for drills on '+s.post.sys.planets[s.pi].name:'waiting for drills to fill';
     case'toDrill':return 'flying to '+s.tgt.pl.name;
     case'landed':return 'loading at '+s.tgt.pl.name+' ('+Math.ceil(s.wait)+'s)';
     case'toPost':return 'hauling to '+post;
@@ -1521,28 +1551,31 @@ function updateFleet(dt){
   }
 }
 function buyShip(k){
-  if(!curSt||curSt.merchant||shipCount(k)>=SHIP_MAX)return;
+  if(!curSt||curSt.merchant)return;
+  const sp=freighterSpot(curSt.sys,k);
+  if(sp.why){tnote(sp.full?'Every '+MATS[k].n+' planet in this system has its freighter':sp.pl?'Place '+an(MATS[k].n)+' drill on '+sp.pl.name+' first: a freighter hauls from your drills on one planet':sp.why);return}
   const c=shipCost(k),si=curSt.sys.stObjs.indexOf(curSt);if(credits<c||si<0)return;
   credits-=c;sfx.buy();
-  const s={name:MATS[k].n+' Freighter '+roman(shipCount(k)+1),k,col:MATS[k].c,p:new V3(),q:new Q(),speed:0,state:'dock',wait:3,post:{sys:curSt.sys,k:si},tgt:null,cargo:MATS.map(()=>0),earned:0,
+  const s={name:MATS[k].n+' Freighter '+roman(shipCount(k)+1),k,pi:sp.pi,col:MATS[k].c,p:new V3(),q:new Q(),speed:0,state:'dock',wait:3,post:{sys:curSt.sys,k:si},tgt:null,cargo:MATS.map(()=>0),earned:0,
     dockOff:new V3(rnd(-1,1),rnd(-.3,.3),rnd(-1,1)).normalize().multiplyScalar(45),mesh:null,el:null,mk:mkMarker(MATS[k].c,true)};
   stationPos(s.post.sys,si,s.p);s.p.add(s.dockOff);fleet.push(s);fleetBought(s,'f');
-  fleetToast(s.name+' bought \u00b7 launching in 3 s');refreshUI();
+  fleetToast(s.name+' bought \u00b7 it hauls from your drills on '+sp.p.name);refreshUI();
 }
 function renderShipShop(){
   let h='<h2>'+curSt.name+' \u00b7 Cargo freighters</h2>';
   MATS.forEach((m,k)=>{
-    const n=shipCount(k),full=n>=SHIP_MAX;
-    h+='<div class="row'+(k===selK?' sel':'')+'"><i style="background:'+hexc(m.c)+'"></i><span style="width:130px">'+m.n+' freighter</span><em style="width:46px;font-style:normal;color:var(--dim)">'+n+'/'+SHIP_MAX+'</em><b style="flex:1;text-align:right">'+(full?'Maxed':shipCost(k)+' cr')+'</b></div>';
+    const sp=freighterSpot(curSt.sys,k);
+    h+='<div class="row'+(k===selK?' sel':'')+'"><i style="background:'+hexc(m.c)+'"></i><span style="width:130px">'+m.n+' freighter</span><em style="width:46px;font-style:normal;color:var(--dim)">'+sp.n+'/'+sp.m+'</em><b style="flex:1;text-align:right'+(sp.why?';color:var(--dim)':'')+'">'+(sp.why||shipCost(k)+' cr')+'</b></div>';
   });
   h+='<div class="foot"><span>Fleet <b>'+fleet.length+'</b></span><span>Credits <b>'+credits+'</b></span><span>Hold <b>'+SHIP_CAP+'</b> each</span></div>';
   for(const s of fleet)h+='<div class="foot"><span style="color:'+hexc(s.col)+'">'+s.name+'</span><span>'+shipStatus(s)+' \u00b7 '+s.cargo.reduce((a,b)=>a+b,0)+'/'+SHIP_CAP+'</span><span>earned <b>'+s.earned+'</b></span></div>';
-  h+='<div class="foot"><span>A / Space / X / Enter buy \u00b7 LB/RB or \u2190/\u2192 switch tab \u00b7 B / '+kn(B.trade.k)+' close<br>An ore\u2019s freighter only hauls from drills of that ore: it flies to the solar system holding the most of it, lands beside the fullest drill for '+SHIP_WAIT+' s, then sells at that system\u2019s best-paying post for '+SHIP_WAIT+' s, and repeats. Its cargo pays you directly.</span></div>';
+  h+='<div class="foot"><span>A / Space / X / Enter buy \u00b7 LB/RB or \u2190/\u2192 switch tab \u00b7 B / '+kn(B.trade.k)+' close<br>One freighter per planet (the count is this system\u2019s planets of that ore). It serves a planet of its ore in this system where you have placed a drill: it lands beside your fullest drill there for '+SHIP_WAIT+' s, then sells at this post for '+SHIP_WAIT+' s, and repeats. Its cargo pays you directly.</span></div>';
   tradeEl.innerHTML=h;
 }
 // ---- Large haulers: one per ore type, bought at a trade post; they load their ore from that post's inventory, sail to the nearest other solar system, sell there and return ----
-const HAUL_MAX=3,HAUL_CAP=1500,HAUL_WAIT=10,haulers=[]; // one hauler line per ore type, up to HAUL_MAX of each
+const HAUL_CAP=1500,HAUL_WAIT=10,haulers=[]; // one hauler of each ore per solar system, once you have a freighter of that ore there
 const haulCount=k=>haulers.filter(h=>h.k===k).length;
+const haulLock=(k,sys)=>haulers.some(h=>h.k===k&&h.home.sys===sys)?'Maxed':!fleet.some(s=>s.k===k&&s.post.sys===sys)?'Needs '+MATS[k].n+' freighter here':'';
 const haulCost=k=>Math.round(BASE[k]*4000*Math.pow(1.6,haulCount(k))); // 4000x the ore's base price, 1.6x more for each extra of the same type
 function nearestSys(from){let b=null,bd=1e18;for(const sy of systems.values()){if(!sy||sy===from||!sy.stDefs.length)continue;const d=sy.center.distanceTo(from.center);if(d<bd){bd=d;b=sy}}return b}
 function haulerLoad(h){ // takes up to HAUL_CAP of its own ore from the home post's inventory
@@ -1613,7 +1646,8 @@ function updateHaulers(dt){
   }
 }
 function buyHauler(k){
-  if(!curSt||curSt.merchant||haulCount(k)>=HAUL_MAX)return;
+  if(!curSt||curSt.merchant)return;
+  const lk=haulLock(k,curSt.sys);if(lk){tnote(lk==='Maxed'?'One '+MATS[k].n+' hauler per solar system: this one already has yours':'Buy '+an(MATS[k].n)+' freighter in this system first: the hauler carries what it brings in');return}
   const c=haulCost(k),si=curSt.sys.stObjs.indexOf(curSt);if(credits<c||si<0)return;
   credits-=c;sfx.buy();
   const h={name:MATS[k].n+' Hauler '+roman(haulCount(k)+1),k,col:MATS[k].c,home:{sys:curSt.sys,k:si},dest:null,p:new V3(),q:new Q(),speed:0,state:'load',wait:3,cargo:MATS.map(()=>0),earned:0,trips:0,hp:1,cost:c,
@@ -1624,12 +1658,12 @@ function buyHauler(k){
 function renderHaulShop(){
   let h='<h2>'+curSt.name+' \u00b7 Large haulers</h2>';
   MATS.forEach((m,k)=>{
-    const n=haulCount(k),full=n>=HAUL_MAX,wait=haulers.filter(x=>x.k===k&&x.state==='repair').length;
-    h+='<div class="row'+(k===selK?' sel':'')+'"><i style="background:'+hexc(m.c)+'"></i><span style="width:130px">'+m.n+' hauler</span><em style="width:46px;font-style:normal;color:var(--dim)">'+n+'/'+HAUL_MAX+'</em><b style="flex:1;text-align:right">'+(full?'Maxed':haulCost(k)+' cr')+'</b>'+(wait?'<span class="dn" style="width:90px;text-align:right">'+wait+' to repair</span>':'')+'</div>';
+    const n=haulers.filter(x=>x.k===k&&x.home.sys===curSt.sys).length,lk=haulLock(k,curSt.sys),wait=haulers.filter(x=>x.k===k&&x.state==='repair').length;
+    h+='<div class="row'+(k===selK?' sel':'')+'"><i style="background:'+hexc(m.c)+'"></i><span style="width:130px">'+m.n+' hauler</span><em style="width:46px;font-style:normal;color:var(--dim)">'+n+'/1</em><b style="flex:1;text-align:right'+(lk?';color:var(--dim)':'')+'">'+(lk||haulCost(k)+' cr')+'</b>'+(wait?'<span class="dn" style="width:90px;text-align:right">'+wait+' to repair</span>':'')+'</div>';
   });
   h+='<div class="foot"><span>Haulers <b>'+haulers.length+'</b></span><span>Credits <b>'+credits+'</b></span><span>Hold <b>'+HAUL_CAP+'</b> each</span></div>';
   for(const x of haulers)h+='<div class="foot"><span style="color:'+hexc(x.col)+'">'+x.name+'</span><span>'+haulStatus(x)+' \u00b7 '+x.cargo.reduce((a,b)=>a+b,0)+'/'+HAUL_CAP+'</span><span>hull <b'+(x.hp<HULL_RET?' style="color:#ff7a7a"':'')+'>'+hullPct(x)+'</b></span><span>earned <b>'+x.earned+'</b></span></div>';
-  h+='<div class="foot"><span>A / Space / X / Enter buy \u00b7 LB/RB or \u2190/\u2192 switch tab \u00b7 B / '+kn(B.trade.k)+' close<br>It works out of the post where you buy it: it loads up to '+HAUL_CAP+' of its own ore from that post\u2019s inventory, sails to the nearest other solar system, sells at the best-paying post there (you get the credits), flies back and repeats. Pirates sometimes jump it between systems: guard it with a fighter.</span></div>';
+  h+='<div class="foot"><span>A / Space / X / Enter buy \u00b7 LB/RB or \u2190/\u2192 switch tab \u00b7 B / '+kn(B.trade.k)+' close<br>One of each ore per solar system, once you have a freighter of that ore here. It works out of the post where you buy it: it loads up to '+HAUL_CAP+' of its own ore from that post\u2019s inventory, sails to the nearest other solar system, sells at the best-paying post there (you get the credits), flies back and repeats. Pirates sometimes jump it between systems: guard it with a fighter.</span></div>';
   tradeEl.innerHTML=h;
 }
 // ---- Hull damage and repairs: a hauler or fighter that gets too damaged breaks off, flies home and waits there until you
@@ -1656,8 +1690,8 @@ function shipDocked(s){ // reached home while retreating
 const repairList=()=>haulers.concat(fighters).filter(broken); // ships waiting for repairs, or on their way back for one
 function repairShip(s){ // Repairs tab: fix one ship for half of what you paid for it
   if(!s)return;
-  if(s.state!=='repair'){note(s.name+' is still flying back to '+stDef(s.home).name);return}
-  const c=repairCost(s);if(credits<c){note('Not enough credits: repairing '+s.name+' costs '+c+' cr');return}
+  if(s.state!=='repair'){tnote(s.name+' is still flying back to '+stDef(s.home).name);return}
+  const c=repairCost(s);if(credits<c){tnote('Not enough credits: repairing '+s.name+' costs '+c+' cr');return}
   credits-=c;s.hp=1;
   if(s.fighter)s.state='escort';else{s.state=s.dest&&s.cargo.reduce((a,b)=>a+b,0)>0?'out':'load';s.wait=3;s.raid=Math.random()<PIR_CHANCE}
   shipHpSave(s,true);sfx.buy();fleetToast(s.name+' repaired for '+c+' cr \u00b7 back to work');
@@ -1859,8 +1893,8 @@ function makeFighter(k,sys,si,extra){
 }
 function buyFighter(k){
   if(!curSt||curSt.merchant)return;
-  if(!haulCount(k)){note('Buy a '+MATS[k].n+' hauler first: '+MATS[k].n+' fighters guard '+MATS[k].n+' haulers');return}
-  if(fightCount(k)>=haulCount(k)){note('One fighter per hauler: you already guard every '+MATS[k].n+' hauler');return}
+  if(!haulCount(k)){tnote('Buy '+an(MATS[k].n)+' hauler first: '+MATS[k].n+' fighters guard '+MATS[k].n+' haulers');return}
+  if(fightCount(k)>=haulCount(k)){tnote('One fighter per hauler: you already guard every '+MATS[k].n+' hauler');return}
   const c=fightCost(k),si=curSt.sys.stObjs.indexOf(curSt);if(credits<c||si<0)return;
   credits-=c;sfx.buy();const f=makeFighter(k,curSt.sys,si);fleetBought(f,'e');
   fleetToast(f.name+' bought \u00b7 it will guard your '+MATS[k].n+' haulers');refreshUI();
@@ -2038,14 +2072,14 @@ function applyBosses(rows){
   }
   for(const b of bosses.slice())if(b.id!=null&&!ids.has(b.id)){if(!b.dead&&b.p.distanceTo(pos)<20000)fleetToast(b.name+' slipped away');removeBoss(b)}
 }
-function buyLaser(k){if(laserOwned[k]||credits<laserCost(k))return;credits-=laserCost(k);laserOwned[k]=true;sfx.buy();refreshUI()}
+function buyLaser(k){if(laserOwned[k])return;const lk=laserLock(k);if(lk){tnote(MATS[k].n+' laser: place '+an(MATS[k-2].n)+' drill and buy '+an(MATS[k-2].n)+' freighter first');return}if(credits<laserCost(k))return;credits-=laserCost(k);laserOwned[k]=true;sfx.buy();refreshUI()}
 function renderLaserShop(){
   let h='<h2>'+curSt.name+' \u00b7 Mining laser upgrades</h2>';
   MATS.forEach((m,k)=>{
-    h+='<div class="row'+(k===selK?' sel':'')+'"><i style="background:'+hexc(m.c)+'"></i><span style="width:130px">'+m.n+' laser</span><b style="flex:1;text-align:right">'+(laserOwned[k]?'Owned':laserCost(k)+' cr')+'</b></div>';
+    h+='<div class="row'+(k===selK?' sel':'')+'"><i style="background:'+hexc(m.c)+'"></i><span style="width:130px">'+m.n+' laser</span><b style="flex:1;text-align:right'+(!laserOwned[k]&&laserLock(k)?';color:var(--dim)':'')+'">'+(laserOwned[k]?'Owned':laserLock(k)||laserCost(k)+' cr')+'</b></div>';
   });
   h+='<div class="foot"><span>Credits <b>'+credits+'</b></span></div>';
-  h+='<div class="foot"><span>A / Space / X / Enter buy \u00b7 LB/RB or \u2190/\u2192 switch tab \u00b7 B / '+kn(B.trade.k)+' close<br>Your laser can only mine ores you own an upgrade for. The beam takes the colour of the ore it is cutting, and shows your most valuable ore when it is not on a rock.</span></div>';
+  h+='<div class="foot"><span>A / Space / X / Enter buy \u00b7 LB/RB or \u2190/\u2192 switch tab \u00b7 B / '+kn(B.trade.k)+' close<br>Your laser can only mine ores you own an upgrade for. Gold and up unlock with a drill and freighter of the ore two below (iron for gold, copper for crystal, gold for void). The beam takes the colour of the ore it is cutting, and shows your most valuable ore when it is not on a rock.</span></div>';
   tradeEl.innerHTML=h;
 }
 function tabX(k){if(tradeTab)buyDrill(k);else sell(inv[k])} // X / Enter: sell all on the first tab, otherwise the same as A / Space
@@ -2400,7 +2434,7 @@ function updateHud3(dt,i,fwd){
 const miniEls=[[document.getElementById('mcmp'),cmp],[document.getElementById('mcon'),con]];
 // ---- Star map (toggle with the map key): nearby solar systems as glowing dots around you, turned with your ship like the
 // compass (ahead is into the map). Press again to zoom out, a third time to close. Bosses show as red diamonds. ----
-const MAP_R=[0,32000,75000],MAP_N=['','near','far'];let mapMode=0,mapT=0;
+const MAP_R=[0,42000,100000],MAP_N=['','near','far'];let mapMode=0,mapT=0;
 try{mapMode=Math.max(0,Math.min(2,+lsGet('discflyer.map')||0))}catch(e){}
 const mapEl=document.getElementById('mmap'),mapd=document.getElementById('mapd'),mapt=document.getElementById('mapt');
 const map=miniScene(40,0,1.15,2.75),mapG=new THREE.Group();map.sc.add(mapG);
@@ -2556,13 +2590,14 @@ document.body.classList.toggle('fp',fpView);
 // Skip it from the card or the pause menu; restart it from the pause menu. ----
 const tutEl=document.createElement('div');tutEl.id='tut';tutEl.className='hud';tutEl.style.display='none';document.body.appendChild(tutEl);
 const tutMk=mkMarker(0x6dffb0,true);tutMk.style.display='none';
+const tutArr=document.createElement('div');tutArr.id='tutarr';tutArr.className='hud';document.body.appendChild(tutArr);
 let tutStep=-1,tutT=0,tutBase=null,tutHtml='',tutDone=false;
 try{tutDone=localStorage.getItem('discflyer.tut')==='done'}catch(e){}
 const homeSys=()=>systems.get('0,0,0');
 const ownDrills=()=>{let n=0;const h=homeSys();if(h)for(const p of h.planets)for(const d of p.drills)if(!d.owner||d.owner===net.name)n++;return n};
 const nearestPost=()=>{let b=null,bd=1e18;for(const st of stations){const d=st.g.position.distanceTo(pos);if(d<bd){bd=d;b=st}}return b};
-function tutRock(){ // the nearest rock your lasers can cut
-  let b=null,bd=3500;for(const c of spheres){const u=c.userData;if(!laserOwned[u.k]||!(u.hp>0))continue;const d=c.position.distanceTo(pos);if(d<bd){bd=d;b=c}}return b;
+function tutRock(){ // the nearest iron rock
+  let b=null,bd=1e9;for(const c of spheres){const u=c.userData;if(u.k!==0||u.removed||!(u.hp>0))continue;const d=c.position.distanceTo(pos);if(d<bd){bd=d;b=c}}return b;
 }
 function tutDrillPlanet(){const h=homeSys();if(!h)return null;const k=drillInv.findIndex(n=>n>0);return k<0?null:h.planets.find(p=>p.res===k)||null}
 const steer=()=>[B.dive.k,B.turnL.k,B.pull.k,B.turnR.k].map(kn).join('');
@@ -2572,7 +2607,7 @@ const TUT=[
    p:()=>'Distance flown '+Math.min(200,Math.round(pos.distanceTo(tutBase)))+' / 200',done:()=>pos.distanceTo(tutBase)>=200},
   {t:'Mine an asteroid',start(){tutBase=cargo()},
    x:()=>`Point your nose at a rock and hold <b>${lbl('laser')}</b>. You start with the iron laser, so look for grey iron rocks; other ores need laser upgrades from a trade post.`,
-   p:()=>'Ore mined '+Math.min(10,cargo()-tutBase)+' / 10',to:()=>{const c=tutRock();return c&&[c.position,'Rock to mine']},done:()=>cargo()-tutBase>=10},
+   p:()=>'Ore mined '+Math.min(10,cargo()-tutBase)+' / 10 \u00b7 follow the arrow to the nearest iron rock',to:()=>{const c=tutRock();return c&&[c.position,'Iron rock']},arrow:1,done:()=>cargo()-tutBase>=10},
   {t:'Sell your ore',start(){tutBase=credits},
    x:()=>`Fly to the trade post and float inside its rings, then press <b>${lbl('trade')}</b>. Hold <b>A</b> / <b>Space</b> to sell one at a time, or <b>X</b> / <b>Enter</b> to sell all of the selected ore.`,
    to:()=>{const s=nearestPost();return s&&[s.g.position,s.name]},done:()=>credits>tutBase},
@@ -2589,7 +2624,7 @@ const TUT=[
 ];
 function tutStart(){tutDone=false;tutGo(0)}
 function tutGo(i){tutStep=i;tutT=0;tutHtml='';if(TUT[i]){TUT[i].start();tutEl.style.display='block'}else tutFinish()}
-function tutFinish(){tutDone=true;tutStep=-1;tutEl.style.display='none';tutMk.style.display='none';try{localStorage.setItem('discflyer.tut','done')}catch(e){}}
+function tutFinish(){tutDone=true;tutStep=-1;tutEl.style.display='none';tutMk.style.display='none';tutArr.style.display='none';try{localStorage.setItem('discflyer.tut','done')}catch(e){}}
 tutEl.addEventListener('click',e=>{if(e.target&&e.target.dataset.skip!=null)tutFinish()});
 function tutFrame(dt){
   if(tutDone){if(tutStep>=0)tutFinish();return}
@@ -2600,6 +2635,15 @@ function tutFrame(dt){
     '<div class="ft"><span>'+(last?'Tutorial done':'Step '+(tutStep+1)+' of '+(TUT.length-1))+'</span><a data-skip>'+(last?'Close':'Skip tutorial')+'</a></div>';
   if(h!==tutHtml){tutHtml=h;tutEl.innerHTML=h}
   const to=s.to&&s.to();if(to){const d=to[0].distanceTo(pos);marker(tutMk,to[0],to[1]+' \u00b7 '+fmt(d),d,1e9)}else tutMk.style.display='none';
+  tutPoint(s.arrow&&to?to[0]:null);
+}
+function tutPoint(wp){ // a big arrow on a ring round the screen centre, turned towards the target; it fades once the target is in front of you
+  if(!wp||paused){tutArr.style.display='none';return}
+  const p=wp.clone().project(camera),behind=p.z>1;let x=p.x*innerWidth,y=-p.y*innerHeight;if(behind){x=-x;y=-y;if(Math.abs(x)+Math.abs(y)<1)y=1}
+  const r=Math.hypot(x,y),ahead=!behind&&Math.abs(p.x)<.25&&Math.abs(p.y)<.25;
+  tutArr.style.display='block';tutArr.style.opacity=ahead?.25:1;
+  const a=Math.atan2(y,x),R=Math.min(130,innerHeight*.2);
+  tutArr.style.transform='translate(-50%,-50%) translate('+(Math.cos(a)*R)+'px,'+(Math.sin(a)*R)+'px) rotate('+a+'rad)';if(r<1)tutArr.style.opacity=.25;
 }
 // ---- Online: SpacetimeDB (persistent shared world). Sign in with a name, no password; everyone who signs in is a friend. ----
 // Talks to the database over its HTTP API (no build step needed, works from a static GitHub Pages file).
@@ -2712,13 +2756,14 @@ function soloSave(){ // offline: credits, cargo, drills in hand and placed, lase
     sy.planets.forEach((p,pi)=>{for(const d of p.drills)if(d.id==null&&Number.isFinite(d.t0))drills.push({s:key,pl:pi,k:d.k,p:d.pos.toArray(),q:d.quat.toArray(),age:Math.max(0,time-d.t0)})});
     for(const d of sy.stDefs)if(d.dep)dep[d.key]=d.dep;
   }
-  const ship=s=>{const h=s.kind==='f'?s.post:s.home;return{kind:s.kind,k:s.k,s:h.sys.key,post:h.k,earned:s.earned||0,trips:s.trips||0,hp:s.hp==null?1:+s.hp.toFixed(3),broken:broken(s),cargo:s.cargo||null,cost:s.cost||0}};
-  lsSet(SOLO_KEY,JSON.stringify({v:2,at:Date.now(),credits:Math.round(credits),inv,drillInv,lasers:laserMask(),mined:spheresMined,p:pos.toArray(),q:q.toArray(),drills,ships:fleet.concat(haulers,fighters).map(ship),dep}));
+  const ship=s=>{const h=s.kind==='f'?s.post:s.home;return{kind:s.kind,k:s.k,s:h.sys.key,post:h.k,pi:s.pi,earned:s.earned||0,trips:s.trips||0,hp:s.hp==null?1:+s.hp.toFixed(3),broken:broken(s),cargo:s.cargo||null,cost:s.cost||0}};
+  lsSet(SOLO_KEY,JSON.stringify({v:3,at:Date.now(),credits:Math.round(credits),inv,drillInv,lasers:laserMask(),mined:spheresMined,p:pos.toArray(),q:q.toArray(),drills,ships:fleet.concat(haulers,fighters).map(ship),dep}));
 }
 function soloLoad(){ // back to an offline game: everything as you left it; drills kept producing while you were away
   let S=null;try{S=JSON.parse(lsGet(SOLO_KEY)||'null')}catch(e){}
-  if(!S||(S.v!==1&&S.v!==2))return false;
-  if(S.v===1&&Array.isArray(S.p))S.p=S.p.map(x=>+x+Math.round(x/12000)*(C-12000)); // saved before the systems were spread out: keep the same spot in your system
+  if(!S||![1,2,3].includes(S.v))return false;
+  const oc=S.v===1?12000:S.v===2?15000:C; // saved before the systems were spread out: keep the same spot in your system
+  if(oc!==C&&Array.isArray(S.p))S.p=S.p.map(x=>+x+Math.round(x/oc)*(C-oc));
   const away=Math.max(0,(Date.now()-(+S.at||Date.now()))/1000),num=(a,k)=>Math.max(0,Math.floor(+((a||[])[k])||0));
   credits=Math.max(0,Math.round(+S.credits||0));spheresMined=Math.max(0,+S.mined||0);
   for(let k=0;k<MATS.length;k++){inv[k]=num(S.inv,k);drillInv[k]=num(S.drillInv,k);laserOwned[k]=k===0||!!(((S.lasers|0)>>k)&1)}
@@ -2730,7 +2775,9 @@ function soloLoad(){ // back to an offline game: everything as you left it; dril
     for(const w of ['player','freighters','haulers','miners'])if(Array.isArray(dd[w])&&dd[w].length===MATS.length)d[w]=dd[w].map(x=>Math.max(0,+x||0))}
   for(const r of (S.ships||[]).slice().sort((a,b)=>(a.kind==='e')-(b.kind==='e'))){ // haulers before the fighters that guard them
     const sy=sysByKey(r.s);if(!sy||!sy.stDefs.length||!['f','h','e'].includes(r.kind)||!(r.k>=0&&r.k<MATS.length))continue;
-    const s=makeFleetShip(r.kind,r.k,sy,sy.stDefs[r.post]?r.post:0,{earned:+r.earned||0,trips:+r.trips||0});s.kind=r.kind;if(r.cost>0)s.cost=r.cost;
+    let pi=Number.isInteger(r.pi)&&sy.planets[r.pi]?r.pi:null;
+    if(r.kind==='f'&&pi==null){const sp=freighterSpot(sy,r.k);if(sp.pi!=null)pi=sp.pi} // saved before freighters had a planet: give it one if it can
+    const s=makeFleetShip(r.kind,r.k,sy,sy.stDefs[r.post]?r.post:0,{earned:+r.earned||0,trips:+r.trips||0,...(r.kind==='f'&&pi!=null?{pi}:{})});s.kind=r.kind;if(r.cost>0)s.cost=r.cost;
     if(Array.isArray(r.cargo)&&s.cargo)s.cargo=MATS.map((m,k)=>num(r.cargo,k));
     if(r.kind!=='f'){s.hp=Math.max(0,Math.min(1,+r.hp||0));if(r.broken){s.state='repair';s.hp=Math.min(s.hp,HULL_RET-.01)}}
   }
@@ -3064,9 +3111,9 @@ function claimFleetRow(r){
   const sys=sysByKey(r.sys);if(!sys||!sys.stDefs.length)return;
   const si=sys.stDefs[r.post]?r.post:0; // systems have one trade post now: ships of a post that is gone work from the one left
   const home=s=>r.kind==='f'?s.post:s.home;
-  const loose=all.find(s=>s.fid==null&&s.k===r.k&&home(s).sys===sys&&home(s).k===si);
+  const loose=all.find(s=>s.fid==null&&s.k===r.k&&home(s).sys===sys&&home(s).k===si&&(r.kind!=='f'||s.pi===r.planet));
   if(loose){loose.fid=r.id;return}
-  const s=makeFleetShip(r.kind,r.k,sys,si,{earned:r.earned,trips:r.trips,fid:r.id});
+  const s=makeFleetShip(r.kind,r.k,sys,si,{earned:r.earned,trips:r.trips,fid:r.id,...(r.kind==='f'?{pi:r.planet}:{})});
   const hp=net.shipHp&&net.shipHp.get(r.id);
   if(hp&&Number.isFinite(hp.hp)&&s.kind!=='f'){s.hp=Math.max(0,Math.min(1,hp.hp));s.hpSaved=s.hp;if(hp.broken){s.state='repair';s.hp=Math.min(s.hp,HULL_RET-.01)}}
   fleetToast(s.name+(s.state==='repair'?' is waiting for repairs at '+stDef(s.home).name:' is back at work'));
@@ -3086,7 +3133,7 @@ function makeFleetShip(kind,k,sys,si,extra){ // a freighter ('f'), hauler ('h') 
 function applyFleet(rows){for(const r of rows)if(r.owner===net.name)claimFleetRow(r)}
 function fleetBought(s,kind){
   s.kind=kind;if(!stOn())return;const pp=kind==='f'?s.post:s.home;
-  stCall('buyfleet',[kind,s.k,pp.sys.key,pp.k]).then(()=>stSlow()).catch(e=>fleetToast('Could not save ship: '+e.message));
+  stCall('buyfleet',[kind,s.k,pp.sys.key,pp.k,kind==='f'?s.pi:0]).then(()=>stSlow()).catch(e=>fleetToast('Could not save ship: '+e.message));
 }
 function fleetSave(s){if(stOn()&&s.fid!=null)stCall('fleetearn',[s.fid,Math.round(s.earned),s.trips||0]).catch(()=>{})}
 
@@ -3370,9 +3417,9 @@ function update(dt,i){
     st.g.rotation.y+=dt*.3;st.g.rotation.z+=dt*.15;
     const dist=st.g.position.distanceTo(pos);
     // inside the rings with no thrust: float along with the trade post (moved above) until the player flies again
-    if(carrySt===st){if(fly||dist>26)carrySt=null}
-    else if(!carrySt&&!fly&&!landed&&dist<20)carrySt=st;
-    if(dist<48&&dist<dockD){dockD=dist;dockSt=st}
+    if(carrySt===st){if(fly||dist>26*ST_S)carrySt=null}
+    else if(!carrySt&&!fly&&!landed&&dist<20*ST_S)carrySt=st;
+    if(dist<48*ST_S&&dist<dockD){dockD=dist;dockSt=st}
     marker(st.el,st.g.position,st.name+' · '+fmt(dist),dist,9000);
   }
   for(const sys of loaded){const d=sys.center.distanceTo(pos);marker(sys.marker,sys.center,'System '+sys.name+' · '+fmt(d),d,30000)}
@@ -3380,7 +3427,7 @@ function update(dt,i){
     if(m.dead||!m.mesh)continue;const d=m.p.distanceTo(pos);
     if(d<90&&d<dockD){dockD=d;dockSt=m}
   }
-  if(tradeOpen&&(curSt.merchant?(curSt.dead||curSt.p.distanceTo(pos)>130):(!stations.includes(curSt)||curSt.g.position.distanceTo(pos)>70)))closeTrade(); // drifted away from the post
+  if(tradeOpen&&(curSt.merchant?(curSt.dead||curSt.p.distanceTo(pos)>130):(!stations.includes(curSt)||curSt.g.position.distanceTo(pos)>70*ST_S)))closeTrade(); // drifted away from the post
   if(dockSt&&!tradeOpen){dockEl.style.display='block';dockEl.textContent=(dockSt.merchant?'Merchant ':'')+dockSt.name+' · '+lbl('trade')+' to trade'}else dockEl.style.display='none';
 
   updateBots(dt);updateMerchants(dt);updateFleet(dt);updateHaulers(dt);updateFighters(dt);updatePirates(dt);updateBosses(dt);netTick(dt,i.fire);

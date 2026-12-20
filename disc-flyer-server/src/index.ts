@@ -55,6 +55,7 @@ const fleet = table(
     k: t.u32(),
     sys: t.string(),
     post: t.u32(),
+    planet: t.u32(), // a freighter's planet (index in its system); 0 for the others
     earned: t.f64(),
     trips: t.u32(),
   }
@@ -139,28 +140,9 @@ const boss = table(
   }
 );
 
-// World layout version. Version 2 spread the solar systems from 12 000 to 15 000 units apart: each player's saved
-// position is moved with its system the first time they sign in afterwards (pworld), and the AI ships and bosses,
-// which are stored in world coordinates, start over once (meta 'world').
-const meta = table({ name: 'meta', public: true }, { key: t.string().primaryKey(), v: t.f64() });
-const pworld = table({ name: 'pworld', public: true }, { owner: t.string().primaryKey(), v: t.u32() });
 
-const spacetimedb = schema({ player, drill, depot, fleet, shiphp, invites, rock, npc, boss, meta, pworld });
+const spacetimedb = schema({ player, drill, depot, fleet, shiphp, invites, rock, npc, boss });
 export default spacetimedb;
-
-const WORLD_V = 2, OLD_C = 12_000, NEW_C = 15_000;
-const spread = (x: number) => x + Math.round(x / OLD_C) * (NEW_C - OLD_C); // same offset from its system, system moved out
-function worldReset(ctx: { db: any }) {
-  const m = ctx.db.meta.key.find('world');
-  if (m && m.v >= WORLD_V) return;
-  const npcs: string[] = [], bs: number[] = [];
-  for (const n of ctx.db.npc.iter()) npcs.push(n.id);
-  for (const b of ctx.db.boss.iter()) bs.push(b.id);
-  for (const id of npcs) ctx.db.npc.id.delete(id);
-  for (const id of bs) ctx.db.boss.id.delete(id);
-  if (m) ctx.db.meta.key.update({ key: 'world', v: WORLD_V });
-  else ctx.db.meta.insert({ key: 'world', v: WORLD_V });
-}
 
 const nowMs = (ctx: { timestamp: { microsSinceUnixEpoch: bigint } }) => Number(ctx.timestamp.microsSinceUnixEpoch / 1000n);
 const NAME_RE = /^[a-z0-9_-]{2,16}$/;
@@ -171,10 +153,7 @@ export const register = spacetimedb.reducer({ name: t.string() }, (ctx, { name }
   const hex = ctx.sender.toHexString();
   const mine = ctx.db.player.owner.find(hex);
   if (mine) {
-    const pw = ctx.db.pworld.owner.find(hex);
-    const moved = !pw && mine.spawned ? { px: spread(mine.px), py: spread(mine.py), pz: spread(mine.pz) } : {};
-    if (!pw) ctx.db.pworld.insert({ owner: hex, v: WORLD_V });
-    ctx.db.player.owner.update({ ...mine, ...moved, seen: nowMs(ctx) });
+    ctx.db.player.owner.update({ ...mine, seen: nowMs(ctx) });
     return;
   }
   const n = name.trim().toLowerCase();
@@ -185,7 +164,6 @@ export const register = spacetimedb.reducer({ name: t.string() }, (ctx, { name }
     px: 0, py: 0, pz: 0, qx: 0, qy: 0, qz: 0, qw: 1, vx: 0, vy: 0, vz: 0, spd: 0, vis: true, fire: false,
     seen: nowMs(ctx),
   });
-  if (!ctx.db.pworld.owner.find(hex)) ctx.db.pworld.insert({ owner: hex, v: WORLD_V });
 });
 
 type PlayerRow = Infer<typeof player.rowType>;
@@ -264,6 +242,8 @@ export const placedrill = spacetimedb.reducer(
     let mineHere = 0;
     for (const d of ctx.db.drill.iter()) if (d.sys === a.sys && d.planet === a.planet && d.owner === p.nick) mineHere++;
     if (mineHere >= 8) throw new SenderError('You already have 8 drills on this planet');
+    // each ore's drills unlock with a freighter of the ore before it (iron drills are always allowed)
+    if (a.k > 0 && !ownsFleet(ctx, p.nick, f => f.kind === 'f' && f.k === a.k - 1)) throw new SenderError('You need a freighter of the ore before this one first');
     ctx.db.drill.insert({
       id: 0, sys: a.sys, planet: a.planet, k: a.k, owner: p.nick,
       px: a.px, py: a.py, pz: a.pz, qx: a.qx, qy: a.qy, qz: a.qz, qw: a.qw,
@@ -297,17 +277,34 @@ export const depotadd = spacetimedb.reducer(
   }
 );
 
+type FleetRow = Infer<typeof fleet.rowType>;
+function ownsFleet(ctx: { db: any }, nick: string, ok: (f: FleetRow) => boolean) {
+  for (const f of ctx.db.fleet.iter() as Iterable<FleetRow>) if (f.owner === nick && ok(f)) return true;
+  return false;
+}
+
 // Freighters, haulers and escort fighters you own. They are remembered here and run while their owner is online.
+// Freighter: one per planet, and only where you have a drill of its ore. Hauler: one of each ore per solar system,
+// once you have a freighter of that ore there. Fighter: one for each hauler of its ore.
 export const buyfleet = spacetimedb.reducer(
-  { kind: t.string(), k: t.u32(), sys: t.string(), post: t.u32() },
-  (ctx, { kind, k, sys, post }) => {
+  { kind: t.string(), k: t.u32(), sys: t.string(), post: t.u32(), planet: t.u32() },
+  (ctx, { kind, k, sys, post, planet }) => {
     const p = me(ctx);
-    if (!['f', 'h', 'e'].includes(kind) || k > 4 || post > 3 || sys.length > 40) throw new SenderError('Bad ship');
-    let same = 0, haul = 0;
-    for (const f of ctx.db.fleet.iter()) if (f.owner === p.nick && f.k === k) { if (f.kind === kind) same++; if (f.kind === 'h') haul++; }
-    if (same >= 3) throw new SenderError('Fleet limit reached'); // per player: 3 of each kind for each ore
-    if (kind === 'e' && same >= haul) throw new SenderError('Each fighter escorts a hauler of its ore: buy that hauler first');
-    ctx.db.fleet.insert({ id: 0, owner: p.nick, kind, k, sys, post, earned: 0, trips: 0 });
+    if (!['f', 'h', 'e'].includes(kind) || k > 4 || post > 3 || planet > 12 || sys.length > 40) throw new SenderError('Bad ship');
+    if (kind === 'f') {
+      let drillHere = false;
+      for (const d of ctx.db.drill.iter()) if (d.owner === p.nick && d.sys === sys && d.planet === planet && d.k === k) { drillHere = true; break; }
+      if (!drillHere) throw new SenderError('Place a drill of that ore on the planet first');
+      if (ownsFleet(ctx, p.nick, f => f.kind === 'f' && f.sys === sys && f.planet === planet)) throw new SenderError('That planet already has your freighter');
+    } else if (kind === 'h') {
+      if (!ownsFleet(ctx, p.nick, f => f.kind === 'f' && f.k === k && f.sys === sys)) throw new SenderError('Buy a freighter of that ore in this system first');
+      if (ownsFleet(ctx, p.nick, f => f.kind === 'h' && f.k === k && f.sys === sys)) throw new SenderError('One hauler of each ore per solar system');
+    } else {
+      let fighters = 0, haul = 0;
+      for (const f of ctx.db.fleet.iter()) if (f.owner === p.nick && f.k === k) { if (f.kind === 'e') fighters++; if (f.kind === 'h') haul++; }
+      if (fighters >= haul) throw new SenderError('Each fighter escorts a hauler of its ore: buy that hauler first');
+    }
+    ctx.db.fleet.insert({ id: 0, owner: p.nick, kind, k, sys, post, planet: kind === 'f' ? planet : 0, earned: 0, trips: 0 });
   }
 );
 
@@ -361,7 +358,6 @@ export const npcspawn = spacetimedb.reducer({ data: t.string() }, (ctx, { data }
   if (data.length > 40000) throw new SenderError('Too much at once');
   const list = JSON.parse(data);
   if (!Array.isArray(list)) throw new SenderError('Bad spawn');
-  worldReset(ctx);
   const now = nowMs(ctx);
   for (const n of list.slice(0, 40)) {
     if (!Array.isArray(n)) continue;
@@ -493,8 +489,7 @@ export const bossspawn = spacetimedb.reducer(
     const p = me(ctx);
     if (a.tier > 4 || !fin(a.x, a.y, a.z) || a.data.length > 400) throw new SenderError('Bad boss');
     const now = nowMs(ctx);
-    worldReset(ctx);
-    bossTidy(ctx, now);
+      bossTidy(ctx, now);
     let alive = 0, last = 0;
     for (const b of ctx.db.boss.iter()) {
       last = Math.max(last, b.born);
