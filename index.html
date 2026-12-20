@@ -152,6 +152,93 @@ function finishListen(code,btn){
   listen=null;saveBinds();renderPause();
 }
 
+// ---- Sound: all synthesised in the browser, no files. Deep and soft on purpose: low pitches, lowpass filters,
+// gentle attacks, a little room. Starts on the first key, click or tap (browsers require one). ----
+const VOLS=[1,.6,.3,0],VOLN=['High','Medium','Low','Off'];
+let AC=null,sfxMaster=null,sfxBus=null,sfxWet=null,sfxNoise=null,sfxVolI=1,sfxLast={},eng=null,lzr=null,engThr=0,engBoost=0,laserState=0,boostWas=false,sunPulseT=0;
+try{const v=+localStorage.getItem('discflyer.vol');if(v>=0&&v<=3&&localStorage.getItem('discflyer.vol')!==null)sfxVolI=v}catch(e){}
+function audioInit(){
+  if(AC)return;const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)return;
+  try{AC=new Ctx()}catch(e){AC=null;return}
+  const comp=AC.createDynamicsCompressor();comp.threshold.value=-22;comp.ratio.value=3;comp.attack.value=.01;comp.release.value=.3;sfxMaster=comp;sfxMaster.connect(AC.destination); // the final mix
+  const tone=AC.createBiquadFilter();tone.type='lowpass';tone.frequency.value=3000;tone.Q.value=.4;tone.connect(comp);
+  sfxBus=AC.createGain();sfxBus.gain.value=VOLS[sfxVolI]*.8;sfxBus.connect(tone);
+  const rev=AC.createConvolver(),len=AC.sampleRate*1.8|0,ir=AC.createBuffer(2,len,AC.sampleRate); // a soft room tail
+  for(let c=0;c<2;c++){const d=ir.getChannelData(c);for(let i=0;i<len;i++){const t=i/len;d[i]=(Math.random()*2-1)*Math.pow(1-t,3.2)*.5}}
+  rev.buffer=ir;sfxWet=AC.createGain();sfxWet.gain.value=1;const rg=AC.createGain();rg.gain.value=.3;sfxWet.connect(rev);rev.connect(rg);rg.connect(sfxBus);
+  const nl=AC.sampleRate*2,nb=AC.createBuffer(1,nl,AC.sampleRate),nd=nb.getChannelData(0);let last=0; // brown noise: deeper than white
+  for(let i=0;i<nl;i++){last=(last+.02*(Math.random()*2-1))/1.02;nd[i]=last*3.5}
+  sfxNoise=nb;startLoops();
+}
+function audioWake(){audioInit();if(AC&&AC.state==='suspended')AC.resume()}
+addEventListener('pointerdown',audioWake);addEventListener('keydown',audioWake);addEventListener('touchstart',audioWake);
+function setVolume(i){sfxVolI=(i+4)%4;try{localStorage.setItem('discflyer.vol',String(sfxVolI))}catch(e){}if(sfxBus)sfxBus.gain.setTargetAtTime(VOLS[sfxVolI]*.8,AC.currentTime,.05);if(sfxVolI<3)setTimeout(()=>sfx.click(),30)}
+function sfxRoute(node,wet){node.connect(sfxBus);if(wet>0){const w=AC.createGain();w.gain.value=wet;node.connect(w);w.connect(sfxWet)}}
+const sfxOk=()=>AC&&AC.state==='running'&&sfxVolI<3;
+function lim(key,s){const t=performance.now();if(t-(sfxLast[key]||0)<s*1000)return false;sfxLast[key]=t;return true}
+function nearVol(p,max){if(!p)return 1;const d=p.distanceTo(pos);return d>=max?0:Math.pow(1-d/max,2)}
+// one note: pitch glides from f to f2, soft attack, exponential fade
+function tone(o){if(!sfxOk()||!(o.vol>0))return;const t=AC.currentTime+(o.at||0),a=o.a||.008,d=o.d||.3;
+  const os=AC.createOscillator(),g=AC.createGain();os.type=o.type||'sine';os.frequency.setValueAtTime(o.f,t);if(o.f2)os.frequency.exponentialRampToValueAtTime(o.f2,t+a+d);
+  g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(o.vol,t+a);g.gain.exponentialRampToValueAtTime(.0001,t+a+d);
+  let n=os;if(o.lp){const f=AC.createBiquadFilter();f.type='lowpass';f.frequency.value=o.lp;os.connect(f);n=f}
+  n.connect(g);sfxRoute(g,o.wet==null?.25:o.wet);os.start(t);os.stop(t+a+d+.05)}
+// a puff of filtered noise: the filter sweeps from lp to lp2
+function hiss(o){if(!sfxOk()||!(o.vol>0))return;const t=AC.currentTime+(o.at||0),a=o.a||.005,d=o.d||.3;
+  const s=AC.createBufferSource(),f=AC.createBiquadFilter(),g=AC.createGain();s.buffer=sfxNoise;s.loop=true;
+  f.type=o.band?'bandpass':'lowpass';f.Q.value=o.q||.7;f.frequency.setValueAtTime(o.lp||600,t);if(o.lp2)f.frequency.exponentialRampToValueAtTime(o.lp2,t+a+d);
+  g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(o.vol,t+a);g.gain.exponentialRampToValueAtTime(.0001,t+a+d);
+  s.connect(f);f.connect(g);sfxRoute(g,o.wet==null?.3:o.wet);s.start(t,Math.random()*1.5);s.stop(t+a+d+.05)}
+const sfx={
+  shot(v=1){tone({f:170,f2:70,d:.12,vol:.1*v,wet:.15});hiss({lp:700,lp2:200,d:.07,vol:.05*v,wet:.1})},
+  rockHit(){if(!lim('rh',.05))return;hiss({lp:900,lp2:250,d:.12,vol:.2});tone({f:130,f2:62,d:.1,vol:.1,type:'triangle'})},
+  rockBreak(mined,v=1){hiss({lp:700,lp2:120,d:.55,vol:.24*v});tone({f:85,f2:38,d:.5,vol:.18*v});
+    if(mined){tone({f:220,d:.5,vol:.05*v,type:'triangle',at:.05,wet:.45});tone({f:330,d:.6,vol:.035*v,type:'triangle',at:.11,wet:.45})}},
+  ore(){if(lim('ore',.16))tone({f:247,f2:233,d:.09,vol:.04,type:'triangle',wet:.3})},
+  shipHit(){if(!lim('sh',.05))return;tone({f:140,f2:55,d:.16,vol:.11,type:'triangle',lp:700});hiss({lp:1100,lp2:300,d:.09,vol:.08})},
+  boom(size,p){const v=nearVol(p,size>1.5?6000:4000);if(!(v>0))return;
+    hiss({lp:520*size,lp2:70,a:.01,d:1.1*size,vol:.5*v,wet:.5});tone({f:68,f2:26,a:.01,d:1.3*size,vol:.4*v,wet:.4});tone({f:150,f2:45,d:.5,vol:.2*v,type:'triangle',lp:450})},
+  hurt(){hiss({lp:650,lp2:120,d:.38,vol:.32});tone({f:92,f2:34,d:.34,vol:.28})},
+  turret(p){const v=nearVol(p,1400);if(v>0)tone({f:105,f2:52,d:.26,vol:.12*v,type:'triangle',lp:500})},
+  remoteShot(p){const v=nearVol(p,900);if(v>.02)sfx.shot(v*.6)},
+  land(){tone({f:68,f2:42,d:.38,vol:.24});hiss({lp:320,lp2:90,d:.28,vol:.16})},
+  liftoff(){hiss({lp:180,lp2:900,a:.15,d:.5,vol:.11});tone({f:50,f2:75,a:.1,d:.5,vol:.1})},
+  bounce(imp){if(lim('bn',.15)){const v=Math.min(1,imp/40);hiss({lp:420,lp2:100,d:.22,vol:.28*v});tone({f:78,f2:46,d:.2,vol:.22*v})}},
+  magnet(){if(lim('mg',2))tone({f:55,f2:82,a:.2,d:.6,vol:.08,wet:.4})},
+  coin(){if(lim('coin',.06)){tone({f:294,d:.22,vol:.07,type:'triangle',wet:.35});tone({f:440,d:.25,vol:.025,type:'sine',at:.02,wet:.35})}},
+  buy(){tone({f:330,d:.16,vol:.065,type:'triangle',wet:.35});tone({f:247,d:.3,vol:.075,type:'triangle',at:.08,wet:.4})},
+  click(){if(lim('ck',.03))tone({f:220,f2:200,d:.05,vol:.065,type:'triangle',wet:.1})},
+  open(){tone({f:196,f2:262,a:.02,d:.14,vol:.065,wet:.3})},
+  close(){tone({f:262,f2:196,a:.02,d:.14,vol:.06,wet:.3})},
+  view(){hiss({lp:500,lp2:150,d:.08,vol:.07,wet:.1});tone({f:150,f2:95,d:.1,vol:.06})},
+  drill(){tone({f:62,f2:40,d:.32,vol:.24});tone({f:80,f2:160,a:.05,d:.6,vol:.05,type:'sawtooth',lp:320,at:.15})},
+  collect(){[220,277,330].forEach((f,k)=>tone({f,d:.22,vol:.055,type:'triangle',at:k*.07,wet:.4}))},
+  chime(){if(lim('chime',1)){tone({f:262,d:.3,vol:.045,type:'triangle',wet:.5});tone({f:392,d:.45,vol:.03,type:'triangle',at:.1,wet:.5})}},
+  boost(){hiss({lp:140,lp2:1100,a:.25,d:.9,vol:.14,wet:.4});tone({f:52,f2:104,a:.3,d:1,vol:.12,wet:.3})},
+  death(){hiss({lp:900,lp2:50,a:.02,d:3,vol:.55,wet:.6});tone({f:52,f2:20,a:.02,d:3.2,vol:.5,wet:.5});tone({f:104,f2:30,d:1.2,vol:.2,type:'triangle',lp:350})},
+  respawn(){tone({f:110,f2:220,a:.6,d:1.2,vol:.07,wet:.6});tone({f:165,f2:330,a:.7,d:1.2,vol:.04,wet:.6})},
+};
+function loopOsc(type,f,dest){const o=AC.createOscillator();o.type=type;o.frequency.value=f;o.connect(dest);o.start();return o}
+function startLoops(){ // engine hum and mining laser run all the time; their volume follows what you are doing
+  const ef=AC.createBiquadFilter();ef.type='lowpass';ef.frequency.value=180;ef.Q.value=1.2;const eg=AC.createGain();eg.gain.value=0;ef.connect(eg);sfxRoute(eg,.15);
+  const sub=AC.createGain();sub.gain.value=.6;sub.connect(eg);
+  const air=AC.createBufferSource(),af=AC.createBiquadFilter(),ag=AC.createGain();air.buffer=sfxNoise;air.loop=true;af.type='lowpass';af.frequency.value=200;ag.gain.value=0;air.connect(af);af.connect(ag);sfxRoute(ag,.2);air.start();
+  eng={f:ef,g:eg,ag,af,o:[loopOsc('sawtooth',41,ef),loopOsc('sawtooth',41.6,ef),loopOsc('sine',41,sub)]};
+  const lf=AC.createBiquadFilter();lf.type='lowpass';lf.frequency.value=600;lf.Q.value=3;const am=AC.createGain();am.gain.value=.65;const lg=AC.createGain();lg.gain.value=0;
+  lf.connect(am);am.connect(lg);sfxRoute(lg,.3);const trem=AC.createGain();trem.gain.value=.35;trem.connect(am.gain);const lfo=loopOsc('sine',7,trem); // a slow wobble
+  lzr={f:lf,g:lg,lfo,o:[loopOsc('sawtooth',98,lf),loopOsc('sawtooth',147.5,lf)]};
+}
+function audioFrame(dt){ // called every frame from the game loop
+  if(!AC||!eng)return;const t=AC.currentTime,on=!(dying>0)&&!paused;
+  const th=on?engThr:0,sp=on?Math.min(speed,700):0,bo=on?engBoost:0;
+  const f0=44+sp*.03+th*6+bo*10;eng.o[0].frequency.setTargetAtTime(f0,t,.2);eng.o[1].frequency.setTargetAtTime(f0*1.014,t,.2);eng.o[2].frequency.setTargetAtTime(f0,t,.2);
+  eng.f.frequency.setTargetAtTime(210+th*260+sp*.35+bo*300,t,.15);
+  eng.g.gain.setTargetAtTime(on?.05+th*.07+bo*.05:(dying>0?0:.025),t,.25);
+  eng.af.frequency.setTargetAtTime(160+sp*1.1+bo*500,t,.2);eng.ag.gain.setTargetAtTime(on?Math.min(.09,sp*.00012+th*.02+bo*.05):0,t,.3);
+  const ls=on?laserState:0;lzr.g.gain.setTargetAtTime(ls?(ls===2?.06:.035):0,t,.04);lzr.f.frequency.setTargetAtTime(ls===2?950:520,t,.08);
+  if(on&&engBoost>.5&&!boostWas)sfx.boost();boostWas=on&&engBoost>.5;
+  sunPulseT-=dt;if(on&&sunNear()&&sunPulseT<=0){sunPulseT=1.1;tone({f:82,f2:78,a:.04,d:.4,vol:.1,wet:.4})}
+}
 // ---- Materials / inventory ----
 const MATS=[
   {n:'Iron',c:0x9aa4b0,w:40,e:0},
@@ -193,7 +280,7 @@ function setHud(m){
   document.body.classList.toggle('hm1',m===1);document.body.classList.toggle('hm2',m===2);
   if(invOpen)renderInv();
 }
-function toggleInv(){setHud((hudMode+1)%3)}
+function toggleInv(){sfx.click();setHud((hudMode+1)%3)}
 const price=(st,k)=>Math.round(BASE[k]*(st.merchant?st.buyMult[k]:st.mult[k]));
 function renderDrillShop(){
   const st=curSt;
@@ -211,9 +298,9 @@ function buyDrill(k){
   if(tradeTab===2){buyShip(k);return}
   if(curSt.merchant){ // on a merchant the buy tab purchases ore from its hold, 5 at a time
     const p=Math.round(BASE[k]*curSt.sellMult[k]),n=Math.min(5,curSt.stock[k],CAP-cargo(),Math.floor(credits/p));
-    if(n<=0)return;credits-=n*p;curSt.stock[k]-=n;addInv(k,n);if(stOn()&&curSt.id)stCall('npctrade',[curSt.id,k,-n]).catch(()=>{});return;
+    if(n<=0)return;credits-=n*p;curSt.stock[k]-=n;addInv(k,n);sfx.buy();if(stOn()&&curSt.id)stCall('npctrade',[curSt.id,k,-n]).catch(()=>{});return;
   }
-  const c=drillCost(k);if(credits>=c){credits-=c;drillInv[k]++;refreshUI()}}
+  const c=drillCost(k);if(credits>=c){credits-=c;drillInv[k]++;sfx.buy();refreshUI()}}
 function renderTrade(){
   if(curSt.merchant){renderMerchant();return}
   if(tradeTab===2){renderShipShop();return}
@@ -251,15 +338,15 @@ function renderStockpile(){
 function openTrade(){
   if(!dockSt||tradeOpen)return;
   if(invOpen)setHud(0);
-  tradeOpen=true;curSt=dockSt;selK=0;sellT=.4;tradeTab=0;
+  tradeOpen=true;curSt=dockSt;selK=0;sellT=.4;tradeTab=0;sfx.open();
   tradeEl.style.display='block';beam.visible=false;tgtEl.style.display='none';dockEl.style.display='none';renderTrade();
 }
-function closeTrade(){tradeOpen=false;tradeEl.style.display='none'}
-function selMove(d){selK=(selK+d+MATS.length)%MATS.length;renderTrade()}
+function closeTrade(){if(tradeOpen)sfx.close();tradeOpen=false;tradeEl.style.display='none'}
+function selMove(d){selK=(selK+d+MATS.length)%MATS.length;sfx.click();renderTrade()}
 function sell(n){
   const k=selK;let c=Math.min(n,inv[k]);
   if(curSt.merchant)c=Math.min(c,MER_CAP-curSt.stock.reduce((a,b)=>a+b,0)); // merchants only have so much hold space
-  if(c<=0)return;credits+=c*price(curSt,k);inv[k]-=c;if(curSt.merchant){curSt.stock[k]+=c;if(stOn()&&curSt.id)stCall('npctrade',[curSt.id,k,c]).catch(()=>{})}else depoAdd(curSt.def,'player',k,c);refreshUI();
+  if(c<=0)return;credits+=c*price(curSt,k);inv[k]-=c;sfx.coin();if(curSt.merchant){curSt.stock[k]+=c;if(stOn()&&curSt.id)stCall('npctrade',[curSt.id,k,c]).catch(()=>{})}else depoAdd(curSt.def,'player',k,c);refreshUI();
 }
 function pickMat(){let r=Math.random()*100;for(let k=0;k<MATS.length;k++){r-=MATS[k].w;if(r<=0)return k}return 0}
 
@@ -808,6 +895,7 @@ const INFO=()=>`<h3>Controls</h3><p>Change keys and buttons in Paused \u2192 Con
 <h3>Keyboard</h3><p><b>${kn(B.gas.k)}</b> gas · <b>${kn(B.back.k)}</b> reverse · <b>${kn(B.up.k)}</b> up · <b>${kn(B.down.k)}</b> down · <b>${kn(B.pull.k)}/${kn(B.dive.k)}/${kn(B.turnL.k)}/${kn(B.turnR.k)}</b> pull up / dive / turn left / turn right · <b>${kn(B.rollL.k)}/${kn(B.rollR.k)}</b> roll · <b>${kn(B.lookU.k)}${kn(B.lookD.k)}${kn(B.lookL.k)}${kn(B.lookR.k)}</b> look</p>
 <p><b>${kn(B.fire.k)}</b> bullets · <b>${kn(B.laser.k)}</b> mining laser · <b>${kn(B.boost.k)}</b> hyperdrive · <b>${kn(B.hud.k)}</b> cycle HUD view · <b>${kn(B.trade.k)}</b> trade · <b>Esc</b> or <b>P</b> pause</p>
 <h3>Cockpit view</h3><p>Press <b>${lbl('view')}</b> (or pick View in the pause menu) to sit inside the ship. You look out through the canopy over the hull, with no crosshair: aim with the nose. The dashboard carries the HUD: cargo and credits on the left, a 3D compass, the speed dial with heading and what you are mining in the middle, the nearest contact, and your status on the right. The throttle lever moves with your thrust. The look controls turn your head. Press it again for the chase camera.</p>
+<h3>Sound</h3><p>Engine, weapons, mining, landings, trading and explosions all have sound. It starts after your first key press, click or tap. Pick <b>Sound</b> in the pause menu to choose High, Medium, Low or Off.</p>
 <h3>HUD views</h3><p>${lbl('hud')} cycles three views. <b>1</b> blank. <b>2</b> inventory box with cargo and credits, orbit lines, system, trade post and planet markers, plus a 3D compass and a viewer for the nearest trade post, which blinks on the compass. <b>3</b> flight view: transparent speed dial with peak marker, bot name tags, 3D compass (N, E, S, W, sun and nearest trade post), a viewer for the nearest miner, which blinks on the compass, plus the mining target readout and trade and landing prompts.</p>
 <h3>Mining and trading</h3><p>Aim at a sphere and hold the laser to mine it. You start with an iron-only laser: buy an upgrade for each other ore on the fifth trade tab. The beam shows the colour of the ore it is cutting, or your most valuable ore when it is not on a rock. Bullets only chip rocks and give no ore. Cargo holds 120 units. Fly into a trade post (within about 48 units) and open trade to sell ore. The game keeps running while you trade, so stay close: drift more than about 70 units from the post and the panel closes. Prices differ between posts, so haul ore to where it pays best.</p>
 <h3>Solar systems</h3><p>Each sun has planets on their own orbits, all within a band around one shared plane. Planets can have up to four moons depending on their size, and moons orbit their planet. Orbit lines show for the nearest system only. Asteroid belts, debris fields and rock rings are rich in different ores.</p>
@@ -823,9 +911,9 @@ const INFO=()=>`<h3>Controls</h3><p>Change keys and buttons in Paused \u2192 Con
 <h3>Suns</h3><p>Suns pull hard as you get close, and touching one destroys your ship. You watch the explosion, then respawn next to the nearest trade post with an empty hold and 30% fewer credits. Your drills and freighters are not affected.</p>`;
 function pItems(){
   if(pview==='info')return[['Back',()=>{pview='menu';psel=2}]];
-  if(pview==='quit')return[['Cancel',()=>{pview='menu';psel=4}],['Quit game',doQuit]];
+  if(pview==='quit')return[['Cancel',()=>{pview='menu';psel=5}],['Quit game',doQuit]];
   if(pview==='controls')return ACT.map((a,n)=>['<span>'+a[1]+'</span><em>'+(listen===n?'press a key'+(DEF[a[0]].g!=null?' or button':'')+'\u2026':bindTxt(a[0]))+'</em>',()=>{listen=n}]).concat([['Reset to defaults',resetBinds],['Back',()=>{pview='menu';psel=1}]]);
-  return[['Resume',togglePause],['Controls',()=>{pview='controls';psel=0}],['Info',()=>{pview='info';psel=0}],['View \u00b7 '+(fpView?'Cockpit':'Chase'),()=>setView(!fpView)],['Quit',()=>{pview='quit';psel=0}]];
+  return[['Resume',togglePause],['Controls',()=>{pview='controls';psel=0}],['Info',()=>{pview='info';psel=0}],['View \u00b7 '+(fpView?'Cockpit':'Chase'),()=>setView(!fpView)],['Sound \u00b7 '+VOLN[sfxVolI],()=>{audioWake();setVolume(sfxVolI+1)}],['Quit',()=>{pview='quit';psel=0}]];
 }
 function renderPause(){
   const it=pItems();
@@ -837,15 +925,15 @@ function renderPause(){
   if(pview==='controls'){const e=pbody.querySelector('.pb.sel');if(e)e.scrollIntoView({block:'nearest'})}
 }
 function togglePause(){
-  paused=!paused;pview='menu';psel=0;listen=null;pauseEl.style.display=paused?'flex':'none';
+  paused=!paused;pview='menu';psel=0;listen=null;pauseEl.style.display=paused?'flex':'none';paused?sfx.open():sfx.close();
   if(paused){beam.visible=false;renderPause()}
 }
-function pauseAct(k){const it=pItems();psel=k;it[k][1]();if(paused)renderPause()}
+function pauseAct(k){sfx.click();const it=pItems();psel=k;it[k][1]();if(paused)renderPause()}
 function pauseMove(d){
   if(pview==='info'){const e=document.getElementById('pinfo');if(e)e.scrollTop+=d*90;return}
-  const n=pItems().length;psel=(psel+d+n)%n;renderPause();
+  const n=pItems().length;psel=(psel+d+n)%n;sfx.click();renderPause();
 }
-function pauseBack(){if(pview==='menu')togglePause();else{psel=pview==='quit'?4:pview==='controls'?1:2;pview='menu';renderPause()}}
+function pauseBack(){if(pview==='menu')togglePause();else{psel=pview==='quit'?5:pview==='controls'?1:2;pview='menu';renderPause()}}
 function pauseNav(inp,P){
   if(inp.dUp&&!P.dUp)pauseMove(-1);
   if(inp.dDown&&!P.dDown)pauseMove(1);
@@ -885,10 +973,10 @@ const tgtEl=document.getElementById('tgt');
 function giveYield(c){
   const u=c.userData,pf=Math.min(1,(u.pd||0)/u.hp0);
   const owed=u.hp<=0?Math.round(u.total*pf):Math.min(u.total,Math.floor(u.total*pf));
-  const add=Math.min(owed-u.given,CAP-cargo());if(add>0){addInv(u.k,add);u.given+=add}
+  const add=Math.min(owed-u.given,CAP-cargo());if(add>0){addInv(u.k,add);u.given+=add;sfx.ore()}
 }
 function breakCube(c,mined){
-  const u=c.userData,col=MATS[u.k].c;if(mined)spheresMined++;
+  const u=c.userData,col=MATS[u.k].c;if(mined)spheresMined++;sfx.rockBreak(mined,nearVol(c.position,1500));
   burst(c.position,0xffffff,8,40,c.scale.x*.12);
   burst(c.position,col,mined?22:12,mined?70:50,Math.max(.6,u.s*.14));
   initAsteroid(c,u.belt,u.id,u.gen+1);
@@ -923,7 +1011,7 @@ const BOT_NAMES=['Rook','Juno','Pike','Vega','Mox','Tarn','Ibex','Orla','Kestrel
 const BOT_COLS=[0xff6b6b,0x7ae582,0xffd166,0xb388ff,0xf78c6b,0x6bd5ff,0xff8fd8,0xc6ff6b];
 const bots=[],BOT_HP=40,BOT_HIT=4,BOT_BONUS=50;
 function hitBot(b,pt){
-  burst(pt,0xffffff,8,60,1.3);burst(pt,b.col,6,50,1.1);shake=Math.min(.6,shake+.15);
+  burst(pt,0xffffff,8,60,1.3);burst(pt,b.col,6,50,1.1);shake=Math.min(.6,shake+.15);sfx.shipHit();
   if(stOn()&&b.id){npcHit(b.id,BOT_HIT);return} // online the database keeps its hull, so every player's shots count
   b.hp-=BOT_HIT;if(b.hp<=0)killBot(b);
 }
@@ -931,7 +1019,7 @@ function killBot(b){ // player takes the bot's cargo (random ore mix, up to free
   const gp=b.g.position,take=Math.min(Math.floor(b.cargo),CAP-cargo()),got=MATS.map(()=>0);
   for(let n=0;n<take;n++)got[pickMat()]++;
   got.forEach((c,k)=>addInv(k,c));credits+=BOT_BONUS;refreshUI();
-  burst(gp,0xffffff,14,60,1.6);burst(gp,b.col,26,90,1.8);shake=.6;
+  burst(gp,0xffffff,14,60,1.6);burst(gp,b.col,26,90,1.8);shake=.6;sfx.boom(1,gp);sfx.coin();
   b.dead=true;b.rt=4;b.g.visible=false;b.beam.visible=false;b.el.style.display='none';
   b.cargo=0;b.ore.fill(0);b.docked=false;b.target=null;b.tud=null;b.state='roam';b.speed=0;
 }
@@ -1191,7 +1279,7 @@ function freeMerchantMesh(m){
 function hitMerchant(m,pt){
   if(m.dead)return;
   m.alert=14;if(m.state==='dock')m.wait=Math.min(m.wait,1.5);
-  burst(pt,0xffffff,6,60,1.4);burst(pt,m.col,4,50,1.2);shake=Math.min(.6,shake+.1);
+  burst(pt,0xffffff,6,60,1.4);burst(pt,m.col,4,50,1.2);shake=Math.min(.6,shake+.1);sfx.shipHit();
   if(tradeOpen&&curSt===m)closeTrade();
   if(stOn()&&m.id){npcHit(m.id,BOT_HIT);return} // online the database keeps its hull
   m.hp-=BOT_HIT;if(m.hp<=0)killMerchant(m);
@@ -1200,7 +1288,7 @@ function killMerchant(m){ // loot: what they were hauling (up to free hold space
   let left=Math.min(m.stock.reduce((a,b)=>a+b,0),CAP-cargo());
   for(let k=0;k<MATS.length&&left>0;k++){const n=Math.min(m.stock[k],left);left-=n;addInv(k,n)}
   credits+=MER_BONUS;refreshUI();
-  burst(m.p,0xffffff,40,140,4);burst(m.p,m.col,50,170,4);burst(m.p,0xffb347,30,110,3);shake=1;
+  burst(m.p,0xffffff,40,140,4);burst(m.p,m.col,50,170,4);burst(m.p,0xffb347,30,110,3);shake=1;sfx.boom(2,m.p);sfx.coin();
   m.dead=true;m.rt=60;m.stock=MATS.map(()=>0);freeMerchantMesh(m);m.mk.style.display='none';
 }
 function updateMerchants(dt){
@@ -1250,7 +1338,7 @@ function updateMerchants(dt){
     if(m.alert>0&&dpl<1200){ // attacked haulers shoot back with deck turrets
       m.fireT-=dt;
       if(m.fireT<=0){
-        m.fireT=1.0;const o=m.p.clone().add(new V3(0,9,0)),dir=pos.clone().addScaledVector(vel,.4).sub(o).normalize();
+        m.fireT=1.0;sfx.turret(m.p);const o=m.p.clone().add(new V3(0,9,0)),dir=pos.clone().addScaledVector(vel,.4).sub(o).normalize();
         const b=new THREE.Mesh(mbGeo,mbMat);b.position.copy(o);b.quaternion.setFromUnitVectors(new V3(0,0,-1),dir);
         b.userData={v:dir.multiplyScalar(300),life:2.5};scene.add(b);mbolts.push(b);
       }
@@ -1259,7 +1347,7 @@ function updateMerchants(dt){
   for(let n=mbolts.length-1;n>=0;n--){
     const b=mbolts[n],u=b.userData;b.position.addScaledVector(u.v,dt);u.life-=dt;
     if(b.position.distanceTo(pos)<7){
-      shake=Math.min(1,shake+.55);credits=Math.max(0,credits-8);bump.addScaledVector(u.v.clone().normalize(),5);burst(b.position,0xff4d4d,10,60,1.2);refreshUI();u.life=0;
+      shake=Math.min(1,shake+.55);sfx.hurt();credits=Math.max(0,credits-8);bump.addScaledVector(u.v.clone().normalize(),5);burst(b.position,0xff4d4d,10,60,1.2);refreshUI();u.life=0;
     }
     if(u.life<=0){scene.remove(b);mbolts.splice(n,1)}
   }
@@ -1291,7 +1379,7 @@ const shipCost=k=>Math.round(BASE[k]*400*Math.pow(1.6,shipCount(k))); // 400x th
 const ftoast=document.createElement('div');ftoast.className='hud';
 ftoast.style.cssText='left:50%;bottom:calc(150px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:none;z-index:12;text-align:center';
 document.body.appendChild(ftoast);
-function fleetToast(t){ftoast.textContent=t;ftoast.style.display='block';ftoastT=5}
+function fleetToast(t){sfx.chime();ftoast.textContent=t;ftoast.style.display='block';ftoastT=5}
 const fa=new V3(),fb=new V3(),fn=new V3(),fdir=new V3();
 function siteFor(pl,d,sys,outW,outN){ // a landing spot on the planet surface, 9 units beside the drill
   const nl=d.pos.clone().normalize(),t=new V3().crossVectors(nl,UPV);if(t.lengthSq()<1e-4)t.set(1,0,0);t.normalize();
@@ -1400,7 +1488,7 @@ function updateFleet(dt){
 function buyShip(k){
   if(!curSt||curSt.merchant||shipCount(k)>=SHIP_MAX)return;
   const c=shipCost(k),si=curSt.sys.stObjs.indexOf(curSt);if(credits<c||si<0)return;
-  credits-=c;
+  credits-=c;sfx.buy();
   const s={name:MATS[k].n+' Freighter '+roman(shipCount(k)+1),k,col:MATS[k].c,p:new V3(),q:new Q(),speed:0,state:'dock',wait:3,post:{sys:curSt.sys,k:si},tgt:null,cargo:MATS.map(()=>0),earned:0,
     dockOff:new V3(rnd(-1,1),rnd(-.3,.3),rnd(-1,1)).normalize().multiplyScalar(45),mesh:null,el:null,mk:mkMarker(MATS[k].c,true)};
   stationPos(s.post.sys,si,s.p);s.p.add(s.dockOff);fleet.push(s);fleetBought(s,'f');
@@ -1481,7 +1569,7 @@ function updateHaulers(dt){
 function buyHauler(k){
   if(!curSt||curSt.merchant||haulCount(k)>=HAUL_MAX)return;
   const c=haulCost(k),si=curSt.sys.stObjs.indexOf(curSt);if(credits<c||si<0)return;
-  credits-=c;
+  credits-=c;sfx.buy();
   const h={name:MATS[k].n+' Hauler '+roman(haulCount(k)+1),k,col:MATS[k].c,home:{sys:curSt.sys,k:si},dest:null,p:new V3(),q:new Q(),speed:0,state:'load',wait:3,cargo:MATS.map(()=>0),earned:0,trips:0,
     dockOff:new V3(rnd(-1,1),rnd(-.3,.3),rnd(-1,1)).normalize().multiplyScalar(70),mesh:null,el:null,mk:mkMarker(MATS[k].c,true)};
   stationPos(curSt.sys,si,h.p);h.p.add(h.dockOff);haulers.push(h);fleetBought(h,'h');
@@ -1498,7 +1586,7 @@ function renderHaulShop(){
   h+='<div class="foot"><span>A / Space / X / Enter buy \u00b7 LB/RB or \u2190/\u2192 switch tab \u00b7 B / '+kn(B.trade.k)+' close<br>It works out of the post where you buy it: it loads up to '+HAUL_CAP+' of its own ore from that post\u2019s inventory, sails to the nearest other solar system, sells at the best-paying post there (you get the credits), flies back and repeats.</span></div>';
   tradeEl.innerHTML=h;
 }
-function buyLaser(k){if(laserOwned[k]||credits<laserCost(k))return;credits-=laserCost(k);laserOwned[k]=true;refreshUI()}
+function buyLaser(k){if(laserOwned[k]||credits<laserCost(k))return;credits-=laserCost(k);laserOwned[k]=true;sfx.buy();refreshUI()}
 function renderLaserShop(){
   let h='<h2>'+curSt.name+' \u00b7 Mining laser upgrades</h2>';
   MATS.forEach((m,k)=>{
@@ -1508,7 +1596,7 @@ function renderLaserShop(){
   h+='<div class="foot"><span>A / Space / X / Enter buy \u00b7 LB/RB or \u2190/\u2192 switch tab \u00b7 B / '+kn(B.trade.k)+' close<br>Your laser can only mine ores you own an upgrade for. The beam takes the colour of the ore it is cutting, and shows your most valuable ore when it is not on a rock.</span></div>';
   tradeEl.innerHTML=h;
 }
-function cycleTab(d){const n=curSt&&curSt.merchant?2:6;tradeTab=(tradeTab+d+n)%n;selK=0;renderTrade()}
+function cycleTab(d){const n=curSt&&curSt.merchant?2:6;tradeTab=(tradeTab+d+n)%n;selK=0;sfx.click();renderTrade()}
 
 const fmt=d=>d>1000?(d/1000).toFixed(1)+'km':Math.round(d)+'m';
 function marker(el,wp,text,dist,maxD){
@@ -1552,7 +1640,7 @@ function landInteract(){
     if(n<=0){note('Cargo full');return}
     addInv(d.k,n);d.t0=Math.max(d.t0,time-DRILL_CAP*DRILL_T)+n*DRILL_T;
     if(d.id!=null&&stOn()){d.hold=time+3;stCall('collectdrill',[d.id,srvNow()-(time-d.t0)]).catch(e=>note('Could not save: '+e.message))}
-    burst(landed.mesh.localToWorld(d.pos.clone()),MATS[d.k].c,16,45,1);note('Collected '+n+' '+MATS[d.k].n);return;
+    sfx.collect();burst(landed.mesh.localToWorld(d.pos.clone()),MATS[d.k].c,16,45,1);note('Collected '+n+' '+MATS[d.k].n);return;
   }
   const k=pl.res;
   if(drillInv[k]<=0){note('You need a '+MATS[k].n+' drill \u00b7 buy one at a trade post');return}
@@ -1565,11 +1653,11 @@ function landInteract(){
     const sys=loaded.find(sy=>sy.planets.includes(pl));if(!sys||placingDrill)return;
     placingDrill=true;drillInv[k]--;refreshUI();
     stCall('placedrill',[sys.key,sys.planets.indexOf(pl),k,ppos.x,ppos.y,ppos.z,quat.x,quat.y,quat.z,quat.w]).then(()=>stSlow()).catch(e=>{drillInv[k]++;refreshUI();note('Could not place drill: '+e.message)}).finally(()=>{placingDrill=false});
-    burst(landed.mesh.localToWorld(ppos.clone()),MATS[k].c,18,50,1.1);note('Placed '+MATS[k].n+' drill');return;
+    sfx.drill();burst(landed.mesh.localToWorld(ppos.clone()),MATS[k].c,18,50,1.1);note('Placed '+MATS[k].n+' drill');return;
   }
   drillInv[k]--;
   const d2={k,pos:ppos,quat,t0:time};pl.drills.push(d2);attachDrill(pl,d2);
-  burst(landed.mesh.localToWorld(ppos.clone()),MATS[k].c,18,50,1.1);note('Placed '+MATS[k].n+' drill');refreshUI();
+  sfx.drill();burst(landed.mesh.localToWorld(ppos.clone()),MATS[k].c,18,50,1.1);note('Placed '+MATS[k].n+' drill');refreshUI();
 }
 function interact(){if(tradeOpen){closeTrade();return}if(landed){landInteract();return}openTrade()}
 
@@ -1611,7 +1699,7 @@ function landedStep(dt,i,r){
   else if(landed.armed&&want>.3){
     nn.copy(pos).sub(b.position).normalize();
     vel.copy(b.userData.bv).addScaledVector(nn,10);noMag=1;landHint='';
-    burst(pos,0xcfc8bd,10,30,.8);landed=null;
+    burst(pos,0xcfc8bd,10,30,.8);landed=null;sfx.liftoff();
   }
 }
 function contactPass(dt,upv){
@@ -1627,7 +1715,7 @@ function contactPass(dt,upv){
     const rs=rel.length(),vn=rel.dot(nn),tilt=upv.dot(nn),gap=dist-(rad+LAND_H);
     const ok=!noLand&&noMag<=0&&tilt>(ud.mag?.7:.85)&&rs<(ud.mag?130:90)&&vn<12;
     if(dist<rad+MAGNET&&ok){                   // landing magnet
-      ud.mag=true;landHint='Landing magnet engaged';
+      if(!ud.mag)sfx.magnet();ud.mag=true;landHint='Landing magnet engaged';
       pos.addScaledVector(nn,-Math.min(gap,(5+gap*2.2)*dt));
       pos.addScaledVector(bv,dt*clamp(1-gap/MAGNET,0,1));
       qa.copy(q).premultiply(qr.setFromUnitVectors(upv,nn));q.slerp(qa,1-Math.exp(-dt*4));
@@ -1636,7 +1724,7 @@ function contactPass(dt,upv){
         pos.copy(bp).addScaledVector(nn,rad+LAND_H);
         qi.copy(mesh.quaternion).invert();
         landed.lp.copy(pos).sub(bp).applyQuaternion(qi);landed.lq.copy(qi).multiply(q);
-        vel.set(0,0,0);bump.set(0,0,0);burst(pos,0xcfc8bd,12,25,.9);
+        vel.set(0,0,0);bump.set(0,0,0);burst(pos,0xcfc8bd,12,25,.9);sfx.land();
       }
       return;
     }
@@ -1646,7 +1734,7 @@ function contactPass(dt,upv){
       pos.copy(bp).addScaledVector(nn,rad+HIT);
       if(vn<0){
         const imp=-vn;vel.addScaledVector(nn,imp);
-        if(imp>6){
+        if(imp>6){sfx.bounce(imp);
           bump.addScaledVector(nn,Math.min(30,imp*.35+4));
           tmp.setFromAxisAngle(rv.set(rnd(-1,1),rnd(-.3,.3),rnd(-1,1)).normalize(),Math.min(.3,imp*.004));q.multiply(tmp);
           if(imp>15)burst(cc.copy(pos).addScaledVector(nn,-HIT),0xe6dccb,6,40,.8);
@@ -1671,7 +1759,7 @@ function debris(p,n){
   }
 }
 function startDeath(name){
-  dying=DEATH_T;deathPull=0;deathSun=name;deathPos.copy(pos);deathFlags=[false,false,false];
+  sfx.death();dying=DEATH_T;deathPull=0;deathSun=name;deathPos.copy(pos);deathFlags=[false,false,false];
   if(tradeOpen)closeTrade();landed=null;carrySt=null;
   vel.set(0,0,0);bump.set(0,0,0);disc.visible=false;shake=1;
   fball=new THREE.Mesh(new THREE.SphereGeometry(1,28,18),new THREE.MeshBasicMaterial({color:0xfff2b0,transparent:true,opacity:1,fog:false,blending:THREE.AdditiveBlending,depthWrite:false}));
@@ -1691,7 +1779,7 @@ function respawnPlayer(){
   vel.set(0,0,0);bump.set(0,0,0);noMag=1;landed=null;disc.visible=true;deathPull=0;
   scene.remove(fball);fball.geometry.dispose();fball.material.dispose();fball=null;
   scene.remove(shock);shock.geometry.dispose();shock.material.dispose();shock=null;
-  dying=0;reFade=.9;deathEl.style.background='#000';deathEl.style.opacity='1';
+  dying=0;reFade=.9;deathEl.style.background='#000';deathEl.style.opacity='1';sfx.respawn();
   refreshUI();
   fleetToast('Lost in the sun of '+deathSun+' \u00b7 cargo destroyed \u00b7 \u2212'+lost+' credits'+(best?' \u00b7 respawned at '+best.name:''));
 }
@@ -1852,7 +1940,7 @@ let fpView=false,hudState='IDLE',fpAim=null,fpThrottle=0,fpConTxt='No contact in
 try{fpView=localStorage.getItem('discflyer.view')==='cockpit'}catch(e){}
 const fpOn=()=>fpView&&!(dying>0); // the death sequence always plays from outside
 function setView(v){
-  fpView=!!v;try{localStorage.setItem('discflyer.view',fpView?'cockpit':'chase')}catch(e){}
+  fpView=!!v;sfx.view();try{localStorage.setItem('discflyer.view',fpView?'cockpit':'chase')}catch(e){}
   document.body.classList.toggle('fp',fpView);note(fpView?'Cockpit view \u00b7 '+lbl('view')+' switches back':'Chase view');
   if(paused)renderPause();
 }
@@ -2147,7 +2235,7 @@ function applyRocks(rows){
     const sys=systems.get(r.sys),c=sys&&sys.rockById&&sys.rockById.get(r.id);if(!c)continue;
     const u=c.userData;
     if(r.gen>u.gen){ // someone else broke it: show the next rock in that slot
-      if(c.position.distanceTo(pos)<2500)burst(c.position,MATS[u.k].c,12,50,Math.max(.6,u.s*.14));
+      if(c.position.distanceTo(pos)<2500){burst(c.position,MATS[u.k].c,12,50,Math.max(.6,u.s*.14));sfx.rockBreak(false,nearVol(c.position,1500))}
       initAsteroid(c,u.belt,u.id,r.gen);
       if(r.dmg>0){c.userData.hp=Math.max(1,c.userData.hp0-r.dmg);rockScale(c)}
     }else if(r.gen===u.gen){const h=u.hp0-r.dmg;if(h<u.hp){u.hp=Math.max(1,h);rockScale(c)}}
@@ -2192,6 +2280,7 @@ function botKilled(b,mine,d){ // the database says it was destroyed; the player 
     for(let n=0;n<take;n++)got[pickMat()]++;
     got.forEach((c,k)=>addInv(k,c));credits+=BOT_BONUS;refreshUI();
   }
+  sfx.boom(1,gp);if(mine)sfx.coin();
   if(gp.distanceTo(pos)<4000){burst(gp,0xffffff,14,60,1.6);burst(gp,b.col,26,90,1.8);if(mine)shake=.6}
   b.dead=true;b.rt=4;b.g.visible=false;b.beam.visible=false;b.el.style.display='none';
   b.cargo=0;b.ore.fill(0);b.docked=false;b.target=null;b.tud=null;b.state='roam';b.speed=0;
@@ -2240,6 +2329,7 @@ function merKilled(m,mine){
     for(let k=0;k<MATS.length&&left>0;k++){const n=Math.min(m.stock[k],left);left-=n;addInv(k,n)}
     credits+=MER_BONUS;refreshUI();
   }
+  sfx.boom(2,m.p);if(mine)sfx.coin();
   if(m.p.distanceTo(pos)<6000){burst(m.p,0xffffff,40,140,4);burst(m.p,m.col,50,170,4);burst(m.p,0xffb347,30,110,3);if(mine)shake=1}
   if(tradeOpen&&curSt===m)closeTrade();
   m.dead=true;m.rt=60;m.stock=MATS.map(()=>0);freeMerchantMesh(m);m.mk.style.display='none';
@@ -2429,7 +2519,7 @@ function netTick(dt,firing){
     r.g.visible=r.vis;r.spin.rotation.y+=dt*(4+r.sp*.05);
     const dist=r.g.position.distanceTo(pos);
     if(!r.vis){r.mk.style.display='none';r.el.style.display='none';continue}
-    if(r.fire&&dist<3000){r.fireT-=dt;if(r.fireT<=0){r.fireT=.09;fireSide=-fireSide;const f=new V3(0,0,-1).applyQuaternion(r.g.quaternion);spawnRBullet(r.g.position.clone().add(new V3(fireSide*1.3,0,-2).applyQuaternion(r.g.quaternion)),f.multiplyScalar(260).add(r.vl))}}
+    if(r.fire&&dist<3000){r.fireT-=dt;if(r.fireT<=0){r.fireT=.09;fireSide=-fireSide;sfx.remoteShot(r.g.position);const f=new V3(0,0,-1).applyQuaternion(r.g.quaternion);spawnRBullet(r.g.position.clone().add(new V3(fireSide*1.3,0,-2).applyQuaternion(r.g.quaternion)),f.multiplyScalar(260).add(r.vl))}}
     marker(r.mk,r.g.position,r.n+' \u00b7 '+fmt(dist),dist,30000);
     const p=r.g.position.clone().add(new V3(0,5,0)).project(camera);
     if(p.z<1&&dist<4000&&Math.abs(p.x)<1.05&&Math.abs(p.y)<1.05){
@@ -2443,7 +2533,7 @@ function netTick(dt,firing){
 }
 
 // ---- friends panel ----
-function toggleFriends(){friendsOpen=!friendsOpen;netUI()}
+function toggleFriends(){friendsOpen=!friendsOpen;friendsOpen?sfx.open():sfx.close();netUI()}
 function netUI(){
   const on=stOn();
   if(net.fails<3)fbtn.textContent=on?'Friends \u00b7 '+net.online.size+' online':'Sign in';
@@ -2499,6 +2589,7 @@ function update(dt,i){
   bump.multiplyScalar(Math.exp(-dt*2.2));noMag-=dt}
   }
   shipSpin.rotation.y+=dt*(4+speed*.05);
+  engThr=landed?0:g;engBoost=landed?0:i.boost;
   const gg=landed?0:g,fs=.05+gg*1.4+(landed?0:i.boost*2);
   flame.scale.set(1,1,fs);flame.position.z=2.15+1.5*fs;flame.material.opacity=gg*.7;flame.visible=gg>.02;shipFx(gg); // nothing at idle, so no faint oval
 
@@ -2532,6 +2623,7 @@ function update(dt,i){
   const muzzle=pos.clone().add(new V3(0,-.5,-2.6).applyQuaternion(q));
 
   // mining laser
+  laserState=i.laser?(tgt&&laserOwned[tgt.userData.k]&&cargo()<CAP?2:1):0;
   if(i.laser){
     const end=tgt?pos.clone().addScaledVector(fwd,Math.max(3,tt-tgt.scale.x*.5)):muzzle.clone().addScaledVector(fwd,120);
     const len=end.distanceTo(muzzle),w=1+.4*Math.sin(time*50);
@@ -2561,7 +2653,7 @@ function update(dt,i){
   // bullets (chip spheres, break small ones, no ore)
   fireCd-=dt;
   if(i.fire&&fireCd<=0){
-    fireCd=.09;side=-side;
+    fireCd=.09;side=-side;sfx.shot();
     const m=new THREE.Mesh(bGeo,bMat);
     m.position.copy(pos).add(new V3(side*1.3,0,-2).applyQuaternion(q));
     // slight aim assist: if a bot is within ~10 degrees of where you're aiming (and within 700 units), bend the shot partway toward where it will be
@@ -2584,7 +2676,7 @@ function update(dt,i){
       ssw.copy(c.position).sub(sp0);const st2=sl>0?clamp(ssw.dot(ssg)/sl,0,1):0;
       if(ssw.addScaledVector(ssg,-st2).length()<c.scale.x*.5+2){ // swept test so fast bullets can't skip small rocks
         hit=true;rockHit(c,3);c.userData.hp-=3;
-        if(c.userData.hp<=0)breakCube(c,false);else{burst(b.position,0xffffff,7,55,1.3);burst(b.position,MATS[c.userData.k].c,5,45,1.1);shake=Math.min(.6,shake+.06)}
+        if(c.userData.hp<=0)breakCube(c,false);else{sfx.rockHit();burst(b.position,0xffffff,7,55,1.3);burst(b.position,MATS[c.userData.k].c,5,45,1.1);shake=Math.min(.6,shake+.06)}
         break;
       }
     }
@@ -2687,6 +2779,8 @@ function loop(t){
     const fi=tradeOpen||dying>0?Object.assign({},inp,{boost:0,lx:0,ly:0,rx:0,ry:0,gas:0,back:0,up:0,down:0,roll:0,fire:false,laser:false}):inp;
     update(dt,fi);
   }
+  if(inp.pressed&&inp.pressed.length&&(!AC||AC.state!=='running'))audioWake();
+  audioFrame(dt);
   pumpTex(4);
   if(fpOn())renderCockpit(dt);
   renderer.render(scene,camera);
