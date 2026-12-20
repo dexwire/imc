@@ -479,7 +479,7 @@ function genSystem(cx,cy,cz){
   // one shared orbital plane per system; planets stay within 12 or 30 degrees of it, moons within 12 of their planet
   sys.pq=origin?new Q():new Q().setFromEuler(new THREE.Euler(R(0,1.5708),R(0,6.2832),0,'YXZ'));
   const spread=rng()<.4?.21:.5236;
-  let r=sys.sunR*2+450;const np=3+Math.floor(rng()*4);
+  let r=sys.sunR*2+450;const np0=3+Math.floor(rng()*4),np=origin?MATS.length:np0; // home always has one planet per ore
   for(let i=0;i<np;i++){
     r+=R(550,900);
     const gas=rng()<(i<2?.2:.65),rad=gas?R(90,160):R(35,70);
@@ -497,6 +497,8 @@ function genSystem(cx,cy,cz){
       r+=450;sys.belts.push({r,w:R(6,10)/r,width:R(110,220),count:Math.floor(R(90,150)),rich:Math.floor(rng()*MATS.length),ang:0,sys});r+=450;
     }
   }
+  // home: one planet of each ore. III stays iron (drills already stand there); the far gas giants hold the costly ores
+  if(origin)[1,2,0,3,4].forEach((k,i)=>{sys.planets[i].res=k});
   for(let f=0,nf=origin?2:1+Math.floor(rng()*2);f<nf;f++){ // sparse loose debris fields
     const fr=R(1200,Math.max(1500,r));
     sys.belts.push({r:fr,w:R(8,14)/fr,width:R(250,450),count:Math.floor(R(10,17)),rich:Math.floor(rng()*MATS.length),ang:R(0,6.28),sys,yr:140});
