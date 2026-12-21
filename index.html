@@ -30,7 +30,12 @@ body>canvas{display:block;position:fixed;inset:0;width:100%;height:100%;z-index:
 #cross{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:var(--accent);opacity:.7;pointer-events:none}
 #tgt{position:fixed;left:50%;top:calc(50% + 22px);transform:translateX(-50%);padding:3px 10px;font-size:13px;display:none;white-space:nowrap}
 #invp,#trade{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);min-width:min(360px,90vw);display:none;padding:16px 20px;background:rgba(6,12,26,.88)}
-#invp h2,#trade h2{margin:0 0 10px;font-size:18px;color:var(--accent)}
+#invp h2,#trade h2,#side h2{margin:0 0 10px;font-size:18px;color:var(--accent)}
+#side{left:auto;right:12px;top:calc(12px + env(safe-area-inset-top,0px));transform:none;min-width:min(300px,86vw);max-width:min(440px,92vw);background:rgba(6,12,26,.78);z-index:20;display:none}
+#side .row{display:flex;justify-content:space-between;gap:12px;font-size:13px;padding:2px 0}#side .row span:last-child{color:var(--dim);text-align:right}
+#side .foot{margin-top:10px;padding-top:8px;border-top:1px solid rgba(255,255,255,.15);color:var(--dim);font-size:13px}
+body.hm2:not(.fp) #side,body.hm3:not(.fp) #side{display:block}
+body.hm2 #mcmp{display:none!important}
 #invp .row,#trade .row{display:flex;align-items:center;gap:10px;margin:7px 0}
 #invp .row i,#trade .row i{width:14px;height:14px;border-radius:3px;flex:none}
 #invp .row span,#trade .row span{width:70px}
@@ -52,7 +57,7 @@ body:not(.hm1) .mk1,body:not(.hm2) .mk2,.mkx{display:none!important}
 .bt:not(.btf),body:not(.hm2) .btf{display:none!important}
 #vit{left:12px;top:calc(52px + env(safe-area-inset-top,0px));width:200px;font-size:12px;letter-spacing:.04em;color:var(--dim);display:none}
 #vit .vb{height:7px;background:rgba(255,255,255,.12);border-radius:4px;margin:2px 0 7px;overflow:hidden}#vit .vb i{display:block;height:100%}
-body:not(.hm1):not(.hm2):not(.fp) #vit,body:not(.fp) #vit.act{display:block}
+body:not(.hm1):not(.hm2):not(.hm3):not(.fp) #vit,body:not(.fp) #vit.act{display:block}
 #invp{top:calc(12px + env(safe-area-inset-top,0px))}
 #stats{right:auto;top:auto;bottom:calc(12px + env(safe-area-inset-bottom,0px));left:12px;text-align:center;padding:6px 8px 8px}
 #stats{background:none;backdrop-filter:none;text-shadow:0 0 4px #000}
@@ -63,7 +68,7 @@ body:not(.hm1):not(.hm2):not(.fp) #vit,body:not(.fp) #vit.act{display:block}
 #mcmp{left:50%;margin-left:-130px;top:calc(10px + env(safe-area-inset-top,0px));width:260px;height:210px}
 #mcon{right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));width:200px;height:180px}
 #conl{top:auto!important;bottom:5px;right:8px;white-space:pre;text-align:right;line-height:1.35}
-#mmap{position:fixed;z-index:10;pointer-events:none;display:none;right:12px;top:calc(10px + env(safe-area-inset-top,0px));width:300px;height:300px;border:1px solid rgba(92,242,255,.4);border-radius:6px;box-shadow:0 0 12px rgba(92,242,255,.12)}
+#mmap{position:fixed;z-index:10;pointer-events:none;display:none;left:50%;margin-left:-150px;top:calc(10px + env(safe-area-inset-top,0px));width:300px;height:260px;border:1px solid rgba(92,242,255,.4);border-radius:6px;box-shadow:0 0 12px rgba(92,242,255,.12)}
 #mmap span{position:absolute;left:8px;top:5px;font-size:11px;letter-spacing:.04em;color:var(--dim);text-shadow:0 0 4px #000}
 #mapd{top:auto!important;bottom:5px;white-space:pre;line-height:1.35}
 #cmpd{top:auto!important;bottom:5px;left:8px;white-space:pre;line-height:1.35}
@@ -306,13 +311,14 @@ function renderInv(){
     '<div class="foot"><span>Laser '+MATS.filter((m,k)=>laserOwned[k]).map(m=>'<b style="color:'+hexc(m.c)+'">'+m.n+'</b>').join(' \u00b7 ')+'</span></div>'+
     '<div class="foot"><span>'+lbl('hud')+': next HUD view</span></div>';
 }
-let hudMode=0; // 0 blank, 1 inventory + orbit lines + names, 2 speed + gravity + targeting
+let hudMode=0,sideT=0; // 0 clear, 1 navigation (orbits, names, cargo), 2 fleet (star map, fleet list), 3 friends (only while one is online)
 function setHud(m){
   hudMode=m;invOpen=m===1;invp.style.display=invOpen?'block':'none';
-  document.body.classList.toggle('hm1',m===1);document.body.classList.toggle('hm2',m===2);
+  document.body.classList.toggle('hm1',m===1);document.body.classList.toggle('hm2',m===2);document.body.classList.toggle('hm3',m===3);sideT=0;
   if(invOpen)renderInv();
 }
-function toggleInv(){sfx.click();setHud((hudMode+1)%3)}
+const friendsOn=()=>stOn()&&net.online.size>0; // the friends view is there only while a friend is online
+function toggleInv(){sfx.click();setHud((hudMode+1)%(friendsOn()?4:3))}
 const price=(st,k)=>Math.round(BASE[k]*(st.merchant?st.buyMult[k]:st.mult[k]));
 function renderDrillShop(){
   const st=curSt;
@@ -792,9 +798,13 @@ function sunTex(){
   const glow=mk(256,(g,n)=>{const gr=g.createRadialGradient(n/2,n/2,0,n/2,n/2,n/2);[[0,1],[.27,.9],[.31,.5],[.45,.2],[.7,.06],[1,0]].forEach(a=>gr.addColorStop(a[0],'rgba(255,255,255,'+a[1]+')'));g.fillStyle=gr;g.fillRect(0,0,n,n)});
   return SUN_TEX={glow};
 }
+function sunMat(sys){ // the churning surface shader, seeded from where the sun sits (the contact viewer uses the same one)
+  const sr=sRnd(Math.floor(Math.abs(sys.center.x*2.3+sys.center.y*4.1+sys.center.z*6.7))%99991+3);
+  return new THREE.ShaderMaterial({uniforms:{t:SUN_T,col:{value:new THREE.Color(sys.sunC)},sv:{value:new V3(sr()*50,sr()*50,sr()*50)},sp:{value:-.04+sr()*.16},cs:{value:.8+sr()*.6},gs:{value:.7+sr()*.7}},vertexShader:SUN_VS,fragmentShader:SUN_FS});
+}
 function buildSun(sys,add){
-  const R=sys.sunR,sc=new THREE.Color(sys.sunC),white=new THREE.Color(0xffffff),T=sunTex(),sr=sRnd(Math.floor(Math.abs(sys.center.x*2.3+sys.center.y*4.1+sys.center.z*6.7))%99991+3);
-  const star=add(new THREE.Mesh(new THREE.SphereGeometry(R,64,40),new THREE.ShaderMaterial({uniforms:{t:SUN_T,col:{value:sc.clone()},sv:{value:new V3(sr()*50,sr()*50,sr()*50)},sp:{value:-.04+sr()*.16},cs:{value:.8+sr()*.6},gs:{value:.7+sr()*.7}},vertexShader:SUN_VS,fragmentShader:SUN_FS})));
+  const R=sys.sunR,sc=new THREE.Color(sys.sunC),white=new THREE.Color(0xffffff),T=sunTex();
+  const star=add(new THREE.Mesh(new THREE.SphereGeometry(R,64,40),sunMat(sys)));
   star.position.copy(sys.center);sys.star=star;
   const sp=(map,size,col,op)=>{const m=add(new THREE.Sprite(new THREE.SpriteMaterial({map,color:col,transparent:true,opacity:op,blending:THREE.AdditiveBlending,depthWrite:false,fog:false})));m.scale.setScalar(size);m.position.copy(sys.center);return m};
   sp(T.glow,R*7,sc.clone().lerp(white,.25),.9);
@@ -971,8 +981,8 @@ const INFO=()=>`<h3>Controls</h3><p>Change keys and buttons in Paused \u2192 Con
 <h3>Keyboard</h3><p><b>${kn(B.gas.k)}</b> gas · <b>${kn(B.back.k)}</b> reverse · <b>${kn(B.up.k)}</b> up · <b>${kn(B.down.k)}</b> down · <b>${kn(B.pull.k)}/${kn(B.dive.k)}/${kn(B.turnL.k)}/${kn(B.turnR.k)}</b> pull up / dive / turn left / turn right · <b>${kn(B.rollL.k)}/${kn(B.rollR.k)}</b> roll · <b>${kn(B.lookU.k)}${kn(B.lookD.k)}${kn(B.lookL.k)}${kn(B.lookR.k)}</b> look</p>
 <p><b>${kn(B.fire.k)}</b> bullets · <b>${kn(B.laser.k)}</b> mining laser · <b>${kn(B.boost.k)}</b> hyperdrive · <b>${kn(B.hud.k)}</b> cycle HUD view · <b>${kn(B.trade.k)}</b> trade · <b>Esc</b> or <b>P</b> pause</p>
 <h3>Cockpit view</h3><p>Press <b>${lbl('view')}</b> (or pick View in the pause menu) to sit inside the ship. You look out through the canopy over the hull, with no crosshair: aim with the nose. The dashboard carries the HUD: cargo and credits on the left, a 3D compass, the speed dial with heading and what you are mining in the middle, the nearest contact, and your status on the right. The throttle lever moves with your thrust. The look controls turn your head. Press it again for the chase camera.</p>
-<h3>HUD views</h3><p><b>${lbl('hud')}</b> cycles three views. <b>1 \u00b7 Clear:</b> no names or orbit lines; the contact viewer shows the closest planet, trade post, sun or ship that isn't yours, and the left dashboard screen (top left outside the cockpit) shows your hull, shield and gun heat. <b>2 \u00b7 Navigation:</b> orbit lines, sun names and trade posts; the viewer shows the closest planet, trade post or sun, and the left screen (the panel top right outside) shows your cargo. <b>3 \u00b7 Fleet:</b> names of your own freighters, haulers and fighters (and friends and pirate bosses); the viewer shows the closest ship that isn't yours, and the left screen (top right outside) shows the star map.</p>
-<h3>Star map</h3><p>Part of HUD view 3. Nearby solar systems glow in the colour of their sun, with your home system in green, pirate bosses as red diamonds and an alien passenger's drop-off as a green ring. Like the compass it turns with your ship, so systems ahead of you are deeper in the map. Below it you see the system you are in and the nearest ones with their distance.</p>
+<h3>HUD views</h3><p><b>${lbl('hud')}</b> cycles three views. <b>1 \u00b7 Clear:</b> no names or orbit lines; the contact viewer shows the closest planet, trade post, sun or ship that isn't yours, and the left dashboard screen (top left outside the cockpit) shows your hull, shield and gun heat. <b>2 \u00b7 Navigation:</b> orbit lines, sun names and trade posts; the viewer shows the closest planet, trade post or sun, and the left screen (the panel top right outside) shows your cargo. <b>3 \u00b7 Fleet:</b> names of your own freighters, haulers and fighters (and friends and pirate bosses); the star map takes the compass's place, the viewer shows the closest ship that isn't yours, and the left screen (top right outside) lists your freighters and haulers in the system you are in, with the drills in your hold. <b>4 \u00b7 Friends</b> (only while a friend is online): every friend blinks on the compass in their colour, the viewer shows the closest one and how far away, and the left screen lists each friend's time online this session, credits and the solar system they are in.</p>
+<h3>Star map</h3><p>Part of HUD view 3, in place of the compass. Nearby solar systems glow in the colour of their sun, with your home system in green, pirate bosses as red diamonds and an alien passenger's drop-off as a green ring. Like the compass it turns with your ship, so systems ahead of you are deeper in the map. Below it you see the system you are in and the nearest ones with their distance.</p>
 <h3>Hull, shield and guns</h3><p>Hits from pirate bosses and angry convoy turrets drain your shield first, then your hull. The shield recharges a few seconds after the last hit; the hull mends while you float inside a trade post's rings. If the hull runs out your ship is destroyed, just like flying into a sun. Your guns heat up as you fire: about three seconds of steady fire overheats them, and they stay locked until they have cooled to a quarter.</p>
 <h3>Install as an app</h3><p>Disc Flyer is a web app you can install: use <b>Install app</b> on the sign-in screen (or your browser's install option; on iPhone and iPad, Share \u2192 Add to Home Screen). It then opens full screen from its own icon, and once opened it also starts without a connection for offline play.</p>
 <h3>Tutorial</h3><p>A short tutorial runs on your first flight: fly, mine, sell, buy a drill and place it. Restart or skip it from <b>Tutorial</b> in the pause menu.</p>
@@ -2421,7 +2431,7 @@ const cmp=miniScene(38,0,1.25,3.1),cmpG=new THREE.Group();cmp.sc.add(cmpG);
 }
 const cmpSun=new THREE.Mesh(new THREE.SphereGeometry(.08,12,8),basic(0xffd23f,1)),cmpSt=new THREE.Mesh(new THREE.OctahedronGeometry(.09),basic(0x5cf2ff,1));
 const cmpCon=new THREE.Mesh(new THREE.SphereGeometry(.13,12,8),basic(0xffffff,1));
-cmpG.add(cmpSun,cmpSt,cmpCon);
+cmpG.add(cmpSun,cmpSt,cmpCon);const cmpFr=[];
 const dir2=new V3();
 // nearest contact viewer
 const con=miniScene(35,0,1.3,6),conHold=new THREE.Group();conHold.rotation.x=.32;con.sc.add(conHold);
@@ -2443,12 +2453,19 @@ function miniPlanetModel(p){ // planet with its ring, plus a gem in the colour o
   gem.position.set(0,1.45,0);g.add(gem);
   g.scale.setScalar(.55+.25*clamp((p.rad-35)/125,0,1));return g;
 }
-function miniSunModel(col){ // a glowing ball with a soft corona
-  const g=new THREE.Group();g.add(own(new THREE.Mesh(new THREE.SphereGeometry(1,28,20),new THREE.MeshBasicMaterial({color:col})),1,1));
-  g.add(own(new THREE.Mesh(new THREE.SphereGeometry(1.35,24,16),new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.25,blending:THREE.AdditiveBlending,depthWrite:false})),1,1));
-  g.scale.setScalar(.8);return g;
+function miniSunModel(sys){ // the sun itself: its own churning surface shader, layered glow, and loops of plasma arching off it
+  const g=new THREE.Group(),col=new THREE.Color(sys.sunC),white=new THREE.Color(0xffffff),T=sunTex();
+  g.add(own(new THREE.Mesh(new THREE.SphereGeometry(1,48,32),sunMat(sys)),1,1));
+  const glow=(sz,c,op)=>{const m=new THREE.Sprite(new THREE.SpriteMaterial({map:T.glow,color:c,transparent:true,opacity:op,blending:THREE.AdditiveBlending,depthWrite:false}));m.scale.setScalar(sz);m.userData.omk=1;g.add(m)};
+  glow(3.4,col.clone().lerp(white,.3),.85);glow(5.5,col,.35);
+  const r=sRnd(Math.floor(Math.abs(sys.center.x+sys.center.z*3))%9973+7),hot=col.clone().lerp(new THREE.Color(0xffe0a0),.4);
+  for(let k=0;k<4;k++){ // prominences: glowing half-rings standing on the surface
+    const a=own(new THREE.Mesh(new THREE.TorusGeometry(.22+r()*.18,.025+r()*.02,6,24,Math.PI),new THREE.MeshBasicMaterial({color:hot,transparent:true,opacity:.75,blending:THREE.AdditiveBlending,depthWrite:false})),1,1);
+    const d=new V3(r()*2-1,r()*2-1,r()*2-1).normalize();a.position.copy(d).multiplyScalar(.97);a.quaternion.setFromUnitVectors(new V3(0,1,0),d);a.rotateY(r()*6.28);g.add(a);
+  }
+  g.scale.setScalar(.62);return g;
 }
-function freeModel(o){o.traverse(n=>{if(n.userData.og)n.geometry.dispose();if(n.userData.om){if(n.material.map)n.material.map.dispose();n.material.dispose()}})}
+function freeModel(o){o.traverse(n=>{if(n.userData.og)n.geometry.dispose();if(n.userData.om){if(n.material.map)n.material.map.dispose();n.material.dispose()}if(n.userData.omk)n.material.dispose()})} // omk: its texture is shared
 const hdgEl=document.getElementById('hdg'),conl=document.getElementById('conl'),cmpd=document.getElementById('cmpd');let hudTxtT=0,conLast='';
 function updateHud3(dt,i,fwd){
   const state=landed?'LANDED':carrySt?'DOCKED':i.boost>.5?'BOOST':speed<1?'IDLE':'CRUISE';
@@ -2459,18 +2476,23 @@ function updateHud3(dt,i,fwd){
   hdgEl.textContent='HDG '+String(Math.round(hd)%360).padStart(3,'0')+'°  PIT '+(fwd.y>=0?'+':'')+Math.round(Math.asin(clamp(fwd.y,-1,1))*180/Math.PI)+'°';
   if(nearSys){dir2.copy(nearSys.center).sub(pos).normalize();cmpSun.position.copy(dir2);cmpSun.material.color.setHex(nearSys.sunC);cmpSun.visible=true}else cmpSun.visible=false;
   let bs=null,bd=1e9;for(const st of stations){const d=st.g.position.distanceTo(pos);if(d<bd){bd=d;bs=st}}
+  {let k=0;if(hudMode===3)for(const r of net.remotes.values()){ // friends view: every friend online blinks on the compass in their colour
+    if(!r.has)continue;let m=cmpFr[k];if(!m){m=new THREE.Mesh(new THREE.SphereGeometry(.12,12,8),basic(0xffffff,1));cmpG.add(m);cmpFr.push(m)}
+    dir2.copy(r.g.position).sub(pos).normalize();m.position.copy(dir2);m.material.color.setHex(r.col);const bl=Math.sin(time*7+k*1.7);m.visible=bl>-.6;m.scale.setScalar(1+.6*Math.max(0,bl));k++}
+    for(;k<cmpFr.length;k++)cmpFr[k].visible=false}
   if(bs){dir2.copy(bs.g.position).sub(pos).normalize();cmpSt.position.copy(dir2);cmpSt.material.color.setHex(bs.col);cmpSt.visible=true}else cmpSt.visible=false;
   // nearest ship or trade post (same contact as the viewer)
   // the contact viewer: view 1 the closest planet, post, sun or ship that isn't yours; view 2 places only; view 3 ships only
-  let best=null,kind='',cd=hudMode===2?6000:8000;
-  if(hudMode!==2){ // planets and suns are measured to the surface
+  let best=null,kind='',cd=hudMode===3?1e12:hudMode===2?6000:8000;
+  if(hudMode===3)for(const r of net.remotes.values()){if(!r.has)continue;const d=r.g.position.distanceTo(pos);if(d<cd){cd=d;best=r;kind='pilot'}} // the closest friend, however far
+  if(hudMode<2){ // planets and suns are measured to the surface
     for(const st of stations){const d=st.g.position.distanceTo(pos);if(d<cd){cd=d;best=st;kind='post'}}
     for(const sy of loaded){
       for(const pl of sy.planets){if(!pl.mesh)continue;const d=Math.max(0,pl.mesh.position.distanceTo(pos)-pl.rad);if(d<cd){cd=d;best=pl;kind='planet'}}
       const d=Math.max(0,sy.center.distanceTo(pos)-sy.sunR);if(d<cd){cd=d;best=sy;kind='sun'}
     }
   }
-  if(hudMode!==1){
+  if(hudMode===0||hudMode===2){
     for(const b of bots){if(b.dead)continue;const d=b.g.position.distanceTo(pos);if(d<cd){cd=d;best=b;kind='ship'}}
     for(const m of merchants.concat(pirates,bosses)){if(m.dead||!m.mesh)continue;const d=m.p.distanceTo(pos);if(d<cd){cd=d;best=m;kind='ship'}}
     if(stOn())for(const r of net.remotes.values()){if(!r.has||!r.vis)continue;const d=r.g.position.distanceTo(pos);if(d<cd){cd=d;best=r;kind='pilot'}}
@@ -2480,7 +2502,7 @@ function updateHud3(dt,i,fwd){
   const key=best?kind+(best.name||best.n):'';
   if(key!==conKey){
     conKey=key;if(conObj){conHold.remove(conObj);freeModel(conObj);conObj=null}
-    if(best){conObj=kind==='post'?miniStationModel(best.col):kind==='planet'?miniPlanetModel(best):kind==='sun'?miniSunModel(best.sunC):best.merchant?miniMerchantModel(best.col):miniBotModel(best.col);conHold.add(conObj)}
+    if(best){conObj=kind==='post'?miniStationModel(best.col):kind==='planet'?miniPlanetModel(best):kind==='sun'?miniSunModel(best):best.merchant?miniMerchantModel(best.col):miniBotModel(best.col);conHold.add(conObj)}
   }
   if(conObj){
     conObj.rotation.y+=dt*.9;
@@ -2492,7 +2514,7 @@ function updateHud3(dt,i,fwd){
       const ds=fmt(cd);
       if(kind==='post')conl.innerHTML='TRADE POST<br>'+best.name+' \u00b7 '+ds;
       else if(kind==='sun')conl.innerHTML='SUN \u00b7 '+best.name+'<br>'+ds+' to the surface';
-      else if(kind==='pilot')conl.innerHTML='PILOT \u00b7 '+best.n+'<br>'+ds;
+      else if(kind==='pilot')conl.innerHTML=(hudMode===3?'FRIEND':'PILOT')+' \u00b7 '+best.n+'<br>'+ds+(hudMode===3?' \u00b7 '+sysName(best.g.position):'');
       else if(kind==='planet')conl.innerHTML='PLANET \u00b7 '+best.name+'<br><b style="color:'+hexc(MATS[best.res].c)+'">'+MATS[best.res].n+' ore</b> \u00b7 '+ds;
       else if(best.boss)conl.innerHTML='<b style="color:#ff6a4a">PIRATE BOSS</b> \u00b7 '+best.name+'<br>'+ds+' \u00b7 hull '+Math.round(best.hp/best.hp0*100)+'%';
       else if(best.pirate)conl.innerHTML='<b style="color:#ff6a4a">PIRATE</b> \u00b7 '+best.name+'<br>'+ds+' \u00b7 hull '+Math.round(best.hp/best.hp0*100)+'%';
@@ -2671,6 +2693,36 @@ function updateAliens(dt){
   }else alDestMk.style.display='none';
   if(alDrop){if(!landed||!alDrop.parent){if(alDrop.parent){alDrop.getWorldPosition(alW);burst(alW,0x7dff6a,14,25,.7)}alFree(alDrop);alDrop=null}else anim(alDrop)} // gone once you lift off
 }
+// ---- Fleet view list (your freighters and haulers in the system you are in, drills in your hold) and friends view list ----
+const fmtDur=ms=>{const m=Math.max(0,Math.floor(ms/60000));return m<60?m+' min':Math.floor(m/60)+' h '+(m%60)+' min'};
+function sysName(p){ // the solar system a point is in (or near)
+  const sy=sysByKey(Math.round(p.x/C)+','+Math.round(p.y/C)+','+Math.round(p.z/C));
+  return !sy?'deep space':p.distanceTo(sy.center)<sysCore(sy)?sy.name:'near '+sy.name;
+}
+function fleetLines(){
+  const sy=nearSys,here=sy&&sy.center.distanceTo(pos)<sysCore(sy),rows=[];
+  if(sy){
+    for(const s of fleet)if(s.post.sys===sy)rows.push([s.name,shipStatus(s),hexc(s.col)]);
+    for(const h of haulers)if(h.home.sys===sy)rows.push([h.name,haulStatus(h)+' \u00b7 hull '+hullPct(h),hexc(h.col)]);
+  }
+  const dr=MATS.map((m,k)=>drillInv[k]?m.n+' '+drillInv[k]:'').filter(Boolean).join(' \u00b7 ');
+  return {title:'Fleet \u00b7 '+(sy?(here?'':'near ')+sy.name:'deep space'),rows,none:'No freighters or haulers in this system',foot:'Drills in hold: '+(dr||'none')};
+}
+function friendLines(){
+  const now=Date.now()+net.skew,rows=[];
+  for(const r of net.remotes.values()){
+    if(!r.has)continue;const since=net.sess&&net.sess.get(r.n);
+    rows.push([r.n,(since?'on '+fmtDur(now-since)+' \u00b7 ':'')+Math.round(r.cr||0)+' cr \u00b7 '+sysName(r.g.position),hexc(r.col)]);
+  }
+  return {title:'Friends online',rows,none:'No friends online',foot:'Time is this session only'};
+}
+const sideEl=document.createElement('div');sideEl.id='side';sideEl.className='hud';document.body.appendChild(sideEl);
+function updateSide(dt){ // the panel top right in the chase view (the cockpit draws the same lists on its left screen)
+  if(hudMode===3&&!friendsOn()){setHud(0);return} // the last friend went offline
+  if(hudMode<2||fpOn())return;sideT-=dt;if(sideT>0)return;sideT=.3;
+  const L=hudMode===2?fleetLines():friendLines();
+  sideEl.innerHTML='<h2>'+L.title+'</h2>'+(L.rows.map(r=>'<div class="row"><span style="color:'+r[2]+'"><b>'+r[0]+'</b></span><span>'+r[1]+'</span></div>').join('')||'<div class="row"><span style="color:var(--dim)">'+L.none+'</span></div>')+(L.foot?'<div class="foot">'+L.foot+'</div>':'');
+}
 function drawMinis(){
   renderer.autoClear=false;renderer.setScissorTest(true);renderer.setClearColor(0x050a18,1);
   for(const m of miniEls){
@@ -2718,12 +2770,11 @@ const fpScreens={};let fpLever=null;
     const m=ck(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:tex,toneMapped:false}),x,y,.005+(z||0),face);
     fpScreens[key]={cv,g,tex,m,bz};
   };
-  screen('cargo',.3,.3,-.66,0,480,480); // left screen: hull/shield/guns (view 1) or cargo (view 2)...
-  screen('map',.3,.22,-.66,.04,0,0,.002);screen('mapTx',.3,.07,-.66,-.115,512,128,.002); // ...or the star map (view 3)
+  screen('cargo',.3,.3,-.66,0,480,480); // left screen: hull/shield/guns, cargo, your fleet here, or friends (views 1 to 4)
+
   screen('cmp',.28,.22,-.33,.04);screen('cmpTx',.28,.07,-.33,-.115,512,128);
   screen('fly',.34,.3,0,0,544,480);
   screen('con',.28,.22,.33,.04);screen('conTx',.28,.07,.33,-.115,512,128);
-  screen('stat',.3,.3,.66,0,480,480);
   // side consoles, and a throttle lever on the right that follows your thrust
   for(const sx of [-1,1]){const b=ck(new THREE.BoxGeometry(.26,.2,.62),dash,sx*.84,.33,-.16);b.rotation.z=-sx*.28}
   fpLever=new THREE.Group();fpLever.position.set(.8,.44,-.14);cabin.add(fpLever);
@@ -2739,8 +2790,12 @@ function fpCaption(sc,t){const g=sc.g;g.setTransform(1,0,0,1,0,0);g.fillStyle='#
   const ls=String(t).split('\n').slice(0,2);ls.forEach((l,k)=>{let sz=ls.length>1?32:34;g.font=(k?'':'bold ')+sz+'px Trebuchet MS,sans-serif';const w=g.measureText(l).width;if(w>476)sz=Math.max(16,Math.floor(sz*476/w));fpText(g,l,256,ls.length>1?42+k*44:64,sz,k?'#8aa8c4':'#e6f3ff','center',!k)});sc.tex.needsUpdate=true}
 function drawFpScreens(){
   const tot=cargo();
-  const mapV=hudMode===2;for(const k of ['map','mapTx']){fpScreens[k].m.visible=fpScreens[k].bz.visible=mapV}fpScreens.cargo.m.visible=fpScreens.cargo.bz.visible=!mapV;
-  if(mapV)fpCaption(fpScreens.mapTx,fpMapTxt||'STAR MAP');
+  if(hudMode>=2){const S=fpScreens.cargo,g=S.g,L=hudMode===2?fleetLines():friendLines();fpPanel(g,480,480,L.title);
+    const fit=(t,sz,w)=>{g.font=sz+'px Trebuchet MS,sans-serif';while(t.length>4&&g.measureText(t).width>w)t=t.slice(0,-2);return t}; // trim to the screen width
+    L.rows.slice(0,4).forEach((r,k)=>{const y=96+k*76;fpText(g,r[0],28,y,26,r[2]||'#e6f3ff',0,true);fpText(g,fit(r[1],21,424),28,y+30,21,'#8aa8c4')});
+    if(L.rows.length>4)fpText(g,'+ '+(L.rows.length-4)+' more',452,400,20,'#8aa8c4','right');
+    if(!L.rows.length)fpText(g,L.none,240,200,24,'#8aa8c4','center');
+    if(L.foot)fpText(g,L.foot,28,446,21,'#8aa8c4');S.tex.needsUpdate=true}
   else if(hudMode===0){const S=fpScreens.cargo,g=S.g;fpPanel(g,480,480,'SHIP');
     const row=(y,lb,v,col,txt)=>{fpText(g,lb,28,y,26,'#8aa8c4');fpText(g,txt,452,y,30,'#e6f3ff','right',true);g.fillStyle='rgba(255,255,255,.1)';g.fillRect(28,y+26,424,18);g.fillStyle=col;g.fillRect(28,y+26,424*clamp(v,0,1),18)};
     row(104,'HULL',hullP,hullP<.3?'#ff5a5a':'#6dffb0',Math.round(hullP*100)+'%');
@@ -2764,11 +2819,7 @@ function drawFpScreens(){
     fpText(g,a||'NO TARGET',272,404,a?26:24,ac,'center',!!a);
     if(landed||carrySt)fpText(g,landed?'LANDED':'FLOATING WITH '+carrySt.name.toUpperCase(),272,446,22,'#6dffb0','center');
     S.tex.needsUpdate=true}
-  {const S=fpScreens.stat,g=S.g;fpPanel(g,480,480,'STATUS');
-    const rows=[['PILOT',stOn()?net.name:'offline'],['ONLINE',stOn()?String(net.online.size)+' friends':'\u2014'],['DRILLS',drillInv.join(' / ')],['LASERS',laserOwned.filter(Boolean).length+' of '+MATS.length+' \u00b7 best '+MATS[topLaser()].n],['FLEET',fleet.length+' freighters'],['HAULERS',haulers.length+(fighters.length?' + '+fighters.length+' escort'+(fighters.length>1?'s':''):''),haulers.concat(fighters).some(broken)?'#ff7a7a':0]];
-    rows.forEach((r,k)=>{const y=100+k*58;fpText(g,r[0],28,y,22,'#8aa8c4');fpText(g,r[1],452,y,28,r[2]||'#e6f3ff','right',true)}); // red: a ship is waiting for repairs
-    S.tex.needsUpdate=true}
-  fpCaption(fpScreens.cmpTx,fpCmpTxt||hdgEl.textContent);fpCaption(fpScreens.conTx,fpConTxt);
+  fpCaption(fpScreens.cmpTx,hudMode===2?fpMapTxt||'STAR MAP':fpCmpTxt||hdgEl.textContent);fpCaption(fpScreens.conTx,fpConTxt);
 }
 const sunNear=()=>!!nearSys&&nearSys.center.distanceTo(pos)-nearSys.sunR<1200;
 function renderCockpit(dt){
@@ -2776,7 +2827,8 @@ function renderCockpit(dt){
   if(fpLever)fpLever.rotation.x=-.55*fpThrottle; // forward with gas, back with reverse
   // the compass and contact viewers render into their dashboard screens
   const prevRT=renderer.getRenderTarget();renderer.setClearColor(0x050a18,1);
-  for(const [k,sc] of hudMode===2?[['cmpRT',cmp],['conRT',con],['mapRT',map]]:[['cmpRT',cmp],['conRT',con]]){const rt=fpScreens[k];sc.cam.aspect=320/252;sc.cam.updateProjectionMatrix();renderer.setRenderTarget(rt);renderer.clear();renderer.render(sc.sc,sc.cam)}
+  // the fleet view puts the star map where the compass is
+  for(const [k,sc] of [['cmpRT',hudMode===2?map:cmp],['conRT',con]]){const rt=fpScreens[k];sc.cam.aspect=320/252;sc.cam.updateProjectionMatrix();renderer.setRenderTarget(rt);renderer.clear();renderer.render(sc.sc,sc.cam)}
   renderer.setRenderTarget(prevRT);
 }
 document.body.classList.toggle('fp',fpView);
@@ -2991,7 +3043,8 @@ function stFail(e){
 }
 async function stFast(){
   if(net.busy.fast||!stOn())return;net.busy.fast=true;
-  try{const res=await stSql('SELECT * FROM player; SELECT * FROM invites');applyPlayers(rowsOf(res[0]));applyInvites(rowsOf(res[1]));if(net.fails>=3)fleetToast('Reconnected');net.fails=0}
+  try{const [res,ss]=await Promise.all([stSql('SELECT * FROM player; SELECT * FROM invites'),stSql('SELECT * FROM sess').catch(()=>null)]);
+    if(ss)net.sess=new Map(rowsOf(ss[0]).map(r=>[r.nick,r.since]));applyPlayers(rowsOf(res[0]));applyInvites(rowsOf(res[1]));if(net.fails>=3)fleetToast('Reconnected');net.fails=0}
   catch(e){stFail(e)}finally{net.busy.fast=false}
 }
 async function stSlow(){
@@ -3375,7 +3428,7 @@ function updateRemote(n,d){
   const r=net.remotes.get(n);if(!r)return;
   const p=[d.px,d.py,d.pz],qq=[d.qx,d.qy,d.qz,d.qw],v=[d.vx,d.vy,d.vz];
   if(!ok3(p)||!ok3(qq,4)||!ok3(v))return;
-  r.tp.fromArray(p);r.tq.set(qq[0],qq[1],qq[2],qq[3]).normalize();r.vl.fromArray(v);r.vis=!!d.vis;r.fire=!!d.fire&&r.vis;r.sp=Number.isFinite(d.spd)?d.spd:0;
+  r.tp.fromArray(p);r.tq.set(qq[0],qq[1],qq[2],qq[3]).normalize();r.vl.fromArray(v);r.cr=Number.isFinite(d.credits)?d.credits:0;r.vis=!!d.vis;r.fire=!!d.fire&&r.vis;r.sp=Number.isFinite(d.spd)?d.spd:0;
   if(!r.has){r.has=true;r.g.position.copy(r.tp);r.g.quaternion.copy(r.tq);r.g.visible=true}
 }
 function teleportTo(p,qt,quiet){ // used when you accept an invite and when you sign back in
@@ -3687,7 +3740,7 @@ function loop(t){
     update(dt,fi);
   }
   if(inp.pressed&&inp.pressed.length&&(!AC||AC.state!=='running'))audioWake();
-  audioFrame(dt);tutFrame(dt);updateMap(dt);updateAliens(dt);
+  audioFrame(dt);tutFrame(dt);updateMap(dt);updateAliens(dt);updateSide(dt);
   pumpTex(4);
   if(fpOn())renderCockpit(dt);
   renderer.render(scene,camera);

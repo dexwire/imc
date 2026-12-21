@@ -141,7 +141,10 @@ const boss = table(
 );
 
 
-const spacetimedb = schema({ player, drill, depot, fleet, shiphp, invites, rock, npc, boss });
+// When each player's current session began (server ms): set at sign-in, and again when they come back after a minute away.
+const sess = table({ name: 'sess', public: true }, { nick: t.string().primaryKey(), since: t.f64() });
+
+const spacetimedb = schema({ player, drill, depot, fleet, shiphp, invites, rock, npc, boss, sess });
 export default spacetimedb;
 
 const nowMs = (ctx: { timestamp: { microsSinceUnixEpoch: bigint } }) => Number(ctx.timestamp.microsSinceUnixEpoch / 1000n);
@@ -153,6 +156,7 @@ export const register = spacetimedb.reducer({ name: t.string() }, (ctx, { name }
   const hex = ctx.sender.toHexString();
   const mine = ctx.db.player.owner.find(hex);
   if (mine) {
+    startSession(ctx, mine.nick, nowMs(ctx));
     ctx.db.player.owner.update({ ...mine, seen: nowMs(ctx) });
     return;
   }
@@ -185,9 +189,16 @@ export const sync = spacetimedb.reducer(
   (ctx, a) => {
     const p = me(ctx);
     if (!fin(a.px, a.py, a.pz, a.qx, a.qy, a.qz, a.qw, a.vx, a.vy, a.vz, a.spd)) throw new SenderError('Bad state');
-    ctx.db.player.owner.update({ ...p, ...a, spawned: true, seen: nowMs(ctx) });
+    const now = nowMs(ctx);
+    if (now - p.seen > 60_000 || !ctx.db.sess.nick.find(p.nick)) startSession(ctx, p.nick, now);
+    ctx.db.player.owner.update({ ...p, ...a, spawned: true, seen: now });
   }
 );
+function startSession(ctx: { db: any }, nick: string, now: number) {
+  const row = { nick, since: now };
+  if (ctx.db.sess.nick.find(nick)) ctx.db.sess.nick.update(row);
+  else ctx.db.sess.insert(row);
+}
 
 // Five whole, non-negative counts: anything else (a broken number arrives as null) is stored as 0.
 const counts = (json: string) => {
