@@ -779,13 +779,14 @@ function orbitSystem(sys,dt){
   }
   for(const st of sys.stObjs){
     const p=st.planet,a=p.ang+st.def.off;st.g.position.set(Math.cos(a)*p.r,0,Math.sin(a)*p.r).applyQuaternion(p.oq).add(ce);
-    if(st.spin)st.spin.rotation.z=T*.05;if(st.spin2)st.spin2.rotation.z=-T*.04; // the two habitat rings turn slowly in their own planes; the core and its bays stay still
+    if(st.spin2)st.spin2.rotation.z=-T*.04; // the second habitat ring turns slowly in its own plane; the berth ring, core and bays stay still
     if(st.lights)for(let k=0;k<st.lights.length;k++)st.lights[k].visible=Math.sin(T*2.6+k*1.9)>.45; // beacons blink
   }
   for(const b of sys.belts)ab(b);
 }
 // ---- Trade post model: two crossed rings around a glowing core, now with habitat pods, glowing seams, spokes, docking spires, solar wings and beacons ----
-const ST_S=6,PARK_R=ST_S*27; // trade posts are drawn this much bigger than the model (docking ranges grow with it); ships that wait park this far out
+const ST_S=10,PARK_R=ST_S*36; // trade posts are drawn this much bigger than the model (docking ranges grow with it); ships that wait park this far out, clear of the solar wings
+const HB_R=12.85,HB_A=Math.PI/4; // the hauler berth: inside the fixed ring, this far from the centre, at this angle in the ring's plane
 function buildStationMesh(col){
   const g=new THREE.Group(),lights=[],P=Math.PI;
   const metal=new THREE.MeshStandardMaterial({color:0xc9d3de,metalness:.7,roughness:.35,fog:false}),dark=new THREE.MeshStandardMaterial({color:0x2b3340,metalness:.6,roughness:.5,fog:false});
@@ -794,34 +795,48 @@ function buildStationMesh(col){
   const panel=new THREE.MeshStandardMaterial({color:0x1b3a70,metalness:.5,roughness:.25,emissive:0x0a1a3a,emissiveIntensity:.6,fog:false});
   const box=new THREE.BoxGeometry(1,1,1),cyl=new THREE.CylinderGeometry(1,1,1,10),sph=new THREE.SphereGeometry(1,10,8),cone=new THREE.ConeGeometry(1,1,10);
   const M=(geo,mat,sx,sy,sz,x,y,z,par)=>{const o=new THREE.Mesh(geo,mat);o.scale.set(sx,sy,sz);o.position.set(x,y,z);(par||g).add(o);return o};
-  const ring=()=>{ // one ring in its local XY plane
+  const ring=berth=>{ // one slim ring in its local XY plane
     const r=new THREE.Group();
-    r.add(new THREE.Mesh(new THREE.TorusGeometry(16,1.15,12,72),metal));
-    r.add(new THREE.Mesh(new THREE.TorusGeometry(14.7,.24,6,72),glow),new THREE.Mesh(new THREE.TorusGeometry(17.3,.24,6,72),glow));
+    r.add(new THREE.Mesh(new THREE.TorusGeometry(16,.5,10,96),metal));
+    r.add(new THREE.Mesh(new THREE.TorusGeometry(15.45,.12,6,96),glow),new THREE.Mesh(new THREE.TorusGeometry(16.55,.12,6,96),glow));
     for(let k=0;k<8;k++){ // habitat pods with lit windows
       const a=(k+.5)/8*P*2,c=Math.cos(a),sn=Math.sin(a);
-      const pod=M(box,k%2?metal:dark,2.8,3.4,3.6,c*16,sn*16,0,r);pod.rotation.z=a;
-      const w=M(box,win,2.9,.42,2.2,c*16,sn*16,0,r);w.rotation.z=a;
+      const pod=M(box,k%2?metal:dark,1.4,3,1.6,c*16,sn*16,0,r);pod.rotation.z=a;
+      const w=M(box,win,1.5,.3,1,c*16,sn*16,0,r);w.rotation.z=a;
     }
     for(let k=0;k<4;k++){ // spokes from the core
-      const a=k/4*P*2,sp=M(cyl,dark,.38,8.6,.38,Math.cos(a)*10.6,Math.sin(a)*10.6,0,r);sp.rotation.z=a-P/2;
+      const a=k/4*P*2,sp=M(cyl,dark,.2,11,.2,Math.cos(a)*10,Math.sin(a)*10,0,r);sp.rotation.z=a-P/2;
+    }
+    if(berth){ // the hauler berth: a cradle on the ring's inner face that haulers fly into through the hoop
+      const b=new THREE.Group();b.rotation.z=HB_A;r.add(b); // local +x points out along the berth
+      M(box,dark,.35,5.4,9,15.25,0,0,b); // the unloading deck
+      M(box,glow,.1,5.6,.16,15.05,0,4.4,b);M(box,glow,.1,5.6,.16,15.05,0,-4.4,b);
+      M(box,win,.12,3.8,7.6,15.05,0,0,b).material=new THREE.MeshBasicMaterial({color:0x3a4a5c,fog:false}); // lit hold doors
+      for(const y of [-2.5,2.5])for(const z of [-3.9,0,3.9]){M(box,metal,1.5,.28,.28,14.4,y,z,b)} // clamp arms
+      for(const z of [-4.6,4.6])for(const y of [-2.9,2.9])lights.push(M(sph,z>0?lamp:lampR,.3,.3,.3,15,y,z,b)); // guide lamps: white on the way in, red on the far side
+      M(cyl,dark,.14,2.2,.14,15.6+.9,0,0,b).rotation.z=P/2; // mast through the ring to the outside beacon
+      lights.push(M(sph,lamp,.32,.32,.32,17.8,0,0,b));
     }
     return r;
   };
-  const r1=ring();g.add(r1);const r2=ring();r2.rotation.x=P/2;g.add(r2);
-  g.add(new THREE.Mesh(new THREE.OctahedronGeometry(6),coreM));
-  g.add(new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.OctahedronGeometry(6.9)),new THREE.LineBasicMaterial({color:col,fog:false})));
-  [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]].forEach((v,k)=>{ // docking spires on the core's points, each with a beacon
-    const d=new V3(...v),sp=M(cone,metal,.9,3.2,.9,d.x*8.2,d.y*8.2,d.z*8.2);sp.quaternion.setFromUnitVectors(new V3(0,1,0),d);
-    lights.push(M(sph,k%2?lampR:lamp,.45,.45,.45,d.x*10,d.y*10,d.z*10));
+  const r1=ring(true);g.add(r1);const r2=ring(false);r2.rotation.x=P/2;g.add(r2);
+  g.add(new THREE.Mesh(new THREE.OctahedronGeometry(4.5),coreM));
+  g.add(new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.OctahedronGeometry(5.2)),new THREE.LineBasicMaterial({color:col,fog:false})));
+  [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]].forEach((v,k)=>{ // slim spires on the core's points, each with a beacon
+    const d=new V3(...v),sp=M(cone,metal,.45,2.6,.45,d.x*5.8,d.y*5.8,d.z*5.8);sp.quaternion.setFromUnitVectors(new V3(0,1,0),d);
+    lights.push(M(sph,k%2?lampR:lamp,.3,.3,.3,d.x*7.4,d.y*7.4,d.z*7.4));
   });
+  for(const v of [[1,1,1],[-1,1,-1]]){ // freighter docking collars on two of the core's faces
+    const d=new V3(...v).normalize(),c=M(cyl,dark,.55,2,.55,d.x*3.5,d.y*3.5,d.z*3.5);c.quaternion.setFromUnitVectors(new V3(0,1,0),d);
+    const t=new THREE.Mesh(new THREE.TorusGeometry(.62,.08,6,20),glow);t.position.copy(d).multiplyScalar(4.5);t.quaternion.setFromUnitVectors(new V3(0,0,1),d);g.add(t);
+  }
   for(const t of [P/4,P/4+P]){ // two solar wings on diagonal masts, clear of both rings
     const w=new THREE.Group();w.rotation.x=t;g.add(w);
-    M(cyl,dark,.45,22,.45,0,17,0,w);
-    for(const y of [22,29]){M(box,panel,10,.25,5.2,0,y,0,w);M(box,metal,10.4,.32,.35,0,y,2.7,w);M(box,metal,10.4,.32,.35,0,y,-2.7,w)}
-    lights.push(M(sph,lampR,.5,.5,.5,0,32.2,0,w));
+    M(cyl,dark,.22,22,.22,0,17,0,w);
+    for(const y of [22,29]){M(box,panel,10,.12,5.2,0,y,0,w);M(box,metal,10.4,.18,.2,0,y,2.7,w);M(box,metal,10.4,.18,.2,0,y,-2.7,w)}
+    lights.push(M(sph,lampR,.4,.4,.4,0,32.2,0,w));
   }
-  return{g,lights,spin:r1,spin2:r2};
+  return{g,lights,spin2:r2};
 }
 // ---- Burning suns: roiling plasma surface, flares, flickering corona ----
 const SUN_T={value:0};let SUN_TEX=null;
@@ -911,7 +926,7 @@ function buildSystem(sys){
   for(const d of sys.stDefs){
     const S=buildStationMesh(d.col),g=S.g;
     g.scale.setScalar(ST_S);add(g);
-    const st={lights:S.lights,spin:S.spin,spin2:S.spin2,name:d.name,col:d.col,g,el:mkMarker(d.col,true,'mk1'),def:d,mult:d.mult,planet:d.planet,sys};
+    const st={lights:S.lights,spin2:S.spin2,name:d.name,col:d.col,g,el:mkMarker(d.col,true,'mk1'),def:d,mult:d.mult,planet:d.planet,sys};
     sys.stObjs.push(st);stations.push(st);
   }
   sys.marker=mkMarker(0xffffff,false,'mk1');
@@ -1367,11 +1382,15 @@ function planetPosOf(sys,p,out){
   if(sys.loaded&&p.mesh)return out.copy(p.mesh.position);
   return out.set(Math.cos(p.ang)*p.r,0,Math.sin(p.ang)*p.r).applyQuaternion(p.oq).add(sys.center);
 }
-// ---- trade post bays: freighters and haulers fly inside a post to unload and sell. Two freighter bays and one hauler bay;
-// everyone else waits in line outside, nose to tail. The bays sit on diagonals, clear of both rings and the core's spires ----
-const NEGZ=new V3(0,0,-1),BAY_DIRS={f:[new V3(1,1,1).normalize(),new V3(-1,1,-1).normalize()],h:[new V3(1,-1,-1).normalize()]};
-const BOT_DIRS=[[-1,-1,1],[1,-1,1],[-1,1,1],[1,1,-1],[-1,-1,-1]].map(v=>new V3(...v).normalize()); // the other diagonals: mining bots dock there
-const BAY_R={f:ST_S*9,h:ST_S*10.5},BAY_OUT=ST_S*30,BAY_GAP={f:50,h:110},bayMap=new Map(),bq1=new V3(),bq2=new V3();
+// ---- trade post bays: freighters and haulers fly inside a post to unload and sell. Two freighter bays (collars on the core's
+// diagonals) and one hauler berth (a cradle inside the fixed ring, entered through the hoop along the ring's axis);
+// everyone else waits in line outside, nose to tail. Each bay: where the ship sits, its entrance, the way out and how it sits ----
+const NEGZ=new V3(0,0,-1),BAY_OUT=ST_S*30;
+const BOT_DIRS=[[-1,-1,1],[1,-1,1],[-1,1,1],[1,1,-1],[-1,-1,-1],[1,-1,-1]].map(v=>new V3(...v).normalize()); // the other diagonals: mining bots dock there
+const BAYS={f:[[1,1,1],[-1,1,-1]].map(v=>{const out=new V3(...v).normalize();return{pos:out.clone().multiplyScalar(ST_S*5.9),ent:out.clone().multiplyScalar(BAY_OUT),out,q:new Q().setFromUnitVectors(NEGZ,out.clone().negate())}}),
+  h:[(()=>{const c=Math.cos(HB_A),n=Math.sin(HB_A),pos=new V3(c,n,0).multiplyScalar(ST_S*HB_R),out=new V3(0,0,1); // nose down the ring's axis, deck under its keel
+    return{pos,ent:pos.clone().addScaledVector(out,BAY_OUT),out,q:new Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new V3(-n,c,0),new V3(-c,-n,0),out))}})()]};
+const BAY_GAP={f:50,h:110},bayMap=new Map(),bq1=new V3(),bq2=new V3(),bq3=new V3();
 function bayOf(def){let b=bayMap.get(def);if(!b){b={f:[null,null],h:[null],line:{f:[],h:[]}};bayMap.set(def,b)}return b}
 function bayFree(s){const B=s.bayB;if(B)for(const k of ['f','h']){const j=B[k].indexOf(s);if(j>=0)B[k][j]=null;const l=B.line[k].indexOf(s);if(l>=0)B.line[k].splice(l,1)}s.bayB=null;s.bayIn=false;s.bayI=-1}
 function bayRequest(s,kind,post){ // a bay index, or -1 while waiting in line
@@ -1382,7 +1401,7 @@ function bayRequest(s,kind,post){ // a bay index, or -1 while waiting in line
   const i=sl.indexOf(s);if(i>=0)return i;
   if(!L.includes(s))L.push(s);s.bayB=B;s.bayKind=kind;s.bayI=-1;
   const free=sl.indexOf(null);
-  if(free>=0&&L[0]===s){L.shift();sl[free]=s;s.bayI=free;s.bayDir=BAY_DIRS[kind][free];return free}
+  if(free>=0&&L[0]===s){L.shift();sl[free]=s;s.bayI=free;s.bay=BAYS[kind][free];return free}
   return -1;
 }
 const lineAhead=s=>s.bayB?Math.max(0,s.bayB.line[s.bayKind].indexOf(s)):0;
@@ -1390,17 +1409,22 @@ function bayApproach(s,kind,post,dt,vmax){ // fly in, queue if the bays are full
   stationPos(post.sys,post.k,bq1);const d=s.p.distanceTo(bq1);
   if(d>BAY_OUT*2.5&&!s.bayB){shipFly(s,bq1,dt,Math.min(vmax,d*.5+25),0);return false}
   const i=bayRequest(s,kind,post);
-  if(i<0){bq2.copy(bq1).addScaledVector(BAY_DIRS[kind][0],BAY_OUT+60+lineAhead(s)*BAY_GAP[kind]);const dl=s.p.distanceTo(bq2);shipFly(s,bq2,dt,Math.min(vmax,dl*.5+3),80);return false}
-  const dir=BAY_DIRS[kind][i];
-  if(!s.bayIn){bq2.copy(bq1).addScaledVector(dir,BAY_OUT);const de=s.p.distanceTo(bq2);shipFly(s,bq2,dt,Math.min(vmax,de*.5+20),70);if(de<25)s.bayIn=true;return false}
-  bq2.copy(bq1).addScaledVector(dir,BAY_R[kind]);const db=s.p.distanceTo(bq2);shipFly(s,bq2,dt,Math.min(70,db*.6+2),50);
+  if(i<0){const b0=BAYS[kind][0];bq2.copy(bq1).add(b0.ent).addScaledVector(b0.out,60+lineAhead(s)*BAY_GAP[kind]);bayAround(s,bq1,b0.out,bq2);const dl=s.p.distanceTo(bq2);shipFly(s,bq2,dt,Math.min(vmax,dl*.5+3),80);return false}
+  const bay=BAYS[kind][i];
+  if(!s.bayIn){bq2.copy(bq1).add(bay.ent);const around=bayAround(s,bq1,bay.out,bq2),de=s.p.distanceTo(bq2);shipFly(s,bq2,dt,Math.min(vmax,de*.5+20),70);if(de<25&&!around)s.bayIn=true;return false}
+  bq2.copy(bq1).add(bay.pos);const db=s.p.distanceTo(bq2);shipFly(s,bq2,dt,Math.min(70,db*.6+2),50);
   return db<8; // close enough: it settles into the bay
 }
-function bayHold(s,post){stationPos(post.sys,post.k,bq1);s.p.copy(bq1).addScaledVector(s.bayDir,BAY_R[s.bayKind]);s.speed=0;s.q.setFromUnitVectors(NEGZ,bq2.copy(s.bayDir).negate())} // nose to the core
-function bayLeave(s,post){s.exitDir=s.bayDir.clone();s.exitPost=post;bayFree(s)}
+function bayAround(s,c,out,t){ // coming from the wrong side of the post: swing wide around it before lining up with the entrance
+  bq3.copy(s.p).sub(c);const a=bq3.dot(out);if(a>BAY_OUT*.7)return false;
+  bq3.addScaledVector(out,-a);if(bq3.lengthSq()<1)bq3.set(out.y,out.z,out.x).cross(out);
+  t.copy(c).addScaledVector(out,BAY_OUT).addScaledVector(bq3.normalize(),ST_S*40);return true;
+}
+function bayHold(s,post,dt){stationPos(post.sys,post.k,bq1);s.p.copy(bq1).add(s.bay.pos);s.speed=0;s.q.slerp(s.bay.q,Math.min(1,dt*2.5))} // settles into the cradle
+function bayLeave(s,post){s.exitBay=s.bay;s.exitPost=post;bayFree(s)}
 function bayExit(s,dt){ // just undocked: back out through the entrance before heading off
-  if(!s.exitDir)return false;stationPos(s.exitPost.sys,s.exitPost.k,bq1).addScaledVector(s.exitDir,BAY_OUT+50);
-  const d=s.p.distanceTo(bq1);shipFly(s,bq1,dt,Math.min(240,d*.6+30),0);if(d<35)s.exitDir=null;return true;
+  const b=s.exitBay;if(!b)return false;stationPos(s.exitPost.sys,s.exitPost.k,bq1).add(b.ent).addScaledVector(b.out,50);
+  const d=s.p.distanceTo(bq1);shipFly(s,bq1,dt,Math.min(240,d*.6+30),0);if(d<35)s.exitBay=null;return true;
 }
 function parkStep(s,post,dt,vmax){ // wait at its parking spot outside the post (flying there first)
   stationPos(post.sys,post.k,bq1).add(s.dockOff);const d=s.p.distanceTo(bq1);
@@ -1718,7 +1742,7 @@ function updateFleet(dt){
     }else if(s.state==='toPost'){
       if(bayApproach(s,'f',s.post,dt,360)){s.state='trade';s.wait=SHIP_WAIT;s.speed=0}
     }else{ // trade: unload in its bay inside the post, then sell and back out
-      bayHold(s,s.post);skipPush=true;
+      bayHold(s,s.post,dt);skipPush=true;
       s.wait-=dt;if(s.wait<=0){const post=s.post;bayLeave(s,post);fleetSell(s)}
     }
     const dpl=s.p.distanceTo(pos);
@@ -1811,7 +1835,7 @@ function updateHaulers(dt){
       else if(h.state==='out'){if(bayApproach(h,'h',h.dest,dt,vmax)){h.speed=0;h.state='sell';h.wait=HAUL_WAIT}}
       else if(parkStep(h,h.home,dt,vmax)<10){h.speed=0;h.state='load';h.wait=HAUL_WAIT}
     }else{ // selling in the hauler bay of the far post, then backing out
-      bayHold(h,h.dest);
+      bayHold(h,h.dest,dt);
       h.hp=Math.min(1,h.hp+dt*HULL_FIX);h.wait-=dt;if(h.wait<=0){haulerSell(h);bayLeave(h,h.dest);h.state='back';h.raid=Math.random()<PIR_CHANCE}
     }
     if(Math.random()<dt/15)shipHpSave(h);
