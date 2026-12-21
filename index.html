@@ -785,8 +785,8 @@ function orbitSystem(sys,dt){
   for(const b of sys.belts)ab(b);
 }
 // ---- Trade post model: two crossed rings around a glowing core, now with habitat pods, glowing seams, spokes, docking spires, solar wings and beacons ----
-const ST_S=10,PARK_R=ST_S*36; // trade posts are drawn this much bigger than the model (docking ranges grow with it); ships that wait park this far out, clear of the solar wings
-const HB_R=12.85,HB_A=Math.PI/4; // the hauler berth: inside the fixed ring, this far from the centre, at this angle in the ring's plane
+const ST_S=8.5,PARK_R=ST_S*36; // trade posts are drawn this much bigger than the model (docking ranges grow with it); ships that wait park this far out, clear of the solar wings
+const HB_R=12.2,HB_A=Math.PI/4,HB_Z=-4.2,HB_MOUTH=1.2; // the hauler dock: a hangar inside the fixed ring, this far from the centre, at this angle in the ring's plane; its middle and mouth along the ring's axis
 function buildStationMesh(col){
   const g=new THREE.Group(),lights=[],P=Math.PI;
   const metal=new THREE.MeshStandardMaterial({color:0xc9d3de,metalness:.7,roughness:.35,fog:false}),dark=new THREE.MeshStandardMaterial({color:0x2b3340,metalness:.6,roughness:.5,fog:false});
@@ -807,15 +807,20 @@ function buildStationMesh(col){
     for(let k=0;k<4;k++){ // spokes from the core
       const a=k/4*P*2,sp=M(cyl,dark,.2,11,.2,Math.cos(a)*10,Math.sin(a)*10,0,r);sp.rotation.z=a-P/2;
     }
-    if(berth){ // the hauler berth: a cradle on the ring's inner face that haulers fly into through the hoop
-      const b=new THREE.Group();b.rotation.z=HB_A;r.add(b); // local +x points out along the berth
-      M(box,dark,.35,5.4,9,15.25,0,0,b); // the unloading deck
-      M(box,glow,.1,5.6,.16,15.05,0,4.4,b);M(box,glow,.1,5.6,.16,15.05,0,-4.4,b);
-      M(box,win,.12,3.8,7.6,15.05,0,0,b).material=new THREE.MeshBasicMaterial({color:0x3a4a5c,fog:false}); // lit hold doors
-      for(const y of [-2.5,2.5])for(const z of [-3.9,0,3.9]){M(box,metal,1.5,.28,.28,14.4,y,z,b)} // clamp arms
-      for(const z of [-4.6,4.6])for(const y of [-2.9,2.9])lights.push(M(sph,z>0?lamp:lampR,.3,.3,.3,15,y,z,b)); // guide lamps: white on the way in, red on the far side
-      M(cyl,dark,.14,2.2,.14,15.6+.9,0,0,b).rotation.z=P/2; // mast through the ring to the outside beacon
-      lights.push(M(sph,lamp,.32,.32,.32,17.8,0,0,b));
+    if(berth){ // the hauler dock: an open-mouthed hangar inside the hoop; haulers fly through the ring and pull all the way in
+      const b=new THREE.Group();b.rotation.z=HB_A;r.add(b); // local +x points out from the centre, y across the hangar, z along the ring's axis
+      const X=HB_R,L=HB_MOUTH+9.6,Zc=HB_MOUTH-L/2,Zb=HB_MOUTH-L,hw=2.7,hh=2.8,shell=dark,trim=metal;
+      M(box,shell,.3,hw*2+.6,L,X+hh+.15,0,Zc,b);M(box,shell,.3,hw*2+.6,L,X-hh-.15,0,Zc,b); // deck (outer) and roof
+      M(box,shell,hh*2,.3,L,X,hw+.15,Zc,b);M(box,shell,hh*2,.3,L,X,-hw-.15,Zc,b); // side walls
+      M(box,trim,hh*2+.6,hw*2+.6,.3,X,0,Zb-.15,b); // back wall
+      for(const z of [Zb+.4,Zc,HB_MOUTH-.25]){M(box,trim,.22,hw*2+1,.5,X+hh+.42,0,z,b);M(box,trim,.22,hw*2+1,.5,X-hh-.42,0,z,b);M(box,trim,hh*2+1,.22,.5,X,hw+.42,z,b);M(box,trim,hh*2+1,.22,.5,X,-hw-.42,z,b)} // ribs
+      M(box,glow,.12,hw*2,.14,X+hh,0,HB_MOUTH,b);M(box,glow,.12,hw*2,.14,X-hh,0,HB_MOUTH,b);M(box,glow,hh*2,.12,.14,X,hw,HB_MOUTH,b);M(box,glow,hh*2,.12,.14,X,-hw,HB_MOUTH,b); // lit mouth
+      M(box,glow,.06,.3,L-1,X+hh-.02,0,Zc,b); // guide stripe down the deck
+      const inl=new THREE.MeshBasicMaterial({color:0xfff2d6,fog:false});
+      for(let k=0;k<4;k++){const z=Zb+1.3+k*(L-2.4)/3;M(box,inl,.08,1.6,.35,X-hh+.02,0,z,b)} // ceiling lamps inside
+      M(box,new THREE.MeshBasicMaterial({color:0x2c3a4a,fog:false}),.05,hw*1.4,L*.55,X+hh-.04,0,Zc-.8,b); // unloading hatch in the deck
+      for(const y of [-1.6,1.6])M(box,trim,1.1,.7,.7,X+hh+.2+.55,y,0,b); // braces out to the ring
+      for(const y of [-hw-.42,hw+.42])lights.push(M(sph,lamp,.26,.26,.26,X+hh+.42,y,HB_MOUTH+.1,b),M(sph,lampR,.26,.26,.26,X-hh-.42,y,HB_MOUTH+.1,b));
     }
     return r;
   };
@@ -1197,23 +1202,30 @@ const botRimGeo=new THREE.TorusGeometry(2.2,.16,8,32);
 const botDomeGeo=new THREE.SphereGeometry(1,16,8,0,Math.PI*2,0,Math.PI/2);
 const botBodyMat=new THREE.MeshStandardMaterial({color:0xcfd8e3,metalness:.7,roughness:.35});
 const tmpM=new THREE.Matrix4(),desQ=new Q(),UPV=new V3(0,1,0);
-const bSph=new THREE.SphereGeometry(1,20,12),bCyl=new THREE.CylinderGeometry(1,1,1,14),bBox=new THREE.BoxGeometry(1,1,1),bCone=new THREE.ConeGeometry(1,1,12);
+const bSph=new THREE.SphereGeometry(1,20,12),bCyl=new THREE.CylinderGeometry(1,1,1,14),bBox=new THREE.BoxGeometry(1,1,1);
 const bDarkMat=new THREE.MeshStandardMaterial({color:0x3a4350,metalness:.6,roughness:.5}),bEngMat=new THREE.MeshBasicMaterial({color:0xffb347});
-function makeBotModel(rimMat,domeMat){ // mining drone: fixed hull with canopy, mining head, cargo pods and engine; the work ring spins
-  const g=new THREE.Group(),m=new THREE.Group();g.add(m);
+const botRedMat=new THREE.MeshBasicMaterial({color:0xff4d4d}),botGrnMat=new THREE.MeshBasicMaterial({color:0x4dff88}),botLampMat=new THREE.MeshBasicMaterial({color:0xffffff});
+const botSeamMat=new THREE.MeshStandardMaterial({color:0x14181f,metalness:.5,roughness:.6,side:THREE.DoubleSide});
+function makeBotModel(rimMat,domeMat){ // mining drone: smooth lens hull with a framed canopy, drill head on a boom, banded cargo pods, flared engine; the work ring spins
+  const g=new THREE.Group(),m=new THREE.Group(),K=shipKit();g.add(m);
   const P=(geo,mat,sx,sy,sz,x,y,z,par)=>{const o=new THREE.Mesh(geo,mat);o.scale.set(sx,sy,sz);o.position.set(x,y,z);(par||g).add(o);return o};
   const ring=new THREE.Mesh(botRimGeo,rimMat);ring.rotation.x=Math.PI/2;m.add(ring);
   P(bBox,bDarkMat,4.4,.08,.16,0,0,0,m);P(bBox,bDarkMat,.16,.08,4.4,0,0,0,m);
-  for(let k=0;k<4;k++){const a=k/4*Math.PI*2+Math.PI/4;P(bCyl,botBodyMat,.3,.55,.3,Math.cos(a)*2.2,0,Math.sin(a)*2.2,m);P(bSph,rimMat,.16,.16,.16,Math.cos(a)*2.2,.32,Math.sin(a)*2.2,m)}
-  P(bSph,botBodyMat,1.25,.55,1.7,0,0,0);P(bSph,bDarkMat,1.05,.36,1.5,0,-.24,0);
-  P(botDomeGeo,domeMat,.62,.46,.72,0,.34,-.55);
-  const hs=P(bCyl,bDarkMat,.36,1.1,.36,0,-.05,-1.9);hs.rotation.x=Math.PI/2;
-  P(bCyl,botBodyMat,.46,.16,.46,0,-.05,-2.3).rotation.x=Math.PI/2;
-  const em=P(bCone,rimMat,.3,.55,.3,0,-.05,-2.68);em.rotation.x=-Math.PI/2;
-  for(const sx of [-1,1]){const c=P(bBox,botBodyMat,.1,.1,.95,sx*.44,-.05,-2.35);c.rotation.y=sx*.28;
-    P(bBox,botBodyMat,.56,.52,1.45,sx*1.12,-.04,.35);P(bBox,rimMat,.58,.12,1.47,sx*1.12,.06,.35);P(bBox,bDarkMat,.58,.5,.08,sx*1.12,-.04,-.05)}
-  const en=P(bCyl,bDarkMat,.46,.6,.46,0,0,1.72);en.rotation.x=Math.PI/2;P(bCyl,bEngMat,.34,.05,.34,0,0,2.03).rotation.x=Math.PI/2;
-  P(bCyl,bDarkMat,.03,.85,.03,.38,.72,.45);P(bSph,rimMat,.08,.08,.08,.38,1.16,.45);
+  for(let k=0;k<4;k++){const a=k/4*Math.PI*2+Math.PI/4,c=Math.cos(a)*2.2,s=Math.sin(a)*2.2;P(bCyl,botBodyMat,.3,.55,.3,c,0,s,m);P(bSph,rimMat,.16,.16,.16,c,.32,s,m);P(K.cone,botSeamMat,.16,.16,.3,c,-.38,s,m).rotation.x=-Math.PI/2}
+  P(K.cap,botBodyMat,2.5,1.1,3.5,0,0,0);P(K.cap,bDarkMat,2.2,.8,3.1,0,-.26,.05); // hull and its darker belly
+  P(K.ring,botSeamMat,1.26,.56,.3,0,0,-.9);P(K.ring,botSeamMat,1.26,.56,.3,0,0,.9);
+  P(botDomeGeo,domeMat,.62,.46,.72,0,.34,-.55);const cr=P(K.ring,bDarkMat,.64,.74,.6,0,.36,-.55);cr.rotation.x=Math.PI/2;
+  P(K.cylZ,bDarkMat,.36,.36,1.1,0,-.05,-1.9);P(K.cylZ,botBodyMat,.46,.46,.16,0,-.05,-2.3);P(K.ring,rimMat,.46,.46,.5,0,-.05,-2.38);
+  P(K.cone,rimMat,.3,.3,.55,0,-.05,-2.68);
+  for(let k=0;k<3;k++){const a=k/3*Math.PI*2,t=P(bBox,botSeamMat,.06,.06,.36,Math.cos(a)*.24,-.05+Math.sin(a)*.24,-2.55);t.rotation.z=a}
+  for(const sx of [-1,1]){
+    const c=P(bBox,botBodyMat,.1,.1,.95,sx*.44,-.05,-2.35);c.rotation.y=sx*.28;
+    P(K.cap,botBodyMat,.6,.56,1.5,sx*1.12,-.04,.35);P(K.ring,rimMat,.31,.29,.6,sx*1.12,-.04,-.05);P(K.ring,rimMat,.31,.29,.6,sx*1.12,-.04,.75);
+    P(bBox,bDarkMat,.4,.18,.5,sx*.85,-.04,.35); // pod clamp
+    P(bSph,sx<0?botRedMat:botGrnMat,.07,.07,.07,sx*1.27,.1,-.6);
+  }
+  P(K.cylZ,bDarkMat,.5,.5,.5,0,0,1.6);P(K.bell,botSeamMat,.62,.62,.45,0,0,1.98);P(K.disc,bEngMat,.24,.24,1,0,0,1.86);
+  P(bCyl,bDarkMat,.03,.85,.03,.38,.72,.45);P(bSph,rimMat,.08,.08,.08,.38,1.16,.45);P(bSph,botLampMat,.05,.05,.05,0,.5,1.45);
   return{g,m};
 }
 const BOT_NAMES=['Rook','Juno','Pike','Vega','Mox','Tarn','Ibex','Orla','Kestrel','Dune','Nova','Ferro','Lyra','Quill'];
@@ -1387,8 +1399,8 @@ function planetPosOf(sys,p,out){
 // everyone else waits in line outside, nose to tail. Each bay: where the ship sits, its entrance, the way out and how it sits ----
 const NEGZ=new V3(0,0,-1),BAY_OUT=ST_S*30;
 const BOT_DIRS=[[-1,-1,1],[1,-1,1],[-1,1,1],[1,1,-1],[-1,-1,-1],[1,-1,-1]].map(v=>new V3(...v).normalize()); // the other diagonals: mining bots dock there
-const BAYS={f:[[1,1,1],[-1,1,-1]].map(v=>{const out=new V3(...v).normalize();return{pos:out.clone().multiplyScalar(ST_S*5.9),ent:out.clone().multiplyScalar(BAY_OUT),out,q:new Q().setFromUnitVectors(NEGZ,out.clone().negate())}}),
-  h:[(()=>{const c=Math.cos(HB_A),n=Math.sin(HB_A),pos=new V3(c,n,0).multiplyScalar(ST_S*HB_R),out=new V3(0,0,1); // nose down the ring's axis, deck under its keel
+const BAYS={f:[[1,1,1],[-1,1,-1]].map(v=>{const out=new V3(...v).normalize();return{pos:out.clone().multiplyScalar(ST_S*6.3),ent:out.clone().multiplyScalar(BAY_OUT),out,q:new Q().setFromUnitVectors(NEGZ,out.clone().negate())}}),
+  h:[(()=>{const c=Math.cos(HB_A),n=Math.sin(HB_A),pos=new V3(c,n,0).multiplyScalar(ST_S*HB_R).setZ(ST_S*(HB_Z+.2)),out=new V3(0,0,1); // nose down the ring's axis, deck under its keel
     return{pos,ent:pos.clone().addScaledVector(out,BAY_OUT),out,q:new Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new V3(-n,c,0),new V3(-c,-n,0),out))}})()]};
 const BAY_GAP={f:50,h:110},bayMap=new Map(),bq1=new V3(),bq2=new V3(),bq3=new V3();
 function bayOf(def){let b=bayMap.get(def);if(!b){b={f:[null,null],h:[null],line:{f:[],h:[]}};bayMap.set(def,b)}return b}
@@ -1409,21 +1421,31 @@ function bayApproach(s,kind,post,dt,vmax){ // fly in, queue if the bays are full
   stationPos(post.sys,post.k,bq1);const d=s.p.distanceTo(bq1);
   if(d>BAY_OUT*2.5&&!s.bayB){shipFly(s,bq1,dt,Math.min(vmax,d*.5+25),0);return false}
   const i=bayRequest(s,kind,post);
-  if(i<0){const b0=BAYS[kind][0];bq2.copy(bq1).add(b0.ent).addScaledVector(b0.out,60+lineAhead(s)*BAY_GAP[kind]);bayAround(s,bq1,b0.out,bq2);const dl=s.p.distanceTo(bq2);shipFly(s,bq2,dt,Math.min(vmax,dl*.5+3),80);return false}
+  if(i<0){s.ride=null;const b0=BAYS[kind][0];bq2.copy(bq1).add(b0.ent).addScaledVector(b0.out,60+lineAhead(s)*BAY_GAP[kind]);bayAround(s,bq1,b0.out,bq2);const dl=s.p.distanceTo(bq2);shipFly(s,bq2,dt,Math.min(vmax,dl*.5+3),80);return false}
   const bay=BAYS[kind][i];
-  if(!s.bayIn){bq2.copy(bq1).add(bay.ent);const around=bayAround(s,bq1,bay.out,bq2),de=s.p.distanceTo(bq2);shipFly(s,bq2,dt,Math.min(vmax,de*.5+20),70);if(de<25&&!around)s.bayIn=true;return false}
-  bq2.copy(bq1).add(bay.pos);const db=s.p.distanceTo(bq2);shipFly(s,bq2,dt,Math.min(70,db*.6+2),50);
-  return db<8; // close enough: it settles into the bay
+  if(!s.bayIn){s.ride=null;bq2.copy(bq1).add(bay.ent);const around=bayAround(s,bq1,bay.out,bq2),de=s.p.distanceTo(bq2);shipFly(s,bq2,dt,Math.min(vmax,de*.5+20),70);if(de<25&&!around)s.bayIn=true;return false}
+  rideSt(s,bq1);bq2.copy(bq1).add(bay.pos);return bayGlide(s,bq2,bay,dt)<3; // pulls straight in and settles into the bay
+}
+function rideSt(s,c){if(s.ride)s.p.add(bq3.copy(c).sub(s.ride));else s.ride=new V3();s.ride.copy(c)} // move with the post as it orbits
+function bayGlide(s,t,bay,dt){ // inside the post: no swerving, just line up with the bay and ease in along its axis
+  s.q.slerp(bay.q,1-Math.exp(-dt*2.2));bq3.copy(t).sub(s.p);const d=bq3.length();
+  s.speed=Math.min(80,d*.7+3);if(d>1e-3)s.p.addScaledVector(bq3,Math.min(1,s.speed*dt/d));return d;
 }
 function bayAround(s,c,out,t){ // coming from the wrong side of the post: swing wide around it before lining up with the entrance
   bq3.copy(s.p).sub(c);const a=bq3.dot(out);if(a>BAY_OUT*.7)return false;
   bq3.addScaledVector(out,-a);if(bq3.lengthSq()<1)bq3.set(out.y,out.z,out.x).cross(out);
   t.copy(c).addScaledVector(out,BAY_OUT).addScaledVector(bq3.normalize(),ST_S*40);return true;
 }
-function bayHold(s,post,dt){stationPos(post.sys,post.k,bq1);s.p.copy(bq1).add(s.bay.pos);s.speed=0;s.q.slerp(s.bay.q,Math.min(1,dt*2.5))} // settles into the cradle
-function bayLeave(s,post){s.exitBay=s.bay;s.exitPost=post;bayFree(s)}
+function bayHold(s,post,dt){stationPos(post.sys,post.k,bq1);s.p.copy(bq1).add(s.bay.pos);(s.ride||(s.ride=new V3())).copy(bq1);s.speed=0;s.q.slerp(s.bay.q,Math.min(1,dt*2.5))} // settles into the cradle
+function bayLeave(s,post){s.exitBay=s.bay;s.exitPost=post;s.backOut=true;bayFree(s)}
 function bayExit(s,dt){ // just undocked: back out through the entrance before heading off
-  const b=s.exitBay;if(!b)return false;stationPos(s.exitPost.sys,s.exitPost.k,bq1).add(b.ent).addScaledVector(b.out,50);
+  const b=s.exitBay;if(!b)return false;stationPos(s.exitPost.sys,s.exitPost.k,bq1);
+  if(s.backOut){ // reverse straight out of the bay before turning
+    rideSt(s,bq1);
+    bq3.copy(s.p).sub(bq1);const a=bq3.dot(b.out),a0=b.pos.dot(b.out);
+    s.speed=Math.min(60,(a-a0)*.8+12);s.p.addScaledVector(b.out,s.speed*dt);if(a>a0+ST_S*16){s.backOut=false;s.ride=null}s.speed=0;return true;
+  }
+  bq1.add(b.ent).addScaledVector(b.out,50);
   const d=s.p.distanceTo(bq1);shipFly(s,bq1,dt,Math.min(240,d*.6+30),0);if(d<35)s.exitBay=null;return true;
 }
 function parkStep(s,post,dt,vmax){ // wait at its parking spot outside the post (flying there first)
@@ -1462,31 +1484,79 @@ function respawnMerchant(m){
   m.stock=genStock(stDef(m.from).mult);setMults(m);pickRoute(m);stationPos(m.from.sys,m.from.k,m.p);m.p.add(m.dockOff);
 }
 function mbox(w,h,d,mat,x,y,z){const o=new THREE.Mesh(merBox,mat);o.scale.set(w,h,d);o.position.set(x,y,z);return o}
+function merchantHull(M){ // trader: long smooth hull, glazed bridge, rows of lit windows, ore containers in its colours, radiator wings, three-bell drive
+  const g=new THREE.Group(),K=shipKit(),P=kp(g),PI=Math.PI;
+  M.hull.color.setHex(0x8d98a6);
+  P(K.pod,M.hull,[8.5,7,46],[0,0,-2]);seamPod(P,K,M.seam,8.5,7,46,-2,[.2,.34,.5,.66,.8]);
+  P(K.pod,M.dark,[7.6,6,40],[0,-.9,-1]); // darker keel
+  P(K.cap,M.hull,[6,4.2,11],[0,4.4,-11]);P(K.dome,M.glass,[2.6,1.5,3.4],[0,6.2,-13.5]); // bridge and its canopy
+  P(K.box,M.glass,[5.2,.7,.2],[0,5,-16.3]);
+  for(const sx of [-1,1]){
+    for(let z=-4;z<=12;z+=2.2)P(K.box,M.win,[.12,.45,1.1],[sx*4.27,1.3,z]); // window row
+    [-6,3,12].forEach((z,i)=>{
+      P(K.box,(i+(sx>0?1:0))%2?M.cm:M.hull,[4.4,4.8,7.6],[sx*6.6,-.2,z]);
+      for(const dz of [-3.3,0,3.3])P(K.box,M.seam,[4.6,5,.3],[sx*6.6,-.2,z+dz]);
+      P(K.box,M.win,[.1,.5,5.6],[sx*8.82,1.4,z]);P(K.box,M.dark,[2.2,1.2,1.4],[sx*4.5,-.2,z]); // stencil stripe and clamp
+    });
+    const w=P(K.wingT,M.dark,[sx,1,1],[sx*3.6,2.4,15.5],[0,0,sx*.22]);
+    kp(w)(K.box,M.red,[5.6,.12,.25],[3,.3,-1],[0,.24,0]);kp(w)(K.box,M.red,[5.6,.12,.25],[3,.3,1.2]);
+    kp(w)(K.sph,sx<0?M.red:M.grn,[.45,.45,.45],[6.3,0,0]);
+    P(K.bell,M.seam,[2.8,2.8,2.4],[sx*4.6,-1.4,22.2]);P(K.disc,M.glow,[1.2,1.2,1],[sx*4.6,-1.4,21.4]);
+    P(K.sph,M.lamp,[.35,.35,.35],[sx*2,-3.6,-22]); // headlights
+  }
+  P(K.cylZ,M.dark,[4.7,4.2,5],[0,0,18.6]);P(K.ring,M.hull,[4.75,4.25,3],[0,0,17]);P(K.ring,M.hull,[4.75,4.25,3],[0,0,20.2]);
+  P(K.bell,M.seam,[5.4,5.4,3.6],[0,0,22.6]);P(K.disc,M.glow,[2.4,2.4,1],[0,0,21.4]);
+  P(K.cyl,M.seam,[.12,4,.12],[0,7,2]);const dish=P(K.dome,M.hull,[1.5,.55,1.5],[0,9,2],[PI*.85,0,0]);dish.material=M.hull;P(K.sph,M.red,[.3,.3,.3],[0,9.2,2]);
+  P(K.sph,M.lamp,[.35,.35,.35],[0,4.2,20]);
+  return g;
+}
 function buildMerchantMesh(m){
-  const g=new THREE.Group();
-  const hull=new THREE.MeshStandardMaterial({color:0x8d98a6,metalness:.6,roughness:.45}),dark=new THREE.MeshStandardMaterial({color:0x2c3440,metalness:.5,roughness:.6});
-  const cm=new THREE.MeshStandardMaterial({color:m.col,metalness:.3,roughness:.5,emissive:m.col,emissiveIntensity:.15}),glow=new THREE.MeshBasicMaterial({color:0x5cf2ff});
-  const red=new THREE.MeshBasicMaterial({color:0xff4d4d}),grn=new THREE.MeshBasicMaterial({color:0x4dff88});
-  const fm=new THREE.MeshBasicMaterial({color:0x5cf2ff,transparent:true,opacity:.5,depthWrite:false,blending:THREE.AdditiveBlending});
-  g.add(mbox(8,7,36,hull,0,0,0));
-  g.add(mbox(6,4,9,dark,0,5,-11));
-  const nose=new THREE.Mesh(merCone,hull);nose.scale.set(4.2,10,4.2);nose.rotation.x=-Math.PI/2;nose.position.set(0,0,-23);g.add(nose);
-  for(let z=-10;z<=12;z+=11)for(const s of[-1,1])g.add(mbox(5,5.5,9,cm,s*6.5,0,z));
-  g.add(mbox(10,9,5,dark,0,0,20));
-  const eng=new THREE.Mesh(new THREE.CircleGeometry(3.6,20),glow);eng.position.set(0,0,22.6);g.add(eng);
-  g.add(mbox(1.2,1.2,1.2,red,-9.5,0,-12),mbox(1.2,1.2,1.2,grn,9.5,0,-12));
-  const flame=new THREE.Mesh(new THREE.ConeGeometry(3,14,12),fm);flame.geometry.rotateX(Math.PI/2);g.add(flame);
-  m.flame=flame;m.mats=[hull,dark,cm,glow,red,grn,fm];scene.add(g);
+  const M=shipMats(m.col),g=merchantHull(M);
+  const flame=new THREE.Mesh(new THREE.ConeGeometry(3,14,12),M.fm);flame.geometry.rotateX(Math.PI/2);g.add(flame);
+  m.flame=flame;m.mats=M.all;scene.add(g);
   m.el=document.createElement('div');m.el.className='bt';m.el.style.color=hexc(m.col);document.body.appendChild(m.el);
   return g;
 }
 const merCyl=new THREE.CylinderGeometry(1,1,1,18);
+// ---- Ship detail kit: smooth hulls of revolution, flared nozzles, seam rings, bevelled wings and fins. Built once and shared
+// by every NPC ship (never freed); each ship only owns its materials ----
+const KIT={},podF=t=>t<.42?Math.pow(Math.sin(t/.42*Math.PI/2),.7):t>.84?1-.4*(t-.84)/.16:1; // pod radius along its length (0 nose, 1 tail)
+function shipKit(){
+  if(KIT.box)return KIT;const K=KIT,PI=Math.PI,V2=THREE.Vector2;
+  const lz=(pts,seg)=>{const g=new THREE.LatheGeometry(pts.map(([r,z])=>new V2(Math.max(r,.0005),z)),seg||28);g.rotateX(PI/2);return g}; // profile [r,z], nose toward -z
+  const prof=(n,f)=>{const o=[];for(let i=0;i<=n;i++){const t=i/n;o.push([f(t),t-.5])}return o};
+  K.pod=lz(prof(22,t=>.5*podF(t)).concat([[0,.5]])); // fuselage: rounded nose, straight middle, tapered tail
+  K.cap=lz(prof(20,t=>{const e=Math.abs(t-.5)*2;return .5*(e<.7?1:Math.sqrt(Math.max(0,1-Math.pow((e-.7)/.3,2))))})); // capsule
+  K.bell=lz([[.3,-.5],[.26,-.28],[.33,-.05],[.42,.2],[.5,.5]],22); // engine bell, open at the back
+  K.ring=new THREE.TorusGeometry(1,.06,6,40); // seam band around the z axis
+  K.dome=new THREE.SphereGeometry(1,24,12,0,PI*2,0,PI/2);
+  K.sph=new THREE.SphereGeometry(1,14,10);K.box=new THREE.BoxGeometry(1,1,1);K.cyl=new THREE.CylinderGeometry(1,1,1,18);
+  K.cylZ=new THREE.CylinderGeometry(1,1,1,18).rotateX(PI/2);K.disc=new THREE.CylinderGeometry(1,1,.08,24).rotateX(PI/2);
+  K.cone=new THREE.ConeGeometry(1,1,18).rotateX(-PI/2); // tip toward -z
+  const ext=(pts,depth,bev,vert)=>{ // a bevelled plate from a planform: x outward, y along the ship (negative is forward)
+    const g=new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x,y])=>new V2(x,y))),{depth,bevelEnabled:true,bevelThickness:bev,bevelSize:bev,bevelSegments:2,curveSegments:4});
+    if(vert){g.rotateY(-PI/2);g.translate(depth/2,0,0)}else{g.rotateX(PI/2);g.translate(0,depth/2,0)}return g};
+  K.wingF=ext([[0,-4],[10,2.6],[10,5.4],[0,5]],.4,.12);
+  K.finF=ext([[-1.6,0],[1.8,0],[2.6,2.8],[1.3,2.8]],.25,.08,true);
+  K.wingP=ext([[0,-5],[4,-2],[9.5,1],[10.2,5],[7.6,3.6],[5.6,5.4],[3.4,3.8],[0,4.6]],.45,.12);
+  K.finP=ext([[-2,0],[2.4,0],[4,3.6],[2.6,3.2]],.3,.1,true);
+  K.wingT=ext([[0,-3],[6,-1.5],[6,2.5],[0,3]],.4,.12); // stubby radiator wing
+  K.hullP=ext([[0,-12],[2.6,-5],[4.6,2],[4.2,6],[-4.2,6],[-4.6,2],[-2.6,-5]],2.4,.5); // raider's arrowhead hull
+  return K;
+}
+const kp=par=>(geo,mat,s,p,r)=>{const o=new THREE.Mesh(geo,mat);o.scale.set(s[0],s[1],s[2]);o.position.set(p[0],p[1],p[2]);if(r)o.rotation.set(r[0]||0,r[1]||0,r[2]||0);par.add(o);return o};
+function seamPod(P,K,mat,sx,sy,len,zc,ts){ // seam bands on a pod at fractions ts of its length, sized to its curve
+  for(const t of ts){const f=podF(t)*.5+.012;P(K.ring,mat,[sx*f,sy*f,len*.02],[0,0,zc+(t-.5)*len])}
+}
 function shipMats(col){
+  const D=THREE.DoubleSide;
   const hull=new THREE.MeshStandardMaterial({color:0xb8c2cc,metalness:.65,roughness:.4}),dark=new THREE.MeshStandardMaterial({color:0x2a313b,metalness:.6,roughness:.55});
   const cm=new THREE.MeshStandardMaterial({color:col,metalness:.35,roughness:.5,emissive:col,emissiveIntensity:.14}),glow=new THREE.MeshBasicMaterial({color:0x5cf2ff});
   const red=new THREE.MeshBasicMaterial({color:0xff4d4d}),grn=new THREE.MeshBasicMaterial({color:0x4dff88}),win=new THREE.MeshBasicMaterial({color:0xfff0c8});
   const fm=new THREE.MeshBasicMaterial({color:0x5cf2ff,transparent:true,opacity:.5,depthWrite:false,blending:THREE.AdditiveBlending});
-  return{hull,dark,cm,glow,red,grn,win,fm,all:[hull,dark,cm,glow,red,grn,win,fm]};
+  const glass=new THREE.MeshStandardMaterial({color:0x9adfff,metalness:.2,roughness:.05,transparent:true,opacity:.6,emissive:0x12406a,depthWrite:false});
+  const seam=new THREE.MeshStandardMaterial({color:0x14181f,metalness:.5,roughness:.6,side:D}),lamp=new THREE.MeshBasicMaterial({color:0xffffff});
+  return{hull,dark,cm,glow,red,grn,win,fm,glass,seam,lamp,all:[hull,dark,cm,glow,red,grn,win,fm,glass,seam,lamp]};
 }
 function shipFinish(o,g,M){ // shared tail: thrust flame (driven by the update loops), name tag, scene
   const flame=new THREE.Mesh(new THREE.ConeGeometry(3,14,12),M.fm);flame.geometry.rotateX(Math.PI/2);g.add(flame);
@@ -1495,39 +1565,50 @@ function shipFinish(o,g,M){ // shared tail: thrust flame (driven by the update l
   return g;
 }
 const mcyl=(mat,r,len,x,y,z,ax)=>{const o=new THREE.Mesh(merCyl,mat);o.scale.set(r,len,r);o.position.set(x,y,z);if(ax==='z')o.rotation.x=Math.PI/2;else if(ax==='x')o.rotation.z=Math.PI/2;return o};
-function buildFreighterMesh(s){ // cargo tug: cab with lit windscreen, open truss spine carrying six ore containers, twin nacelles
-  const g=new THREE.Group(),M=shipMats(s.col);
-  g.add(mbox(9,7,10,M.hull,0,1,-17),mbox(7.6,1.3,.5,M.win,0,2.5,-22.1),mbox(.5,1.1,5,M.win,4.6,2.5,-17),mbox(.5,1.1,5,M.win,-4.6,2.5,-17));
-  const nose=new THREE.Mesh(merCone,M.hull);nose.scale.set(4.4,7,4.4);nose.rotation.x=-Math.PI/2;nose.position.set(0,.4,-25.4);g.add(nose);
-  g.add(mbox(10,1,9,M.dark,0,-2.6,-16.5),mbox(1.6,1.6,1.6,M.dark,0,5.2,-15),mcyl(M.dark,.12,3,0,7.4,-15));
-  g.add(mbox(1.4,1.4,30,M.dark,0,3.2,1),mbox(1.4,1.4,30,M.dark,0,-3.2,1));
-  for(let z=-12;z<=14;z+=6.5)g.add(mbox(1,8,.8,M.dark,0,0,z));
+function buildFreighterMesh(s){ // cargo tug: rounded cab with a glass windscreen, braced truss spine carrying six ribbed ore containers, nacelles with flared bells
+  const g=new THREE.Group(),M=shipMats(s.col),K=shipKit(),P=kp(g);
+  P(K.pod,M.hull,[9,7.6,17],[0,.8,-20]);seamPod(P,K,M.seam,9,7.6,17,-20,[.42,.62,.82]);
+  P(K.dome,M.glass,[3.4,2.2,3.6],[0,3.6,-21]);P(K.box,M.seam,[.18,.2,3.4],[0,5.75,-21]); // windscreen with its frame
+  P(K.box,M.dark,[8,1.2,9],[0,-3.2,-17]);P(K.box,M.cm,[9.2,.5,1.2],[0,1.6,-14]); // keel plate, colour band
+  for(const sx of [-1,1]){P(K.box,M.win,[.15,.8,3.4],[sx*4.45,2.2,-17]);P(K.sph,M.lamp,[.45,.45,.45],[sx*2.3,-2.2,-27])}
+  for(const sy of [-1,1])P(K.box,M.dark,[1.3,1.3,30],[0,sy*3.2,1]);
+  for(let z=-11.5;z<=14;z+=6.4){P(K.box,M.dark,[.9,7.6,.9],[0,0,z]);if(z<13)P(K.box,M.seam,[.45,8.8,.45],[0,0,z+3.2],[.95,0,0])} // braced truss
   [-7.5,.5,8.5].forEach((z,i)=>{for(const sx of [-1,1]){
-    g.add(mbox(5,5.6,7,(i+(sx>0?1:0))%2?M.cm:M.hull,sx*3.4,0,z));
-    for(const dz of [-3.6,3.6])g.add(mbox(5.3,5.9,.35,M.dark,sx*3.4,0,z+dz));
-    g.add(mbox(5.3,.35,7.2,M.dark,sx*3.4,0,z));
+    P(K.box,(i+(sx>0?1:0))%2?M.cm:M.hull,[5,5.6,7],[sx*3.4,0,z]);
+    for(const dz of [-3.6,-1.2,1.2,3.6])P(K.box,M.seam,[5.25,5.85,.28],[sx*3.4,0,z+dz]);
+    P(K.box,M.seam,[5.25,.3,7.1],[sx*3.4,2.4,z]);P(K.box,M.win,[.08,.7,2],[sx*5.95,1.5,z]); // rim and stencil
   }});
-  g.add(mbox(11,8,6,M.dark,0,0,18.5));
-  for(const sx of [-1,1]){g.add(mcyl(M.hull,1.7,8,sx*6.8,-1,17.5,'z'),mcyl(M.glow,1.3,.25,sx*6.8,-1,21.6,'z'),mbox(3,1,4,M.dark,sx*5,-1,17.5))}
-  g.add(mcyl(M.dark,3.9,1.2,0,0,21.6,'z'),mcyl(M.glow,3.4,.3,0,0,22.3,'z'));
-  g.add(mbox(1.1,1.1,1.1,M.red,-5,4.8,-16),mbox(1.1,1.1,1.1,M.grn,5,4.8,-16),mbox(.8,.8,.8,M.red,0,4.6,20));
+  P(K.cylZ,M.dark,[5.5,4.2,6],[0,0,18.5]);P(K.ring,M.hull,[5.6,4.3,3],[0,0,16]);
+  P(K.bell,M.seam,[6.4,6.4,3.2],[0,0,22.4]);P(K.disc,M.glow,[2.6,2.6,1],[0,0,21.2]);
+  for(const sx of [-1,1]){
+    P(K.box,M.dark,[3,1,4],[sx*5,-1,17.5]);P(K.pod,M.hull,[3.6,3.6,11],[sx*6.9,-1,16]);P(K.ring,M.cm,[1.86,1.86,1.4],[sx*6.9,-1,14]);
+    P(K.bell,M.seam,[2.8,2.8,2],[sx*6.9,-1,22.3]);P(K.disc,M.glow,[1.2,1.2,1],[sx*6.9,-1,21.5]);
+  }
+  P(K.sph,M.red,[.6,.6,.6],[-4.6,3.6,-17]);P(K.sph,M.grn,[.6,.6,.6],[4.6,3.6,-17]);P(K.sph,M.lamp,[.45,.45,.45],[0,4.6,20]);
+  P(K.cyl,M.seam,[.12,3.4,.12],[1.4,5.6,-16]);P(K.sph,M.red,[.25,.25,.25],[1.4,7.3,-16]);
   return shipFinish(s,g,M);
 }
-function buildHaulerMesh(h){ // bulk hauler: bridge tower, armoured bow, six ore tanks in square bulkheads, radiator fins, three-bell engine block
-  const g=new THREE.Group(),M=shipMats(h.col);
-  const bow=new THREE.Mesh(merCone,M.hull);bow.scale.set(5,9,5);bow.rotation.x=-Math.PI/2;bow.position.set(0,0,-25);g.add(bow);
-  g.add(mbox(9,8,7,M.hull,0,0,-18),mbox(9.4,1,7.4,M.dark,0,-4.2,-18));
-  g.add(mbox(7,4.5,6,M.hull,0,6.2,-16),mbox(6.4,1,.4,M.win,0,7,-19.1),mbox(4,3.4,3.5,M.hull,0,10,-15.5),mbox(3.6,.7,.3,M.win,0,10.6,-17.3),mcyl(M.dark,.15,4,1.2,13.5,-15),mcyl(M.dark,.15,2.5,-1.2,12.8,-15));
-  g.add(mbox(3,3,36,M.dark,0,0,2));
+function buildHaulerMesh(h){ // bulk hauler: rounded armoured bow, glazed bridge tower, six banded ore tanks in ring frames, glowing radiator fins, three-bell drive
+  const g=new THREE.Group(),M=shipMats(h.col),K=shipKit(),P=kp(g),PI=Math.PI;
+  P(K.pod,M.hull,[10,9,24],[0,0,-17.5]);seamPod(P,K,M.seam,10,9,24,-17.5,[.25,.45,.65,.85]);
+  P(K.box,M.dark,[9.4,1,8],[0,-4.4,-17]);P(K.box,M.cm,[10.3,.6,1.4],[0,0,-14]); // keel, colour band
+  P(K.box,M.hull,[7,4.6,6],[0,6.2,-16]);P(K.box,M.glass,[6.4,1.1,.3],[0,7,-19.1]);P(K.box,M.glass,[.3,1,4.6],[3.55,7,-16]);P(K.box,M.glass,[.3,1,4.6],[-3.55,7,-16]);
+  P(K.cap,M.hull,[4.4,3.4,4.4],[0,10,-15.5]);P(K.box,M.glass,[4,.7,.2],[0,10.4,-17.6]);
+  P(K.cyl,M.seam,[.15,4,.15],[1.2,13.6,-15]);P(K.cyl,M.seam,[.15,2.5,.15],[-1.2,12.8,-15]);P(K.dome,M.hull,[1.3,.4,1.3],[0,12,-13.6],[PI*.8,0,0]);P(K.sph,M.red,[.3,.3,.3],[1.2,15.7,-15]);
+  P(K.cylZ,M.dark,[3,3,36],[0,0,2]);
   [-6.5,6.5].forEach(z=>{[[4.7,2.4],[-4.7,2.4],[0,-4.6]].forEach(([x,y],i)=>{
-    g.add(mcyl(i===2?M.hull:M.cm,4,10,x,y,z,'z'),mcyl(M.dark,4.3,.7,x,y,z-4.6,'z'),mcyl(M.dark,4.3,.7,x,y,z+4.6,'z'));
+    P(K.cap,i===2?M.hull:M.cm,[8,8,10.6],[x,y,z]);
+    for(const dz of [-3,0,3])P(K.ring,M.seam,[4.06,4.06,4],[x,y,z+dz]);
+    P(K.box,M.win,[.1,.6,2.6],[x+(x>=0?4.02:-4.02),y,z+1.4]);
   })});
-  for(const z of [-12.4,0,12.4]){g.add(mbox(20,1,1.4,M.dark,0,8.6,z),mbox(20,1,1.4,M.dark,0,-9.6,z),mbox(1,19,1.4,M.dark,9.8,-.5,z),mbox(1,19,1.4,M.dark,-9.8,-.5,z))}
-  for(const sx of [-1,1])for(const z of [-6.5,6.5]){g.add(mbox(.4,7,9,M.dark,sx*11.6,-.5,z),mbox(.45,.5,9,M.red,sx*11.6,3.2,z))}
-  g.add(mbox(14,11,7,M.dark,0,-.5,17.5));
-  g.add(mcyl(M.hull,4,2.5,0,0,21.3,'z'),mcyl(M.glow,3.4,.3,0,0,22.6,'z'));
-  for(const sx of [-1,1]){g.add(mcyl(M.hull,2.4,2.2,sx*5.6,-2.2,20.9,'z'),mcyl(M.glow,1.9,.25,sx*5.6,-2.2,22.1,'z'))}
-  g.add(mbox(1.2,1.2,1.2,M.red,-5,4.6,-18),mbox(1.2,1.2,1.2,M.grn,5,4.6,-18));
+  for(const z of [-12.4,0,12.4]){P(K.box,M.dark,[20,1,1.4],[0,8.6,z]);P(K.box,M.dark,[20,1,1.4],[0,-9.6,z]);P(K.box,M.dark,[1,19,1.4],[9.8,-.5,z]);P(K.box,M.dark,[1,19,1.4],[-9.8,-.5,z])}
+  for(const sx of [-1,1])for(const z of [-6.5,6.5]){
+    P(K.box,M.dark,[.4,7,9],[sx*11.6,-.5,z]);for(const y of [-2.6,-.5,1.6])P(K.box,M.red,[.45,.14,8.4],[sx*11.6,y,z]);P(K.box,M.dark,[1.8,.6,.6],[sx*10.7,-.5,z])
+  }
+  P(K.cylZ,M.dark,[7,6,7],[0,-.5,17.5]);P(K.ring,M.hull,[7.05,6.05,3],[0,-.5,15]);P(K.ring,M.hull,[7.05,6.05,3],[0,-.5,20]);
+  P(K.bell,M.seam,[7,7,3],[0,0,21.3]);P(K.disc,M.glow,[2.8,2.8,1],[0,0,20.4]);
+  for(const sx of [-1,1]){P(K.bell,M.seam,[4.4,4.4,2.4],[sx*5.6,-2.2,21.4]);P(K.disc,M.glow,[1.8,1.8,1],[sx*5.6,-2.2,20.6]);P(K.sph,M.lamp,[.5,.5,.5],[sx*3,-3.6,-27.6])}
+  P(K.sph,M.red,[.6,.6,.6],[-5,4.6,-18]);P(K.sph,M.grn,[.6,.6,.6],[5,4.6,-18]);P(K.sph,M.lamp,[.5,.5,.5],[0,6,20]);
   return shipFinish(h,g,M);
 }
 function freeMerchantMesh(m){
@@ -1625,8 +1706,8 @@ function renderMerchant(){
   tradeEl.innerHTML=h;
 }
 function miniMerchantModel(col){
-  const g=new THREE.Group(),mat=new THREE.MeshStandardMaterial({color:0x8d98a6,metalness:.6,roughness:.45}),cm=new THREE.MeshStandardMaterial({color:col,emissive:col,emissiveIntensity:.2});
-  g.add(own(new THREE.Mesh(new THREE.BoxGeometry(8,7,36),mat),1,1),own(new THREE.Mesh(new THREE.BoxGeometry(18,5.5,26),cm),1,1));
+  const M=shipMats(col),g=merchantHull(M),once=new Set();
+  g.traverse(n=>{if(n.material&&!once.has(n.material)){once.add(n.material);n.userData.om=1}}); // free each of its own materials once (the geometry is shared)
   g.scale.setScalar(.09);return g;
 }
 
@@ -2017,17 +2098,25 @@ function shipTag(s,p,up,dpl,maxD,txt){ // floating name tag above a ship
     s.el.style.display='block';s.el.style.left=((pr.x*.5+.5)*innerWidth)+'px';s.el.style.top=((-pr.y*.5+.5)*innerHeight)+'px';s.el.textContent=txt;
   }else s.el.style.display='none';
 }
-function buildPirateMesh(pr){ // raider: dark wedge hull, forward prongs with guns, drooping red-trimmed wings, tail spike
-  const g=new THREE.Group(),M=shipMats(0x9a1424);
-  M.hull.color.setHex(0x3b3f47);M.fm.color.setHex(0xff6a3a);
-  g.add(mbox(4,3,14,M.hull,0,0,0),mbox(2.6,1,4,M.red,0,1.7,-3));
-  const nose=new THREE.Mesh(merCone,M.dark);nose.scale.set(2.2,6,2.2);nose.rotation.x=-Math.PI/2;nose.position.set(0,0,-10);g.add(nose);
+function buildPirateMesh(pr){ // raider: armoured arrowhead hull, red slit canopy, twin prong cannons, serrated drooping wings, red trim, tail spikes
+  const g=new THREE.Group(),M=shipMats(0x9a1424),K=shipKit(),P=kp(g),PI=Math.PI;
+  M.hull.color.setHex(0x3b3f47);M.fm.color.setHex(0xff6a3a);M.glow.color.setHex(0xff7a3a);M.glass.color.setHex(0xff3a2a);M.glass.emissive.setHex(0x6a0c06);
+  P(K.hullP,M.hull,[1,1,1],[0,0,0]);P(K.hullP,M.dark,[.66,.6,.7],[0,1.25,.6]); // hull and raised dorsal plate
+  P(K.dome,M.glass,[1.1,.7,3.2],[0,1.75,-3.6]);
+  for(let k=0;k<3;k++)P(K.box,M.red,[1.8,.1,.2],[0,1.98,1.4+k*.8]); // dorsal vents
   for(const sx of [-1,1]){
-    g.add(mbox(.9,.9,9,M.dark,sx*3,-.6,-8),mcyl(M.dark,.35,4,sx*3,-.6,-14,'z'));
-    const w=mbox(8,.5,6,M.cm,sx*5.5,-.8,3);w.rotation.z=sx*-.3;g.add(w);
-    g.add(mbox(.8,.8,.8,M.red,sx*9.2,-2.1,3));
+    P(K.box,M.red,[.18,.18,7.4],[sx*3.55,1.25,-1.6],[0,sx*.28,0]); // red trim along the flanks
+    P(K.box,M.dark,[1.1,1,9],[sx*2.2,-.5,-11]);P(K.cylZ,M.seam,[.35,.35,5],[sx*2.2,-.5,-17.5]);P(K.disc,M.red,[.42,.42,1],[sx*2.2,-.5,-20]);
+    P(K.cone,M.dark,[.4,.4,1.8],[sx*2.2,.5,-13]);
+    const w=P(K.wingP,M.cm,[sx,1,1],[sx*3.9,-.6,0],[0,0,sx*-.32]),W=kp(w);
+    W(K.box,M.red,[7.4,.1,.45],[5,.36,1.1],[0,-.26,0]);W(K.cylZ,M.dark,[.4,.4,4],[6,-.55,-.4]);W(K.disc,M.red,[.3,.3,1],[6,-.55,-2.4]);
+    W(K.sph,M.red,[.35,.35,.35],[10.1,0,4.6]);
+    P(K.bell,M.seam,[1.4,1.4,1.2],[sx*2.6,-.3,7.1]);P(K.disc,M.glow,[.6,.6,1],[sx*2.6,-.3,6.8]);
+    P(K.cone,M.dark,[.3,.3,3],[sx*1.7,1.1,8],[0,PI,0]);
   }
-  g.add(mbox(.4,4,5,M.cm,0,2.6,4.5),mcyl(M.dark,1.7,2,0,0,7.6,'z'),mcyl(M.red,1.3,.25,0,0,8.7,'z'));
+  P(K.finP,M.cm,[1,1,1],[0,1.5,3]);P(K.sph,M.red,[.3,.3,.3],[0,5,6.6]);
+  P(K.cylZ,M.dark,[1.5,1.5,3],[0,0,6.8]);P(K.bell,M.seam,[2.6,2.6,2],[0,0,8.6]);P(K.disc,M.glow,[1.1,1.1,1],[0,0,7.9]);
+  P(K.cyl,M.seam,[.06,2.4,.06],[.9,2.6,2.6]);
   g.scale.setScalar(1.2);return shipFinish(pr,g,M);
 }
 
@@ -2081,16 +2170,21 @@ function updateFighters(dt){
     shipTag(f,f.p,10,dpl,4000,f.name+' \u00b7 '+fightStatus(f)+' \u00b7 hull '+hullPct(f));
   }
 }
-function buildFighterMesh(s){ // escort fighter: slim fuselage and canopy, swept wings with ore-coloured tips, twin engines and fins
-  const g=new THREE.Group(),M=shipMats(s.col);
-  const nose=new THREE.Mesh(merCone,M.hull);nose.scale.set(1.6,7,1.6);nose.rotation.x=-Math.PI/2;nose.position.set(0,0,-11.5);g.add(nose);
-  g.add(mbox(3.2,2.6,12,M.hull,0,0,-2),mbox(2,1.1,3.6,M.win,0,1.6,-5),mbox(3.4,.5,10,M.dark,0,-1.5,-1));
+function buildFighterMesh(s){ // escort fighter: smooth fuselage under a bubble canopy, swept bevelled wings with ore-coloured stripes and tips, wing-root cannons, twin nacelles with flared bells, canted fins
+  const g=new THREE.Group(),M=shipMats(s.col),K=shipKit(),P=kp(g);
+  P(K.pod,M.hull,[3.4,2.8,22],[0,0,-3]);seamPod(P,K,M.seam,3.4,2.8,22,-3,[.3,.5,.7]);P(K.ring,M.cm,[1.2,1,.5],[0,0,-11.4]); // fuselage, seams, colour band at the nose
+  P(K.dome,M.glass,[1.05,1,3.4],[0,1.05,-6.6]);P(K.box,M.seam,[.12,.1,3.8],[0,2.04,-6.6]);
+  P(K.box,M.dark,[3,.4,10],[0,-1.4,-1]);
   for(const sx of [-1,1]){
-    const w=mbox(9,.5,5,M.dark,sx*5.6,-.3,2.5);w.rotation.y=sx*.35;g.add(w);
-    g.add(mbox(2.4,.6,3,M.cm,sx*9.8,-.3,4.6),mcyl(M.hull,1.1,6,sx*2.4,0,5.5,'z'),mcyl(M.glow,.85,.2,sx*2.4,0,8.6,'z'));
-    const fin=mbox(.4,3,3,M.dark,sx*2.4,2,6);fin.rotation.z=sx*.3;g.add(fin);
+    P(K.box,M.dark,[1,1.2,4],[sx*1.85,-.2,-2]);P(K.box,M.seam,[.9,1,.1],[sx*1.85,-.2,-4.05]); // intakes
+    const w=P(K.wingF,M.hull,[sx,1,1],[sx*1.3,-.4,0]),W=kp(w);
+    W(K.box,M.cm,[10.4,.08,.7],[5.2,.3,2.2],[0,-.36,0]);W(K.box,M.cm,[.45,.6,2.6],[10.15,0,4]);
+    W(K.sph,sx<0?M.red:M.grn,[.3,.3,.3],[10.4,0,2.2]);
+    P(K.cylZ,M.seam,[.22,.22,5],[sx*3.4,-.6,-4.4]);P(K.disc,M.glow,[.26,.26,1],[sx*3.4,-.6,-6.9]);
+    P(K.pod,M.dark,[2.2,2.2,9],[sx*2.4,0,4]);P(K.bell,M.seam,[1.9,1.9,1.6],[sx*2.4,0,8.9]);P(K.disc,M.glow,[.75,.75,1],[sx*2.4,0,8.4]);
+    P(K.finF,M.dark,[1,1,1],[sx*2.4,.9,5],[0,0,sx*-.3]);
   }
-  g.add(mbox(.7,.7,.7,M.red,-10.9,-.3,4.6),mbox(.7,.7,.7,M.grn,10.9,-.3,4.6));
+  P(K.sph,M.lamp,[.25,.25,.25],[0,1.4,8.4]);
   g.scale.setScalar(1.1);return shipFinish(s,g,M);
 }
 function makeFighter(k,sys,si,extra){
