@@ -952,7 +952,16 @@ addEventListener('keydown',e=>{
 keys[e.code]=true;if(/^(Space|Arrow)/.test(e.code))e.preventDefault()});
 addEventListener('keyup',e=>{keys[e.code]=false});
 addEventListener('blur',()=>{for(const k in keys)keys[k]=false});
-const dz=v=>Math.abs(v)<.14?0:(v-Math.sign(v)*.14)/.86;
+const dz=v=>!Number.isFinite(v)||Math.abs(v)<.14?0:clamp((v-Math.sign(v)*.14)/.86,-1,1); // a missing or broken axis reads as centred
+// some controllers report fewer than four stick axes, or put a trigger (resting at -1 or +1) where the right stick
+// usually is: an axis that rests far off centre when first seen is a trigger, not a stick, so it is ignored
+const padRest=new Map();
+function padAxis(gp,n){
+  const v=gp.axes[n];if(!Number.isFinite(v))return 0;
+  const key=gp.index+':'+gp.id+':'+n;if(!padRest.has(key))padRest.set(key,Math.abs(v)>.6);
+  return padRest.get(key)?0:dz(v);
+}
+addEventListener('gamepaddisconnected',()=>padRest.clear());
 const padEl=document.getElementById('pad');
 let padBlocked=false;
 function readInput(){
@@ -964,7 +973,7 @@ function readInput(){
   }
   let gp=null;for(const p of pads){if(p&&p.connected){gp=p;break}}
   if(gp){
-    i.lx=dz(gp.axes[0]);i.ly=dz(gp.axes[1]);i.rx=dz(gp.axes[2]);i.ry=dz(gp.axes[3]);
+    i.lx=padAxis(gp,0);i.ly=padAxis(gp,1);i.rx=padAxis(gp,2);i.ry=padAxis(gp,3);
     const b=n=>gp.buttons[n]?gp.buttons[n].value:0;
     const G=a=>B[a].g==null?0:b(B[a].g);i.gas=G('gas');i.back=G('back');i.up=G('up');i.down=G('down');i.fire=G('fire')>.5;i.laser=G('laser')>.5;
     i.roll=(G('rollL')>.5?1:0)-(G('rollR')>.5?1:0);
@@ -1068,7 +1077,7 @@ function burst(pos,color,count,speed,size){
 const pos=disc.position,q=disc.quaternion,vel=new V3();
 let speed=0,fireCd=0,side=1,sparkT=0,time=0;
 const camQ=new Q(),lookQ=new Q(),tilt=new Q().setFromAxisAngle(new V3(1,0,0),-.18);
-let lookYaw=0,lookPitch=0,camPush=0,shake=0;
+let lookYaw=0,lookPitch=0,camPush=0,shake=0;const goodQ=new Q(),goodPos=new V3(); // the last heading and position that were real numbers
 const X=new V3(1,0,0),Y=new V3(0,1,0),Z=new V3(0,0,1),tmp=new Q();
 const bullets=[],sp0=new V3(),ssg=new V3(),ssw=new V3();
 const bGeo=new THREE.BoxGeometry(.34,.34,3.6),bMat=new THREE.MeshBasicMaterial({color:0xfffbd0});
@@ -3554,6 +3563,14 @@ function update(dt,i){
   const gg=landed?0:g,fs=.05+gg*1.4+(landed?0:i.boost*2);
   flame.scale.set(1,1,fs);flame.position.z=2.15+1.5*fs;flame.material.opacity=gg*.7;flame.visible=gg>.02;shipFx(gg); // nothing at idle, so no faint oval
 
+  // never let a bad number blank the screen: a NaN in the heading, position or look resets just that part
+  if(!Number.isFinite(q.x+q.y+q.z+q.w)){q.copy(goodQ);angV.set(0,0,0)}else goodQ.copy(q);
+  if(!Number.isFinite(pos.x+pos.y+pos.z)){pos.copy(goodPos);vel.set(0,0,0)}else goodPos.copy(pos);
+  if(!Number.isFinite(vel.x+vel.y+vel.z))vel.set(0,0,0);
+  if(!Number.isFinite(angV.x+angV.y+angV.z))angV.set(0,0,0);
+  if(!Number.isFinite(camQ.x+camQ.y+camQ.z+camQ.w))camQ.copy(q);
+  if(!Number.isFinite(lookYaw))lookYaw=0;if(!Number.isFinite(lookPitch))lookPitch=0;
+  if(!Number.isFinite(camPush))camPush=0;if(!Number.isFinite(shake))shake=0;if(!Number.isFinite(camera.fov))camera.fov=74;if(!Number.isFinite(model.rotation.z))model.rotation.z=0;
   // camera
   camQ.slerp(q,1-Math.exp(-dt*5));
   lookYaw+=(-i.rx*2.4-lookYaw)*Math.min(1,dt*8);
