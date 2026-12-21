@@ -54,7 +54,7 @@ body.hm2 #mcmp{display:none!important}
 #dock{left:50%;bottom:calc(250px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:none}
 .chip.full b{color:#ff7a7a}
 body:not(.hm1) .mk1,body:not(.hm2) .mk2,body:not(.hm3) .mk3,.mkx{display:none!important}
-.bt:not(.btf),body:not(.hm2) .btf{display:none!important}
+.bt:not(.btf),body:not(.hm2) .btf,body.hm1 .mk0,body.hm2 .mk0,body.hm3 .mk0{display:none!important}
 #vit{left:12px;top:calc(52px + env(safe-area-inset-top,0px));width:200px;font-size:12px;letter-spacing:.04em;color:var(--dim);display:none}
 #vit .vb{height:7px;background:rgba(255,255,255,.12);border-radius:4px;margin:2px 0 7px;overflow:hidden}#vit .vb i{display:block;height:100%}
 body:not(.hm1):not(.hm2):not(.hm3):not(.fp) #vit,body:not(.fp) #vit.act{display:block}
@@ -749,7 +749,7 @@ function loopLine(n,f,op,col){
   const l=new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(a),new THREE.LineBasicMaterial({color:col||0x9fc4ff,transparent:true,opacity:op,fog:false,depthWrite:false}));
   l.frustumCulled=false;return l;
 }
-function mkMarker(col,diamond,cls){ // cls: 'mk1' navigation view, 'mk2' fleet view, 'mk3' friends view, 'mka' always, 'mkx' never
+function mkMarker(col,diamond,cls){ // cls: 'mk0' clear (combat) view, 'mk1' navigation view, 'mk2' fleet view, 'mk3' friends view, 'mka' always, 'mkx' never
   const el=document.createElement('div');el.className='mk '+(cls||'mk1');el.style.color=hexc(col);
   el.innerHTML='<i style="background:'+hexc(col)+(diamond?'':';border-radius:50%')+'"></i><span></span>';document.body.appendChild(el);return el;
 }
@@ -1082,7 +1082,7 @@ const INFO=()=>`<h3>Controls</h3><p>Change keys and buttons in Paused \u2192 Con
 <h3>Keyboard</h3><p><b>${kn(B.gas.k)}</b> gas · <b>${kn(B.back.k)}</b> reverse · <b>${kn(B.up.k)}</b> up · <b>${kn(B.down.k)}</b> down · <b>${kn(B.pull.k)}/${kn(B.dive.k)}/${kn(B.turnL.k)}/${kn(B.turnR.k)}</b> pull up / dive / turn left / turn right · <b>${kn(B.rollL.k)}/${kn(B.rollR.k)}</b> roll · <b>${kn(B.lookU.k)}${kn(B.lookD.k)}${kn(B.lookL.k)}${kn(B.lookR.k)}</b> look</p>
 <p><b>${kn(B.fire.k)}</b> bullets · <b>${kn(B.laser.k)}</b> mining laser · <b>${kn(B.boost.k)}</b> hyperdrive · <b>${kn(B.hud.k)}</b> cycle HUD view · <b>${kn(B.trade.k)}</b> trade · <b>Esc</b> or <b>P</b> pause</p>
 <h3>Cockpit view</h3><p>Press <b>${lbl('view')}</b> (or pick View in the pause menu) to sit inside the ship. You look out through the canopy over the hull, with no crosshair: aim with the nose. The dashboard carries the HUD: cargo and credits on the left, a 3D compass, the speed dial with heading and what you are mining in the middle, the nearest contact, and your status on the right. The throttle lever moves with your thrust. The look controls turn your head. Press it again for the chase camera.</p>
-<h3>HUD views</h3><p><b>${lbl('hud')}</b> cycles three views. <b>1 \u00b7 Clear:</b> no names or orbit lines; the contact viewer shows the closest planet, space station, sun or ship that isn't yours, and the left dashboard screen (top left outside the cockpit) shows your hull, shield and gun heat. <b>2 \u00b7 Navigation:</b> orbit lines, sun names and space stations; the viewer shows the closest planet, space station or sun, and the left screen (the panel top right outside) shows your cargo. <b>3 \u00b7 Fleet:</b> names of your own freighters, haulers and fighters (and friends and pirate bosses); the star map takes the compass's place, the viewer shows the closest ship that isn't yours, and the left screen (top right outside) lists your freighters and haulers in the system you are in, with the drills in your hold. <b>4 \u00b7 Friends</b> (only while a friend is online): every friend blinks on the compass in their colour, the viewer shows the closest one and how far away, and the left screen lists each friend's time online this session, credits and the solar system they are in.</p>
+<h3>HUD views</h3><p><b>${lbl('hud')}</b> cycles three views. <b>1 \u00b7 Clear:</b> no orbit lines, and only pirates and pirate bosses are named; the contact viewer shows the closest planet, space station, sun or ship that isn't yours, and the left dashboard screen (top left outside the cockpit) shows your hull, shield and gun heat. <b>2 \u00b7 Navigation:</b> orbit lines, sun names and space stations; the viewer shows the closest planet, space station or sun, and the left screen (the panel top right outside) shows your cargo. <b>3 \u00b7 Fleet:</b> names of your own freighters, haulers and fighters (and friends); the star map takes the compass's place, the viewer shows the closest ship that isn't yours, and the left screen (top right outside) lists your freighters and haulers in the system you are in, with the drills in your hold. <b>4 \u00b7 Friends</b> (only while a friend is online): every friend blinks on the compass in their colour, the viewer shows the closest one and how far away, and the left screen lists each friend's time online this session, credits and the solar system they are in.</p>
 <h3>Surveying planets</h3><p>In a new solar system you don’t know what ore its planets hold: they show as faint white dots on the compass and pale orbits. Land on a planet to survey it; from then on it shows in its ore colour. Your home system is already surveyed.</p>
 <h3>Star map</h3><p>Part of HUD view 3, in place of the compass. Nearby solar systems glow in the colour of their sun, with your home system in green, pirate bosses as red diamonds and an alien passenger's drop-off as a green ring. Like the compass it turns with your ship, so systems ahead of you are deeper in the map. Below it you see the system you are in and the nearest ones with their distance.</p>
 <h3>Weapons</h3><p>Gun upgrades (Guns tab at a space station) go from iron to void: each tier hits harder and takes longer to overheat, and its bullets glow in that ore\u2019s colour. Rocket launchers (Rockets tab) need the gun of the same ore. In the combat view (HUD view 1: hull, shield and guns) the laser button <b>${lbl('laser')}</b> fires a homing rocket at the pirate, boss or bot closest to your nose; the dashboard shows the reload. Without a launcher, or in the other views, that button is still the mining laser.</p>
@@ -2009,7 +2009,7 @@ function spawnPirates(h,count){
   const n=count||1+(Math.random()<.5?1:0)+(h.k>=3&&Math.random()<.5?1:0),fw=new V3(0,0,-1).applyQuaternion(h.q);
   for(let i=0;i<n;i++){
     const name=PIR_NAMES[pirN++%PIR_NAMES.length],p=h.p.clone().addScaledVector(fw,1100).add(new V3(rnd(-300,300),rnd(-200,200),rnd(-300,300)));
-    const pr={pirate:true,agile:3,name,k:h.k,col:0xff4433,p,q:new Q(),speed:300,hp:pirHp(h.k),hp0:pirHp(h.k),tgt:h,re:3,fireT:rnd(.5,1.5),life:75,angry:0,leave:0,orbA:rnd(0,6.28),rad:9,mesh:null,el:null,mk:mkMarker(0xff4433,true,'mkx')};
+    const pr={pirate:true,agile:3,name,k:h.k,col:0xff4433,p,q:new Q(),speed:300,hp:pirHp(h.k),hp0:pirHp(h.k),tgt:h,re:3,fireT:rnd(.5,1.5),life:75,angry:0,leave:0,orbA:rnd(0,6.28),rad:9,mesh:null,el:null,mk:mkMarker(0xff4433,true,'mk0')};
     pr.g={position:pr.p};shipFly(pr,h.p,.016,300,0);pirates.push(pr);
   }
   fleetToast('Pirates are attacking '+h.name+'!');
@@ -2074,7 +2074,7 @@ function updatePirates(dt){
     }
     const dpl=pr.p.distanceTo(pos);
     if(dpl<6000&&!pr.mesh)pr.mesh=buildPirateMesh(pr);else if(dpl>8000&&pr.mesh)freeMerchantMesh(pr);
-    marker(pr.mk,pr.p,'Pirate \u00b7 '+fmt(dpl),dpl,9000);
+    marker(pr.mk,pr.p,'Pirate \u00b7 '+pr.name+' \u00b7 '+fmt(dpl),dpl,9000);
     if(!pr.mesh)continue;
     pr.mesh.position.copy(pr.p);pr.mesh.quaternion.copy(pr.q);
     const fz=.1+clamp(pr.speed/700,0,1.4)*1.3;pr.flame.scale.set(.5,.5,fz);pr.flame.position.z=8+3.5*fz;pr.flame.material.opacity=.2+fz*.3;
@@ -2227,7 +2227,7 @@ function deepSpaceAt(p){ // outside every solar system nearby: a system is the f
 function pickBossTier(){let r=Math.random()*100;const w=[30,25,20,15,10];for(let k=0;k<5;k++){r-=w[k];if(r<=0)return k}return 0}
 function makeBoss(tier,home,id){
   const b={boss:true,id:id==null?null:id,tier,k:tier,name:'The '+BOSS_NAMES[tier],col:0xff4a2a,home:home.clone(),p:home.clone(),q:new Q(),speed:0,agile:.6,
-    hp:bossHp(tier),hp0:bossHp(tier),bounty:bossBounty(tier),hitters:{},paid:[],dead:false,ctl:id==null,born:0,life:BOSS_LIFE,fireT:2,orbA:rnd(0,6.28),rad:BOSS_R,mesh:null,el:null,mk:mkMarker(0xff4a2a,true,'mk2')};
+    hp:bossHp(tier),hp0:bossHp(tier),bounty:bossBounty(tier),hitters:{},paid:[],dead:false,ctl:id==null,born:0,life:BOSS_LIFE,fireT:2,orbA:rnd(0,6.28),rad:BOSS_R,mesh:null,el:null,mk:mkMarker(0xff4a2a,true,'mk0')};
   b.g={position:b.p};bosses.push(b);return b;
 }
 function bossTry(dt){ // now and then, while you cruise between the systems, a boss shows up ahead of you
