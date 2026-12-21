@@ -2757,11 +2757,11 @@ const fpScreens={};let fpLever=null;
   tube([[-.86,.95,-.52],[-.45,1.12,-.6],[0,1.17,-.63],[.45,1.12,-.6],[.86,.95,-.52]],.026);
   tube([[0,1.17,-.63],[0,1.42,-.1],[0,1.47,.6]],.022);
   const glass=ck(new THREE.SphereGeometry(1.7,40,14,0,Math.PI*2,0,Math.PI/2),new THREE.MeshBasicMaterial({color:0x6fc3ff,transparent:true,opacity:.045,side:THREE.BackSide,depthWrite:false}),0,.3,0);glass.renderOrder=-1;
-  // dashboard: a console body, a tilted face with five screens, a glare shield
-  ck(new THREE.BoxGeometry(1.84,.34,.52),dash,0,-.06,-.86);
+  // dashboard: a console body, a tilted face with four centered screens and open window either side, a glare shield
+  ck(new THREE.BoxGeometry(1.5,.34,.52),dash,0,-.06,-.86);
   const face=new THREE.Group();face.position.set(0,.31,-.64);face.rotation.x=-.45;cabin.add(face);
-  ck(new THREE.BoxGeometry(1.76,.44,.05),dash,0,0,-.03,face);
-  const shield=ck(new THREE.BoxGeometry(1.8,.014,.11),trim,0,.232,.045,face);shield.rotation.x=.45;
+  ck(new THREE.BoxGeometry(1.42,.44,.05),dash,0,0,-.03,face);
+  const shield=ck(new THREE.BoxGeometry(1.46,.014,.11),trim,0,.232,.045,face);shield.rotation.x=.45;
   const screen=(key,w,h,x,y,cw,chh,z)=>{
     const bz=ck(new THREE.BoxGeometry(w+.03,h+.03,.02),bez,x,y,-.006+(z||0),face);
     let tex,cv=null,g=null;
@@ -2770,14 +2770,14 @@ const fpScreens={};let fpLever=null;
     const m=ck(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:tex,toneMapped:false}),x,y,.005+(z||0),face);
     fpScreens[key]={cv,g,tex,m,bz};
   };
-  screen('cargo',.3,.3,-.66,0,480,480); // left screen: hull/shield/guns, cargo, your fleet here, or friends (views 1 to 4)
+  screen('cargo',.3,.3,-.51,0,480,480); // left screen: hull/shield/guns, cargo, your fleet here, or friends (views 1 to 4)
 
-  screen('cmp',.28,.22,-.33,.04);screen('cmpTx',.28,.07,-.33,-.115,512,128);
-  screen('fly',.34,.3,0,0,544,480);
-  screen('con',.28,.22,.33,.04);screen('conTx',.28,.07,.33,-.115,512,128);
+  screen('cmp',.28,.22,-.18,.04);screen('cmpTx',.28,.07,-.18,-.115,512,128);
+  screen('fly',.34,.3,.17,0,544,480);
+  screen('con',.28,.22,.52,.04);screen('conTx',.28,.07,.52,-.115,512,128);
   // side consoles, and a throttle lever on the right that follows your thrust
-  for(const sx of [-1,1]){const b=ck(new THREE.BoxGeometry(.26,.2,.62),dash,sx*.84,.33,-.16);b.rotation.z=-sx*.28}
-  fpLever=new THREE.Group();fpLever.position.set(.8,.44,-.14);cabin.add(fpLever);
+  for(const sx of [-1,1]){const b=ck(new THREE.BoxGeometry(.26,.2,.62),dash,sx*.78,.33,-.16);b.rotation.z=-sx*.28}
+  fpLever=new THREE.Group();fpLever.position.set(.75,.44,-.14);cabin.add(fpLever);
   ck(new THREE.CylinderGeometry(.012,.012,.22,8),trim,0,.11,0,fpLever);ck(new THREE.SphereGeometry(.035,12,8),new THREE.MeshStandardMaterial({color:0xff9a3c,emissive:0x552200}),0,.23,0,fpLever);
 }
 function fpPanel(g,W,H,title){ // screen background: deep blue, a quiet frame, a title
