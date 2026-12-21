@@ -2846,6 +2846,16 @@ function miniBotModel(col){
   const once=new Set();g.traverse(n=>{if((n.material===rm||n.material===dm)&&!once.has(n.material)){once.add(n.material);n.userData.om=1}}); // free each of its own materials once
   g.scale.setScalar(.7);return g;
 }
+function miniFit(g,size){const b=new THREE.Box3().setFromObject(g),v=b.getSize(new V3());g.scale.multiplyScalar(size/Math.max(v.x,v.y,v.z,1e-3));return g} // any model, fitted to the viewer
+function miniOwn(g,mats,geos){ // flag what the viewer copy owns, once each, so freeModel lets go of it and nothing shared
+  const om=new Set(),og=new Set();g.traverse(n=>{if(n.material&&mats.includes(n.material)&&!om.has(n.material)){om.add(n.material);n.userData.om=1}if(n.geometry&&(geos.includes(n.geometry)||n.geometry.type==='CircleGeometry')&&!og.has(n.geometry)){og.add(n.geometry);n.userData.og=1}});return g;
+}
+function miniShipModel(build,o){ // a pirate or a boss from its own builder: a stand-in object takes the parts, so the real ship keeps its own
+  const d=Object.assign({},o,{mesh:null,el:null}),g=build(d);scene.remove(g);if(d.el)d.el.remove();
+  if(d.flame)d.flame.visible=false;g.rotation.set(0,0,0);g.position.set(0,0,0);
+  return miniFit(miniOwn(g,d.mats||[],d.flame?[d.flame.geometry]:[]),4.6);
+}
+function miniWreckModel(w){const o=wrModel(w);o.flame.visible=false;return miniFit(miniOwn(o.g,o.M.all.concat(o.mats),o.geos),5.2)}
 function miniStationModel(col){
   const g=buildStationMesh(col).g;g.traverse(n=>{if(n.geometry){n.userData.og=1;n.userData.om=1}});g.scale.setScalar(.075);return g;
 }
@@ -2898,13 +2908,15 @@ function updateHud3(dt,i,fwd){
   if(hudMode===0||hudMode===2){
     for(const b of bots){if(b.dead)continue;const d=b.g.position.distanceTo(pos);if(d<cd){cd=d;best=b;kind='ship'}}
     for(const m of merchants.concat(pirates,bosses)){if(m.dead||!m.mesh)continue;const d=m.p.distanceTo(pos);if(d<cd){cd=d;best=m;kind='ship'}}
+    for(const sy of loaded)if(sy.mq){const d=sy.mq.g.position.distanceTo(pos);if(d<cd){cd=d;best={name:sy.mq.m.name,col:sy.mq.m.col,merchant:true,job:true,p:sy.mq.g.position};kind='ship'}} // a merchant with a job
+    if(wrRun){const w=wrState().w,d=wrRun.g.position.distanceTo(pos);if(d<cd){cd=d;best={name:w?w.name:'stranded ship',col:0x8a6a4a,wreck:true,w,p:wrRun.g.position};kind='ship'}} // a stranded ship
   }
   const bpos=b=>kind==='planet'?b.mesh.position:kind==='sun'?b.center:b.p||b.g.position,bcol=b=>kind==='sun'?b.sunC:b.col;
   if(best){dir2.copy(bpos(best)).sub(pos).normalize();cmpCon.position.copy(dir2);cmpCon.material.color.setHex(bcol(best));const bl=Math.sin(time*9);cmpCon.visible=bl>0;cmpCon.scale.setScalar(1+.3*bl);if(kind==='post'&&best===bs)cmpSt.visible=false}else cmpCon.visible=false;
   const key=best?kind+(best.name||best.n)+(kind==='planet'&&plKnown(best)?'+':''):''; // a planet redraws once surveyed
   if(key!==conKey){
     conKey=key;if(conObj){conHold.remove(conObj);freeModel(conObj);conObj=null}
-    if(best){conObj=kind==='post'?miniStationModel(best.col):kind==='planet'?miniPlanetModel(best):kind==='sun'?miniSunModel(best):kind==='pilot'?miniPilotModel(best):best.merchant?miniMerchantModel(best.col):miniBotModel(best.col);conHold.add(conObj)}
+    if(best){conObj=kind==='post'?miniStationModel(best.col):kind==='planet'?miniPlanetModel(best):kind==='sun'?miniSunModel(best):kind==='pilot'?miniPilotModel(best):best.wreck?miniWreckModel(best.w||{id:1}):best.boss?miniShipModel(buildBossMesh,best):best.pirate?miniShipModel(buildPirateMesh,best):best.merchant?miniMerchantModel(best.col):miniBotModel(best.col);conHold.add(conObj)}
   }
   if(conObj){
     conObj.rotation.y+=dt*.9;
@@ -2920,6 +2932,8 @@ function updateHud3(dt,i,fwd){
       else if(kind==='planet')conl.innerHTML='PLANET \u00b7 '+best.name+'<br>'+(plKnown(best)?'<b style="color:'+hexc(MATS[best.res].c)+'">'+MATS[best.res].n+' ore</b>':'<b style="color:var(--dim)">Unknown ore \u00b7 land to survey</b>')+' \u00b7 '+ds;
       else if(best.boss)conl.innerHTML='<b style="color:#ff6a4a">PIRATE BOSS</b> \u00b7 '+best.name+'<br>'+ds+' \u00b7 hull '+Math.round(best.hp/best.hp0*100)+'%';
       else if(best.pirate)conl.innerHTML='<b style="color:#ff6a4a">PIRATE</b> \u00b7 '+best.name+'<br>'+ds+' \u00b7 hull '+Math.round(best.hp/best.hp0*100)+'%';
+      else if(best.wreck)conl.innerHTML='<b style="color:#ffa040">STRANDED SHIP</b> \u00b7 '+best.name+'<br>'+ds+' \u00b7 '+(!best.w?'jumping to warp':best.w.ph==='fix'?'under repair':best.w.ph==='distress'?'distress call':'waiting for its mechanic');
+      else if(best.job)conl.innerHTML='MERCHANT \u00b7 '+best.name+'<br>'+ds+' \u00b7 waiting by the station';
       else conl.innerHTML=(best.merchant?'MERCHANT':'MINER')+' \u00b7 '+best.name+'<br>'+ds+' \u00b7 '+(best.merchant?(best.state==='dock'?'docked':'sailing'):best.state==='mine'?'mining':best.state==='sell'?'trading':'cruising');
     }else conl.textContent='No contact in range';
     const ln=[];
@@ -3251,7 +3265,7 @@ function wrTry(dt){ // now and then, between the systems, a distress call ahead 
   S.w={id:seed,p:r3(at),yaw:+(r()*6.2832).toFixed(3),roll:+((r()*2-1)*.25).toFixed(3),name:'the '+WR_SHIPS[Math.floor(r()*WR_SHIPS.length)],captain:MQ_NAMES[Math.floor(r()*MQ_NAMES.length)],ph:'distress',mech,pay:0};wrSave();
   fleetToast('Distress call: '+S.w.name+' is stranded between the systems \u00b7 '+fmt(at.distanceTo(pos))+' ahead \u00b7 land on its pad to help');
 }
-function wrBuild(w){ // a big trader, scorched and holed, lights failing, debris drifting round it, and a small landing pad on its back
+function wrModel(w){ // a big trader, scorched and holed, lights failing, debris drifting round it, and a small landing pad on its back
   const g=new THREE.Group(),M=shipMats(0x8a6a4a),h=merchantHull(M);M.hull.color.setHex(0x6d6a66);M.cm.emissiveIntensity=0;
   h.scale.setScalar(WR_SC);g.add(h);
   const burnt=new THREE.MeshStandardMaterial({color:0x121110,roughness:1,metalness:.1}),ember=new THREE.MeshBasicMaterial({color:0xff7a2a});
@@ -3279,9 +3293,13 @@ function wrBuild(w){ // a big trader, scorched and holed, lights failing, debris
   for(let k=0;k<8;k++){const a=k/8*6.2832;add(sph,padLamp,[.6,.6,.6],[Math.cos(a)*(WR_PAD-.8),py+.8,pz+Math.sin(a)*(WR_PAD-.8)])}
   const beacon=add(sph,new THREE.MeshBasicMaterial({color:0xff3a2a}),[2.2,2.2,2.2],[0,bb.max.y+3,-30]); // the distress beacon blinks
   const flame=new THREE.Mesh(new THREE.ConeGeometry(3,14,12),M.fm);flame.geometry.rotateX(Math.PI/2);flame.scale.set(WR_SC*1.4,WR_SC*1.4,.01);flame.position.z=24*WR_SC;flame.visible=false;g.add(flame);
+  return {g,M,mats:[burnt,ember,metal,padM,padLamp,ringM,beacon.material],beacon,geos:[sph,box,cyl,tor,flame.geometry],deb,hot,flame,py,pz,len:[bb.min.z,bb.max.z],rad:Math.min(bb.max.y,15)+2};
+}
+function wrBuild(w){
+  const o=wrModel(w),g=o.g;
   g.position.set(...w.p);g.rotation.set(0,w.yaw,w.roll);scene.add(g);g.updateMatrixWorld(true);
-  const pb=new THREE.Object3D();pb.userData={bv:new V3(),wreck:true};pb.position.set(0,py+.6,pz).applyMatrix4(g.matrixWorld);pb.quaternion.copy(g.quaternion);scene.add(pb);
-  wrRun={g,M,mats:[burnt,ember,metal,padM,padLamp,ringM,beacon.material],beacon,geos:[sph,box,cyl,tor,flame.geometry],deb,hot,flame,sparkT:0,smokeT:0,fixT:0,warpT:0,warpV:0,len:[bb.min.z,bb.max.z],rad:Math.min(bb.max.y,15)+2};
+  const pb=new THREE.Object3D();pb.userData={bv:new V3(),wreck:true};pb.position.set(0,o.py+.6,o.pz).applyMatrix4(g.matrixWorld);pb.quaternion.copy(g.quaternion);scene.add(pb);
+  wrRun=Object.assign(o,{sparkT:0,smokeT:0,fixT:0,warpT:0,warpV:0});
   wrG=g;wrPadB=pb;
 }
 function wrFree(){
@@ -3404,7 +3422,8 @@ function fleetLines(){
   const sy=nearSys,here=sy&&sy.center.distanceTo(pos)<sysCore(sy),rows=[];exploreCheck();
   let dom=0;for(const x of new Set(fleet.map(s=>s.post.sys)))if(x&&sysDom(x).done)dom++;
   rows.push(['Stations discovered',String(stSeen.size),'#5cf2ff'],['Systems explored',String(sysExpl.size),'#6dffb0'],['Systems dominated',String(dom),'#ffd36a']);
-  if(sy&&here){
+  if(!(sy&&here))rows.push(['Ships fixed',String(wrState().done),'#ffa040'],['Aliens transported',String(alState().done),'#7dff6a'],['Merchants aided',String(mqState().done),'#3dff6a']); // out between the systems
+  else{
     const d=sysDom(sy);
     rows.push([sy.name.split('-')[0]+' \u00b7 planets landed',plLanded(sy)+' / '+sy.planets.length,'#c8d6e5'],
       ['Drills \u00b7 freighters',d.dr+' / '+d.drM+' \u00b7 '+d.fr+' / '+d.frM,'#c8d6e5'],['Haulers \u00b7 fighters',d.h+' / '+d.oM+' \u00b7 '+d.f+' / '+d.oM+(d.done?' \u00b7 dominated':''),d.done?'#ffd36a':'#c8d6e5']);
