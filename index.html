@@ -51,7 +51,7 @@ body.hm2 #mcmp{display:none!important}
 .up{color:#6dffb0}.dn{color:#ff7a7a}
 .mk{position:fixed;transform:translate(-50%,-50%);pointer-events:none;font-size:12px;text-align:center;text-shadow:0 0 4px #000;white-space:nowrap}
 .mk i{display:block;width:10px;height:10px;margin:0 auto 2px;transform:rotate(45deg)}
-#dock{left:50%;bottom:calc(90px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:none}
+#dock{left:50%;bottom:calc(250px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:none}
 .chip.full b{color:#ff7a7a}
 body:not(.hm1) .mk1,body:not(.hm2) .mk2,.mkx{display:none!important}
 .bt:not(.btf),body:not(.hm2) .btf{display:none!important}
@@ -90,7 +90,7 @@ body:not(.hm1):not(.hm2):not(.hm3):not(.fp) #vit,body:not(.fp) #vit.act{display:
 #tut .ft{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:var(--dim)}
 #tut a{color:var(--dim);text-decoration:underline;cursor:pointer}
 #tutarr{position:fixed;left:50%;top:50%;display:none;width:0;height:0;padding:0;background:none;border:none;border-radius:0;box-shadow:none;backdrop-filter:none;border-top:19px solid transparent;border-bottom:19px solid transparent;border-left:40px solid #6dffb0;filter:drop-shadow(0 0 6px rgba(109,255,176,.8));z-index:14;pointer-events:none;transition:opacity .3s}
-#land{left:50%;bottom:calc(140px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:none;max-width:92vw;text-align:center}
+#land{left:50%;bottom:calc(300px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:none;max-width:92vw;text-align:center}
 .bt{position:fixed;transform:translate(-50%,-100%);font-size:11px;pointer-events:none;text-shadow:0 0 4px #000;white-space:nowrap;display:none}
 #login{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:rgba(3,6,14,.82);backdrop-filter:blur(3px)}
 #login .panel{background:rgba(6,12,26,.95);border-radius:14px;padding:22px 26px;width:min(380px,92vw)}
@@ -111,22 +111,34 @@ body:not(.hm1):not(.hm2):not(.hm3):not(.fp) #vit,body:not(.fp) #vit.act{display:
 #friends .foot{margin-top:10px;padding-top:8px;border-top:1px solid rgba(255,255,255,.15);color:var(--dim);font-size:12px;display:flex;justify-content:space-between;align-items:center;gap:10px}
 .sb{padding:5px 10px;border-radius:6px;border:0;background:rgba(92,242,255,.2);color:var(--hud);font:inherit;font-size:13px;cursor:pointer;margin-left:6px}
 .sb:hover{background:rgba(92,242,255,.38)}
-#invs{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(200px + env(safe-area-inset-bottom,0px));z-index:30;display:flex;flex-direction:column;align-items:center;gap:6px}
+#invs{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(350px + env(safe-area-inset-bottom,0px));z-index:30;display:flex;flex-direction:column;align-items:center;gap:6px}
 #invs .hud{position:static}
 .pt{position:fixed;z-index:10;transform:translate(-50%,-100%);font-size:12px;pointer-events:none;text-shadow:0 0 4px #000;white-space:nowrap;display:none}
 body.fp :is(#stats,#invp,#mcmp,#mcon,#cross,#tgt){display:none!important}
+/* chase view: the same four screens as the cockpit, in one row at the bottom centre (scaled down on narrow screens) */
+#dashb{position:fixed;left:50%;bottom:calc(10px + env(safe-area-inset-bottom,0px));transform:translateX(-50%) scale(var(--ds,1));transform-origin:50% 100%;display:flex;align-items:flex-end;gap:8px;z-index:10;pointer-events:none}
+body.fp #dashb{display:none}
+#dleft{width:270px;display:flex;flex-direction:column;justify-content:flex-end;gap:8px}
+#dashb :is(.hud,.mini,#mmap){position:relative;left:auto;right:auto;top:auto;bottom:auto;margin:0;transform:none;flex:none;box-sizing:border-box}
+#dleft .hud,#dashb #stats{border:1px solid rgba(92,242,255,.4);border-radius:6px;box-shadow:0 0 12px rgba(92,242,255,.12);background:rgba(5,10,24,.8);backdrop-filter:none}
+#dleft .hud{width:100%;min-width:0;max-width:none;overflow:hidden;padding:8px 12px}
+#dleft h2{font-size:14px;margin:0 0 6px}
+#dleft #invp .row{margin:3px 0;gap:8px}#dleft #invp .row i{width:10px;height:10px}#dleft #invp .row span{width:56px;font-size:13px}#dleft #invp .row b{font-size:14px;width:36px}
+#dleft #invp .foot{margin-top:6px;padding-top:5px;font-size:11.5px;gap:8px}
+#dleft #side .row{font-size:12px}#dleft #side .foot{font-size:12px;margin-top:6px;padding-top:5px}
+#dleft :is(#invp,#side){min-height:210px}
+body:not(.hm1):not(.hm2):not(.hm3) #vit{min-height:210px}
+#dashb #mcmp,#dashb #mmap{width:270px;height:210px}
+#dashb #mcon{width:240px;height:210px}
+#dashb #stats{width:276px;height:210px;padding:6px 8px 4px}
 </style>
 </head>
 <body>
-<div id="stats" class="hud"><canvas id="gauge"></canvas><div id="sysn">Deep space</div><div id="pad">No controller. Press any button.</div></div>
-<div id="invp" class="hud"></div>
 <div id="trade" class="hud"></div>
 <div id="dock" class="hud"></div>
 <div id="land" class="hud"></div>
 <div id="cross"></div>
-<div id="mcmp" class="mini"><span id="hdg">HDG</span><span id="cmpd"></span></div>
-<div id="mcon" class="mini"><span id="conl">No contact</span></div>
-<div id="mmap"><span id="mapt">STAR MAP</span><span id="mapd"></span></div>
+<div id="dashb"><div id="dleft"><div id="invp" class="hud"></div></div><div id="mcmp" class="mini"><span id="hdg">HDG</span><span id="cmpd"></span></div><div id="mmap"><span id="mapt">STAR MAP</span><span id="mapd"></span></div><div id="stats" class="hud"><canvas id="gauge"></canvas><div id="sysn">Deep space</div><div id="pad">No controller. Press any button.</div></div><div id="mcon" class="mini"><span id="conl">No contact</span></div></div>
 <div id="pause"><div class="panel"><h2 id="ptitle">Paused</h2><div id="pbody"></div></div></div>
 <div id="tgt" class="hud"></div>
 <div id="login"><div class="panel"><h2>Disc Flyer</h2><p>Pick a name to sign in. No password. Everyone who signs in is automatically your friend, the world keeps going when you leave, and you pick up where you left off.</p><input id="lname" maxlength="16" placeholder="Your name" autocomplete="off" spellcheck="false"><div id="lerr"></div><button class="pb" id="lgo">Sign in</button><button class="pb" id="lskip">Play offline</button><button class="pb" id="linstall" style="display:none">Install app</button></div></div>
@@ -2321,7 +2333,7 @@ function vitalsStep(dt,firing){
   vitEl.innerHTML=bar('HULL',hullP,hullP<.3?'#ff5a5a':'#6dffb0',Math.round(hullP*100)+'%')+bar('SHIELD',shieldP,'#5cc8ff',Math.round(shieldP*100)+'%')+
     bar(gunLock?'<b style="color:#ff7a3c">GUNS OVERHEATED</b>':'GUN HEAT',gunHeat,gunLock?'#ff5a3c':gunHeat>.7?'#ffb347':'#ffd36a',Math.round(gunHeat*100)+'%');
 }
-const vitEl=document.createElement('div');vitEl.id='vit';vitEl.className='hud';document.body.appendChild(vitEl);let vitT=0;
+const vitEl=document.createElement('div');vitEl.id='vit';vitEl.className='hud';{const dl=document.getElementById('dleft');dl.insertBefore(vitEl,dl.firstChild)}let vitT=0;
 const deathEl=document.createElement('div');deathEl.style.cssText='position:fixed;inset:0;pointer-events:none;z-index:40;opacity:0;background:#fff0cf';document.body.appendChild(deathEl);
 const debrisCols=[0xffb347,0xff5a2a,0x6b6f78,0xcfd8e3,0xffe08a];
 function debris(p,n){
@@ -2547,9 +2559,9 @@ const mapDots=new THREE.Points(mapGeo,new THREE.PointsMaterial({size:.13,map:dot
   map.sc.add(new THREE.Mesh(new THREE.CylinderGeometry(.06,.06,.015,16),basic(0xd8e2ee,1)));
 }
 function mapName(txt,col){ // a short floating name for the map
-  const cv=document.createElement('canvas');cv.width=256;cv.height=48;const g=cv.getContext('2d');
-  g.font='bold 30px Trebuchet MS,sans-serif';g.textAlign='center';g.textBaseline='middle';g.lineWidth=6;g.strokeStyle='rgba(3,8,18,.9)';g.strokeText(txt,128,26);g.fillStyle=col;g.fillText(txt,128,26);
-  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(cv),transparent:true,depthTest:false}));sp.scale.set(.84,.1575,1);return sp;
+  const cv=document.createElement('canvas');cv.width=384;cv.height=72;const g=cv.getContext('2d');
+  g.font='bold 45px Trebuchet MS,sans-serif';g.textAlign='center';g.textBaseline='middle';g.lineWidth=8;g.strokeStyle='rgba(3,8,18,.9)';g.strokeText(txt,192,39);g.fillStyle=col;g.fillText(txt,192,39);
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(cv),transparent:true,depthTest:false}));sp.scale.set(1.1,.206,1);return sp;
 }
 const mapLbls=new Map(),mapBoss=[];let mapDrop=null,mapDropL=null;miniEls.push([mapEl,map]);
 function updateMap(dt){
@@ -2571,7 +2583,7 @@ function updateMap(dt){
   for(const sy of want){
     let l=mapLbls.get(sy);
     if(!l){const isHome=sy.key==='0,0,0';l=mapName(isHome?'Home \u00b7 '+sy.name.split('-')[0]:sy.name.split('-')[0],isHome?'#6dffb0':hexc(sy.sunC));mapG.add(l);mapLbls.set(sy,l)}
-    l.position.copy(sy.center).sub(pos).divideScalar(R);l.position.y+=.09;l.scale.set(.84,.1575,1);
+    l.position.copy(sy.center).sub(pos).divideScalar(R);l.position.y+=.11;l.scale.set(1.1,.206,1);
   }
   const bl=bosses.filter(b=>!b.dead&&b.p.distanceTo(pos)<R);
   while(mapBoss.length<bl.length){const m=new THREE.Mesh(new THREE.OctahedronGeometry(.055),basic(0xff4a2a,1));mapG.add(m);mapBoss.push(m)}
@@ -2580,7 +2592,7 @@ function updateMap(dt){
   if(D){ // the passenger's drop-off: a green ring at its system (pinned to the edge when it is out of range)
     if(!mapDrop){mapDrop=new THREE.Mesh(new THREE.TorusGeometry(.1,.02,6,32),basic(0x7dff6a,1));mapG.add(mapDrop);mapDropL=mapName('Drop-off','#7dff6a');mapG.add(mapDropL)}
     mapDrop.position.copy(D.sys.center).sub(pos).divideScalar(R);if(mapDrop.position.length()>.97)mapDrop.position.setLength(.97);
-    mapDropL.position.copy(mapDrop.position);mapDropL.position.y-=.11;mapDrop.visible=mapDropL.visible=true;
+    mapDropL.position.copy(mapDrop.position);mapDropL.position.y-=.13;mapDrop.visible=mapDropL.visible=true;
   }else if(mapDrop)mapDrop.visible=mapDropL.visible=false;
   mapt.textContent='STAR MAP \u00b7 '+fmt(R)+' \u00b7 '+lbl('hud')+' next view';
   const here=nearSys&&nearSys.center.distanceTo(pos)<sysCore(nearSys)?nearSys:null;
@@ -2715,7 +2727,9 @@ function friendLines(){
   }
   return {title:'Friends online',rows,none:'No friends online',foot:'Time is this session only'};
 }
-const sideEl=document.createElement('div');sideEl.id='side';sideEl.className='hud';document.body.appendChild(sideEl);
+const sideEl=document.createElement('div');sideEl.id='side';sideEl.className='hud';document.getElementById('dleft').appendChild(sideEl);
+const dashbEl=document.getElementById('dashb');function fitDash(){dashbEl.style.setProperty('--ds',Math.min(1,(innerWidth-16)/dashbEl.offsetWidth).toFixed(3))}
+addEventListener('resize',fitDash);fitDash();
 function updateSide(dt){ // the panel top right in the chase view (the cockpit draws the same lists on its left screen)
   if(hudMode===3&&!friendsOn()){setHud(0);return} // the last friend went offline
   if(hudMode<2||fpOn())return;sideT-=dt;if(sideT>0)return;sideT=.3;
@@ -2735,10 +2749,10 @@ function drawMinis(){
 
 // ---- Cockpit view: sit inside the canopy; the HUD lives on the dashboard ----
 let fpView=false,hudState='IDLE',fpAim=null,fpThrottle=0,fpConTxt='No contact in range',fpCmpTxt='',fpT=0,fpGdt=0;
-fpView=true;try{fpView=localStorage.getItem('discflyer.view')!=='chase'}catch(e){} // the cockpit is the default view
+fpView=true; // every launch starts in the cockpit
 const fpOn=()=>fpView&&!(dying>0); // the death sequence always plays from outside
 function setView(v){
-  fpView=!!v;sfx.view();try{localStorage.setItem('discflyer.view',fpView?'cockpit':'chase')}catch(e){}
+  fpView=!!v;sfx.view();
   document.body.classList.toggle('fp',fpView);note(fpView?'Cockpit view \u00b7 '+lbl('view')+' switches back':'Chase view');
   if(paused)renderPause();
 }
@@ -2752,7 +2766,7 @@ const fpScreens={};let fpLever=null;
   cockpit.add(buildHull(true)); // the hull you look out over: same shape as outside, without its lights
   // canopy frame and a faint tint of glass overhead
   const tube=(pts,r)=>cabin.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(a=>new V3(...a))),32,r,8,false),trim));
-  for(const sx of [-1,1])tube([[sx*.88,.46,-.72],[sx*.86,.95,-.52],[sx*.66,1.3,-.05],[sx*.42,1.42,.55]],.034);
+  for(const sx of [-1,1])tube([[sx*.93,-.45,-.84],[sx*.91,.05,-.8],[sx*.88,.46,-.72],[sx*.86,.95,-.52],[sx*.66,1.3,-.05],[sx*.42,1.42,.55]],.034);
   tube([[-.86,.95,-.52],[-.45,1.12,-.6],[0,1.17,-.63],[.45,1.12,-.6],[.86,.95,-.52]],.026);
   tube([[0,1.17,-.63],[0,1.42,-.1],[0,1.47,.6]],.022);
   const glass=ck(new THREE.SphereGeometry(1.7,40,14,0,Math.PI*2,0,Math.PI/2),new THREE.MeshBasicMaterial({color:0x6fc3ff,transparent:true,opacity:.045,side:THREE.BackSide,depthWrite:false}),0,.3,0);glass.renderOrder=-1;
