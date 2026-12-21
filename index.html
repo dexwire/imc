@@ -1103,6 +1103,7 @@ const INFO=()=>`<h3>Controls</h3><p>Change keys and buttons in Paused \u2192 Con
 <h3>Freighters</h3><p>Open a space station and switch to the Freighters tab (<b>${gn(4)}/${gn(5)}</b> or the left and right arrows) to buy a freighter. Each planet can have one of your freighters, and only once you have placed a drill on it: a system with three gold planets takes three gold freighters. The price follows the ore's value: 400 times its base price, and each extra freighter of the same ore costs 1.6 times more. A freighter works its own planet: it flies to your fullest drill there and lands beside it for 10 seconds to load up to 150 ore from your drills on that planet, then flies to the system\u2019s space station, spends 10 seconds selling it (the money goes straight to you), and starts again. If its drills are empty it waits at the station. Freighters are never attacked and need no fuel.</p>
 <h3>Haulers</h3><p>The Haulers tab of the trade panel sells large haulers. You can have one hauler of each ore in every solar system, and only once you own a freighter of that ore there. The price follows the ore's value: 4000 times its base price, and each extra hauler of the same ore costs 1.6 times more. A hauler works out of the station where you bought it. It loads up to 1500 of its own ore from that station's inventory tab (everything you, your freighters and the miners dropped there; what haulers deliver is sold on the spot and never piles up, so it can't be hauled back), sails to the nearest other solar system, sells at the best-paying station there for you, flies home and repeats. If the pile has none of its ore it waits and checks again.</p>
 <h3>Pirates</h3><p>Pirates lurk in the empty space between solar systems and now and then jump a hauler on its run. They circle it and shoot until it is crippled, then take a quarter of its ore and leave. They break off near a solar system, and they shoot at you too if you fly close or fire at them. Shoot one down for a bounty that grows with its ore tier.</p>
+<h3>Patrol bosses</h3><p>Every solar system except home is guarded by one to five pirate flagships of random tiers. Each flies a slow loop above the planets. Keep your distance and they leave you alone, but come within about 650 m of one, or shoot it, and it hunts you. Planets and space stations are safe: fly to one and the boss forgets you. It also gives up if you lead it far from its loop. Destroy one for its bounty (split equally between everyone who hit it, online). A destroyed boss is replaced after a day in that system (one orbit of its innermost planet), and only one comes back per system each day.</p>
 <h3>Pirate bosses</h3><p>Now and then, while you cruise through the empty space between solar systems, a pirate flagship shows up ahead of you. Bosses never appear inside a system. Its marker shows from far away so friends can come and help. It stays near where it appeared and fires volleys at anyone close (each hit costs 20 credits). Bosses come in five ore tiers, tougher and richer the higher: the bounty runs from 3000 to 15000 credits. Online, everyone fights the same boss and the bounty is split equally between every pilot who hit it, even if you had to leave before it fell. A boss nobody beats leaves after 15 minutes.</p>
 <h3>Side quests: alien rides</h3><p>One alien waits somewhere on one planet of every solar system and wants a ride to a planet in a nearby system. Nothing points the way to it: you have to come across it while exploring planets. Land beside it and press <b>${lbl('trade')}</b> to take it aboard; you can carry one at a time. Its planet shows as a green ring on the star map and a marker on screen. Land anywhere on that planet to drop it off and get paid; it waves goodbye and is gone once you lift off. The fare grows with your level (one for each laser upgrade and each ore you run freighters and haulers of) and your net worth (credits plus the value of your cargo, drills, lasers and ships), and a little with the distance. A new alien turns up in a system a few minutes after you take its last one. Quests are your own: other players have their own aliens.</p>
 <h3>Escort fighters</h3><p>The Fighters tab sells escort fighters, one line per ore. A fighter guards a hauler of its own ore (iron fighters guard iron haulers), so you need that hauler first, and you can own one fighter per hauler. It flies beside its hauler, docks with it, and attacks pirates that come near, usually driving them off (you get half the bounty for any it shoots down). Pirates sometimes turn on the fighter instead.</p>
@@ -2210,7 +2211,7 @@ const bosses=[],bossHitQ=new Map();let bossTryT=BOSS_TRY,bossLocalT=-1e9;
 const bossBar=document.createElement('div');bossBar.className='hud';
 bossBar.style.cssText='left:50%;top:calc(58px + env(safe-area-inset-top,0px));transform:translateX(-50%);width:420px;max-width:80vw;display:none;z-index:12;text-align:center;padding:8px 14px';
 document.body.appendChild(bossBar);
-const bossPaidKey=b=>STDB_DB+'#'+b.id+'@'+Math.round(b.born||0);
+const bossPaidKey=b=>STDB_DB+'#'+(b.pid||b.id)+'@'+Math.round(b.born||0);
 function bossPaidLocal(b){try{return JSON.parse(lsGet('discflyer.bosspaid')||'[]').includes(bossPaidKey(b))}catch(e){return false}}
 function bossMarkPaid(b){let l=[];try{l=JSON.parse(lsGet('discflyer.bosspaid')||'[]')}catch(e){}l.push(bossPaidKey(b));lsSet('discflyer.bosspaid',JSON.stringify(l.slice(-60)))}
 const sysCore=sy=>sy.core||(sy.core=Math.max(...sy.planets.map(p=>p.r))+600);
@@ -2232,7 +2233,7 @@ function makeBoss(tier,home,id){
 function bossTry(dt){ // now and then, while you cruise between the systems, a boss shows up ahead of you
   bossTryT-=dt;if(bossTryT>0)return;bossTryT=BOSS_TRY;
   if(dying>0||landed||!deepSpaceAt(pos)||Math.random()>BOSS_CHANCE)return;
-  if(bosses.some(b=>!b.dead&&b.p.distanceTo(pos)<20000))return;
+  if(bosses.some(b=>!b.dead&&!b.patrol&&b.p.distanceTo(pos)<20000))return;
   const at=pos.clone().addScaledVector(new V3(0,0,-1).applyQuaternion(q),1800).add(new V3(rnd(-300,300),rnd(-200,200),rnd(-300,300)));
   if(!deepSpaceAt(at))return;
   const tier=pickBossTier();
@@ -2258,6 +2259,7 @@ function hitBoss(b,pt,dmg){
   if(b.dead)return;
   burst(pt,0xffffff,6,70,1.6);burst(pt,0xff4a2a,5,60,1.4);sfx.shipHit();shake=Math.min(.6,shake+.05);
   b.hp=Math.max(0,b.hp-dmg);const me=stOn()?net.name:'you';b.hitters[me]=(b.hitters[me]||0)+dmg;
+  if(stOn()&&b.patrol){pbHitQ.set(b.pid,(pbHitQ.get(b.pid)||0)+dmg);return}
   if(stOn()&&b.id!=null){bossHitQ.set(b.id,(bossHitQ.get(b.id)||0)+dmg);return} // online the database keeps its hull and decides when it falls
   if(b.hp<=0)bossDown(b);
 }
@@ -2265,6 +2267,7 @@ function bossDown(b){ // the flagship blows apart; your share of the bounty
   b.dead=true;b.hp=0;
   if(b.mesh){for(let i=0;i<4;i++)burst(b.p.clone().add(new V3(rnd(-25,25),rnd(-10,10),rnd(-30,30))),[0xffffff,0xff4a2a,0xffb347,MATS[b.tier].c][i],50,200,5);sfx.boom(3,b.p);if(b.p.distanceTo(pos)<3000)shake=1}
   freeMerchantMesh(b);b.mk.style.display='none';
+  if(b.patrol){if(stOn()){bossPay(b);return}credits+=b.bounty;refreshUI();sfx.coin();fleetToast(b.name+' destroyed \u00b7 bounty '+b.bounty+' cr \u00b7 another may take its place in a day');pbMarkDead(b);return}
   if(!stOn()||b.id==null){credits+=b.bounty;refreshUI();sfx.coin();fleetToast(b.name+' destroyed \u00b7 bounty '+b.bounty+' cr');removeBoss(b);return}
   bossPay(b);
 }
@@ -2273,20 +2276,20 @@ function bossPay(b){ // online: an equal share for every pilot who hit it, colle
   if(!mine){if(!b.told&&b.p.distanceTo(pos)<20000)fleetToast(b.name+' was destroyed by '+names.join(', '));b.told=true;return}
   if(b.paid.includes(net.name)||bossPaidLocal(b))return;
   const share=Math.round(b.bounty/Math.max(1,names.length));
-  bossMarkPaid(b);credits+=share;refreshUI();sfx.coin();stCall('bosspaid',[b.id]).catch(()=>{});
+  bossMarkPaid(b);credits+=share;refreshUI();sfx.coin();stCall(b.patrol?'pbosspaid':'bosspaid',[b.patrol?b.pid:b.id]).catch(()=>{});
   fleetToast(b.name+' destroyed \u00b7 bounty '+b.bounty+' cr split '+names.length+' way'+(names.length>1?'s':'')+' \u00b7 +'+share+' cr');
 }
 function removeBoss(b){const i=bosses.indexOf(b);if(i>=0)bosses.splice(i,1);freeMerchantMesh(b);b.mk.remove()}
 function updateBosses(dt){
-  bossTry(dt);
+  bossTry(dt);pbStep(dt);
   let near=null,nd=4500;
   for(const b of bosses.slice()){
     if(b.dead)continue;
-    if(b.id==null){b.life-=dt;if(b.life<=0){fleetToast(b.name+' slipped away');removeBoss(b);continue}}
-    if(b.ctl)bossSim(b,dt);
+    if(b.id==null&&!b.patrol){b.life-=dt;if(b.life<=0){fleetToast(b.name+' slipped away');removeBoss(b);continue}}
+    if(b.ctl)(b.patrol?pbSim:bossSim)(b,dt);
     else if(b.np){b.p.lerp(b.np,1-Math.exp(-dt*3));b.q.slerp(b.nq,1-Math.exp(-dt*3));b.speed=b.ns||0}
     const dpl=b.p.distanceTo(pos);if(dpl<nd){nd=dpl;near=b}
-    if(dpl<1300&&!(dying>0)&&!landed){ // broadside volleys at you
+    if(dpl<1300&&!(dying>0)&&!landed&&(!b.patrol||(b.ag===pbMe()&&!pbSafe(pos)))){ // broadside volleys at you (a patrol boss only while it hunts you)
       b.fireT-=dt;
       if(b.fireT<=0){
         b.fireT=1.8;sfx.turret(b.p);sfx.turret(b.p);
@@ -2309,6 +2312,7 @@ function updateBosses(dt){
     bossBar.style.display='block';
     bossBar.innerHTML='<b style="color:#ff6a4a">'+near.name.toUpperCase()+'</b> \u00b7 <span style="color:'+hexc(MATS[near.tier].c)+'">'+MATS[near.tier].n+' tier</span> \u00b7 '+fmt(nd)+
       '<div style="height:8px;margin:6px 0;background:rgba(255,80,60,.18);border-radius:4px;overflow:hidden"><div style="height:100%;width:'+pct.toFixed(1)+'%;background:#ff5a3a"></div></div>'+
+      (near.patrol?'<div style="font-size:12.5px;margin-bottom:3px;color:'+(near.ag===pbMe()?'#ff6a4a">HUNTING YOU \u00b7 reach a planet or space station':'var(--dim)">Patrolling \u00b7 stay '+PB_AGGRO+' m away and leave it be')+'</div>':'')+
       '<span style="font-size:12px;color:var(--dim)">Bounty <b style="color:#fff">'+near.bounty+' cr</b>'+(stOn()?' split equally \u00b7 '+n+' pilot'+(n===1?'':'s')+' on the list':'')+'</span>';
   }else bossBar.style.display='none';
 }
@@ -2326,6 +2330,109 @@ function buildBossMesh(b){ // pirate flagship: armoured wedge hull, command towe
   for(const [x,z] of [[-7,-12],[7,-12],[-7,20],[7,20]])g.add(mcyl(M.dark,2.4,2,x,6,z),mbox(.9,.9,8,M.dark,x,7,z-4.5));
   g.add(mbox(1.2,12,12,M.cm,0,12,24),mcyl(M.red,4.5,.6,0,0,30.4,'z'));
   g.scale.setScalar(1.6);return shipFinish(b,g,M);
+}
+
+// ---- Patrol bosses: every solar system but home has one to five flagships (random tiers) on a slow loop above its planets.
+// Keep your distance and they leave you alone; come within PB_AGGRO of one, or shoot it, and it hunts you until you reach a
+// planet or a space station (safe ground: it forgets you) or drag it too far from its loop. A destroyed one comes back after a
+// day there (one orbit of the innermost planet), and only one per system each day, the longest dead first. ----
+const PB_AGGRO=650,PB_LEASH=4500,PB_SPEED=70,PB_KEY='discflyer.pboss',pbHitQ=new Map(),pbV=new V3();let pbT=0,pbLastSys=null;
+const pbDay=sys=>clamp(2*Math.PI/Math.abs(sys.planets[0].w)*1000,5*60000,6*3600000); // ms
+const pbMe=()=>stOn()?net.name:'you';
+function pbDefs(sys){
+  if(sys.pbDefs)return sys.pbDefs;const L=sys.pbDefs=[];if(sys.key==='0,0,0'||sys.planets.length<2)return L;
+  const rng=mulberry(hstr(sys.key+'~boss')),pl=sys.planets,n=1+Math.min(4,Math.floor(Math.pow(rng(),1.6)*5));
+  for(let i=0;i<n;i++){
+    let r=rng()*100,tier=4;const w=[30,25,20,15,10];for(let k=0;k<5;k++){r-=w[k];if(r<=0){tier=k;break}}
+    const g=1+Math.floor(rng()*pl.length),R=g<pl.length?(pl[g-1].r+pl[g].r)/2:pl[pl.length-1].r+700; // between two planets' orbits, or past the last
+    L.push({n:i,tier,R,h:(rng()<.5?-1:1)*(700+rng()*300),a0:rng()*6.2832,w:PB_SPEED/R*(rng()<.5?-1:1),id:sys.key+'~'+i});
+  }
+  return L;
+}
+function pbPoint(b,out){const d=b.pdef,a=d.a0+d.w*srvNow();return out.set(Math.cos(a)*d.R,d.h,Math.sin(a)*d.R).applyQuaternion(b.sys.pq).add(b.sys.center)} // on its loop right now (the shared clock)
+function pbStore(){try{return JSON.parse(lsGet(PB_KEY)||'{}')||{}}catch(e){return{}}}
+function pbMarkDead(b){const o=pbStore(),s=o[b.sys.key]||(o[b.sys.key]={last:0,dead:{}});s.dead[b.pdef.n]=Date.now();lsSet(PB_KEY,JSON.stringify(o))}
+function pbSafe(p){ // planets and space stations are safe ground
+  for(const sy of loaded){for(const pl of sy.planets)if(pl.mesh&&pl.mesh.position.distanceTo(p)<pl.rad+900)return true;for(const st of sy.stObjs)if(st.g.position.distanceTo(p)<PARK_R+450)return true}
+  return false;
+}
+function pbMake(sys,d,dead){
+  const b=makeBoss(d.tier,pbPoint({pdef:d,sys},new V3()),null);
+  Object.assign(b,{patrol:true,pid:d.id,pdef:d,sys,ctl:!stOn(),prov:{},forgive:{},ag:'',born:0});
+  if(dead){b.dead=true;b.hp=0;b.mk.style.display='none'}
+  return b;
+}
+function pbRevive(b){
+  Object.assign(b,{dead:false,hp:b.hp0,hitters:{},paid:[],forgive:{},ag:'',told:false});b.mk.style.display='';pbPoint(b,b.p);
+  if(b.sys===nearSys)fleetToast(b.name+' is patrolling '+b.sys.name+' again');
+}
+function pbStep(dt){
+  pbT-=dt;if(pbT>0)return;pbT=1;
+  for(const b of bosses.slice())if(b.patrol&&!b.sys.loaded){b.sys.pbMade=false;removeBoss(b)} // its system streamed out
+  const store=stOn()?null:pbStore(),now=Date.now();
+  for(const sy of loaded){
+    const D=pbDefs(sy);if(!D.length)continue;
+    if(!sy.pbMade){sy.pbMade=true;const s=store&&store[sy.key];for(const d of D)pbMake(sy,d,!!(s&&s.dead&&d.n in s.dead))}
+    if(store){ // offline: bring back at most one a day here, the longest dead first
+      const s=store[sy.key],day=pbDay(sy);if(!s||now-(s.last||0)<day)continue;
+      let pick=null;for(const n in s.dead)if(now-s.dead[n]>=day&&(pick==null||s.dead[n]<s.dead[pick]))pick=n;
+      if(pick==null)continue;delete s.dead[pick];s.last=now;lsSet(PB_KEY,JSON.stringify(store));
+      const b=bosses.find(x=>x.pid===sy.key+'~'+pick);if(b)pbRevive(b);
+    }
+  }
+  if(nearSys!==pbLastSys){pbLastSys=nearSys;const n=nearSys?bosses.filter(b=>b.patrol&&b.sys===nearSys&&!b.dead).length:0;
+    if(n)fleetToast(n+' pirate boss'+(n>1?'es patrol ':' patrols ')+nearSys.name+' \u00b7 keep your distance \u00b7 planets and space stations are safe')}
+}
+function pbSim(b,dt){ // flight, run by one player (online the nearest one): follow the loop, or hunt whoever came too close or shot it
+  const home=pbPoint(b,pbV),c=[];
+  if(!(dying>0)&&!landed&&!carrySt)c.push([pbMe(),pos]);
+  if(stOn())for(const r of net.remotes.values())if(r.has&&r.g.visible)c.push([r.n,r.g.position]);
+  let tgt=null,bd=1e9;
+  for(const [n,p] of c){
+    const prov=(b.hitters[n]||0)>(b.forgive[n]||0)+.01,d=p.distanceTo(b.p);
+    if(p.distanceTo(home)>PB_LEASH){b.forgive[n]=b.hitters[n]||0;continue} // led too far from its loop: it gives up
+    if(!(prov||d<PB_AGGRO||(n===b.ag&&d<PB_LEASH)))continue;
+    if(pbSafe(p)){b.forgive[n]=b.hitters[n]||0;continue} // safe ground: it forgets you
+    if(n===b.ag){tgt=[n,p];break}
+    if(d<bd){bd=d;tgt=[n,p]}
+  }
+  const was=b.ag;b.ag=tgt?tgt[0]:'';
+  if(b.ag&&b.ag!==was&&b.ag===pbMe())fleetToast(b.name+' is hunting you \u00b7 reach a planet or a space station to shake it off');
+  if(tgt){b.orbA+=dt*.3;fa.set(Math.cos(b.orbA)*380,120,Math.sin(b.orbA)*380).add(tgt[1]);const d=b.p.distanceTo(fa);shipFly(b,fa,dt,Math.min(240,d*.5+40),0)}
+  else{const d=b.p.distanceTo(home);shipFly(b,home,dt,Math.min(260,d*.3+PB_SPEED),40)}
+}
+async function stPBoss(){ // online: hulls, kills and returns come from the database; the nearest player flies each one
+  if(net.busy.pb||!stOn())return;net.busy.pb=true;
+  try{
+    if(pbHitQ.size){const d=[];for(const [id,dmg] of pbHitQ)for(let left=Math.round(dmg*10)/10;left>0&&d.length<10;left-=400)d.push([id,Math.min(400,Math.round(left*10)/10)]);pbHitQ.clear();await stCall('pbosshits',[JSON.stringify(d)]).catch(()=>{})}
+    const now=performance.now(),ks=[];
+    for(const sy of loaded){const D=pbDefs(sy);if(!D.length)continue;ks.push(sy.key);
+      if(!(sy.pbAsk>now)){sy.pbAsk=now+20000;stCall('pbossensure',[sy.key,JSON.stringify(D.map(d=>[d.n,d.tier])),pbDay(sy)]).catch(()=>{})}}
+    if(!ks.length)return;
+    const res=await stSql(ks.map(k=>"SELECT * FROM pboss WHERE sys = '"+k+"'").join(';'));
+    for(const x of res)applyPBoss(rowsOf(x));
+    for(const b of bosses)if(b.patrol&&b.ctl&&!b.dead)stCall('pbosssync',[b.pid,JSON.stringify({p:r3(b.p),q:r4(b.q),s:r1(b.speed||0),ag:b.ag})]).catch(()=>{});
+  }catch(e){}finally{net.busy.pb=false}
+}
+function applyPBoss(rows){
+  for(const r of rows){
+    const b=bosses.find(x=>x.pid===r.id);if(!b)continue;
+    let d={};try{d=JSON.parse(r.data)||{}}catch(e){}
+    b.hp0=r.hp0;b.bounty=r.bounty;
+    if(!r.dead&&b.dead&&b.seen)pbRevive(b);else if(!r.dead&&b.dead){b.dead=false;b.mk.style.display=''}
+    b.hitters=(()=>{try{return JSON.parse(r.hitters)||{}}catch(e){return{}}})();b.paid=(()=>{try{return JSON.parse(r.paid)||[]}catch(e){return[]}})();b.born=r.born;
+    b.hp=Math.max(0,r.hp-(pbHitQ.get(r.id)||0));
+    b.ctl=r.ctrl===net.name&&!r.dead;
+    if(!b.ctl&&!r.dead){
+      if(ok3(d.p)){netTarget(b,r,d);b.ns=+d.s||0}else{b.np=pbPoint(b,b.np||new V3());if(!b.nq)b.nq=b.q.clone()}
+      b.ag=typeof d.ag==='string'?d.ag:'';
+      const stale=!r.ctrl||srvMs()-r.ts>5000;
+      if((stale||b.p.distanceTo(pos)<2500)&&!(b.claimT>time)){b.claimT=time+3;stCall('pbossclaim',[r.id]).catch(()=>{})}
+    }
+    if(r.dead&&!b.dead){if(b.seen)bossDown(b);else{b.dead=true;b.hp=0;b.mk.style.display='none';bossPay(b)}}
+    else if(r.dead)bossPay(b);
+    b.seen=true;
+  }
 }
 
 // ---- online: bosses come from the database; the player nearest one flies it, everyone's hits count ----
@@ -3380,6 +3487,7 @@ setInterval(()=>{
   if(n-(T.rock||0)>600){T.rock=n;stRocks()}
   if(n-(T.nsend||0)>300){T.nsend=n;stNpcSend()}
   if(n-(T.boss||0)>400){T.boss=n;stBoss()}
+  if(n-(T.pb||0)>500){T.pb=n;stPBoss()}
 },60);
 
 // ---- applying what the database says ----

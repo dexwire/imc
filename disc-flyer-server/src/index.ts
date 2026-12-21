@@ -141,10 +141,33 @@ const boss = table(
 );
 
 
+// Patrol bosses: every solar system but home has one to five that patrol it. The game decides which (from the system's seed);
+// the server keeps their hulls, who hit them, and brings a dead one back: one per system per day (a day is one orbit of the
+// system's innermost planet, sent by the game), the longest dead first.
+const pboss = table(
+  { name: 'pboss', public: true },
+  {
+    id: t.string().primaryKey(), // "x,y,z~n"
+    sys: t.string(), // solar system grid key
+    tier: t.u32(),
+    hp: t.f64(),
+    hp0: t.f64(),
+    bounty: t.f64(),
+    dead: t.bool(),
+    deadAt: t.f64(), // server ms
+    born: t.f64(), // server ms of its last return (0 for the first one)
+    ctrl: t.string(),
+    ts: t.f64(),
+    data: t.string(), // JSON {p,q,s,ag} written by the controller
+    hitters: t.string(), // JSON {name: damage} since it last appeared
+    paid: t.string(), // JSON [names that collected their share]
+  }
+);
+
 // When each player's current session began (server ms): set at sign-in, and again when they come back after a minute away.
 const sess = table({ name: 'sess', public: true }, { nick: t.string().primaryKey(), since: t.f64() });
 
-const spacetimedb = schema({ player, drill, depot, fleet, shiphp, invites, rock, npc, boss, sess });
+const spacetimedb = schema({ player, drill, depot, fleet, shiphp, invites, rock, npc, boss, pboss, sess });
 export default spacetimedb;
 
 const nowMs = (ctx: { timestamp: { microsSinceUnixEpoch: bigint } }) => Number(ctx.timestamp.microsSinceUnixEpoch / 1000n);
@@ -171,6 +194,7 @@ export const register = spacetimedb.reducer({ name: t.string() }, (ctx, { name }
 });
 
 type PlayerRow = Infer<typeof player.rowType>;
+type PbossRow = Infer<typeof pboss.rowType>;
 const me = (ctx: { sender: { toHexString(): string }; db: any }) => {
   const p = ctx.db.player.owner.find(ctx.sender.toHexString());
   if (!p) throw new SenderError('Sign in first');
@@ -570,4 +594,89 @@ export const bosspaid = spacetimedb.reducer({ id: t.u32() }, (ctx, { id }) => {
   if (!b || !b.dead || !(p.nick in parseObj(b.hitters))) return;
   const paid = parseList(b.paid);
   if (!paid.includes(p.nick)) { paid.push(p.nick); ctx.db.boss.id.update({ ...b, paid: JSON.stringify(paid) }); }
+});
+
+// ---- patrol bosses ----
+const SYS_RE = /^-?\d{1,4},-?\d{1,4},-?\d{1,4}$/;
+// Make sure a system's patrol bosses exist, then bring back at most one dead one if a day has passed since it died and
+// since the last one came back there. list: JSON [[n, tier], ...]; day: ms.
+export const pbossensure = spacetimedb.reducer({ sys: t.string(), list: t.string(), day: t.f64() }, (ctx, a) => {
+  me(ctx);
+  if (!SYS_RE.test(a.sys) || a.sys === '0,0,0' || a.list.length > 200 || !fin(a.day)) throw new SenderError('Bad bosses');
+  let list: unknown;
+  try { list = JSON.parse(a.list); } catch { throw new SenderError('Bad bosses'); }
+  if (!Array.isArray(list)) throw new SenderError('Bad bosses');
+  const now = nowMs(ctx), day = Math.min(6 * 3600_000, Math.max(5 * 60_000, a.day));
+  for (const e of list.slice(0, 5)) {
+    if (!Array.isArray(e)) continue;
+    const [n, tier] = e;
+    if (typeof n !== 'number' || typeof tier !== 'number' || n < 0 || n > 4 || n % 1 || tier < 0 || tier > 4 || tier % 1) continue;
+    const id = a.sys + '~' + n;
+    if (ctx.db.pboss.id.find(id)) continue;
+    const hp0 = bossHp(tier);
+    ctx.db.pboss.insert({ id, sys: a.sys, tier, hp: hp0, hp0, bounty: bossBounty(tier), dead: false, deadAt: 0, born: 0, ctrl: '', ts: 0, data: '', hitters: '{}', paid: '[]' });
+  }
+  let last = 0, pick: PbossRow | null = null;
+  for (const b of ctx.db.pboss.iter()) {
+    if (b.sys !== a.sys) continue;
+    last = Math.max(last, b.born);
+    if (b.dead && now - b.deadAt >= day && (!pick || b.deadAt < pick.deadAt)) pick = b;
+  }
+  if (pick && now - last >= day)
+    ctx.db.pboss.id.update({ ...pick, hp: pick.hp0, dead: false, deadAt: 0, born: now, ctrl: '', ts: 0, data: '', hitters: '{}', paid: '[]' });
+});
+
+export const pbosssync = spacetimedb.reducer({ id: t.string(), data: t.string() }, (ctx, { id, data }) => {
+  const p = me(ctx);
+  const b = ctx.db.pboss.id.find(id);
+  if (!b || b.ctrl !== p.nick || b.dead || data.length > 400) return;
+  ctx.db.pboss.id.update({ ...b, data, ts: nowMs(ctx) });
+});
+
+// Take over its flight when nobody is running it, its pilot went offline, or the asker is clearly nearer.
+export const pbossclaim = spacetimedb.reducer({ id: t.string() }, (ctx, { id }) => {
+  const p = me(ctx);
+  const b = ctx.db.pboss.id.find(id);
+  if (!b || b.dead || b.ctrl === p.nick) return;
+  const now = nowMs(ctx);
+  let grant = !b.ctrl || now - b.ts > 5_000;
+  if (!grant) {
+    const c = ctx.db.player.nick.find(b.ctrl);
+    if (!c || now - c.seen > 12_000) grant = true;
+    else {
+      let at: number[] | null = null;
+      try { const d = JSON.parse(b.data); if (Array.isArray(d.p) && d.p.length === 3 && fin(d.p[0], d.p[1], d.p[2])) at = d.p; } catch { at = null; }
+      if (at) { const dist = (q: PlayerRow) => Math.hypot(q.px - at![0], q.py - at![1], q.pz - at![2]); grant = dist(p) + 1500 < dist(c); }
+    }
+  }
+  if (grant) ctx.db.pboss.id.update({ ...b, ctrl: p.nick, ts: now });
+});
+
+// Shots that hit them: JSON [[id, dmg], ...]. Every player who hits one is on its bounty list.
+export const pbosshits = spacetimedb.reducer({ data: t.string() }, (ctx, { data }) => {
+  const p = me(ctx);
+  if (data.length > 2000) throw new SenderError('Too much at once');
+  let list: unknown;
+  try { list = JSON.parse(data); } catch { throw new SenderError('Bad hits'); }
+  if (!Array.isArray(list)) throw new SenderError('Bad hits');
+  const now = nowMs(ctx);
+  for (const h of list.slice(0, 10)) {
+    if (!Array.isArray(h)) continue;
+    const [id, dmg] = h;
+    if (typeof id !== 'string' || !fin(dmg) || dmg <= 0 || dmg > 400) continue;
+    const b = ctx.db.pboss.id.find(id);
+    if (!b || b.dead) continue;
+    const hitters = parseObj(b.hitters);
+    hitters[p.nick] = (Number(hitters[p.nick]) || 0) + dmg;
+    const hp = b.hp - dmg;
+    ctx.db.pboss.id.update({ ...b, hp: Math.max(0, hp), hitters: JSON.stringify(hitters), dead: hp <= 0, deadAt: hp <= 0 ? now : 0 });
+  }
+});
+
+export const pbosspaid = spacetimedb.reducer({ id: t.string() }, (ctx, { id }) => {
+  const p = me(ctx);
+  const b = ctx.db.pboss.id.find(id);
+  if (!b || !b.dead || !(p.nick in parseObj(b.hitters))) return;
+  const paid = parseList(b.paid);
+  if (!paid.includes(p.nick)) { paid.push(p.nick); ctx.db.pboss.id.update({ ...b, paid: JSON.stringify(paid) }); }
 });
