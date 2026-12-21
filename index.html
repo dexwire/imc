@@ -2549,7 +2549,7 @@ const mapDots=new THREE.Points(mapGeo,new THREE.PointsMaterial({size:.13,map:dot
 function mapName(txt,col){ // a short floating name for the map
   const cv=document.createElement('canvas');cv.width=256;cv.height=48;const g=cv.getContext('2d');
   g.font='bold 30px Trebuchet MS,sans-serif';g.textAlign='center';g.textBaseline='middle';g.lineWidth=6;g.strokeStyle='rgba(3,8,18,.9)';g.strokeText(txt,128,26);g.fillStyle=col;g.fillText(txt,128,26);
-  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(cv),transparent:true,depthTest:false}));sp.scale.set(.6,.1125,1);return sp;
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(cv),transparent:true,depthTest:false}));sp.scale.set(.84,.1575,1);return sp;
 }
 const mapLbls=new Map(),mapBoss=[];let mapDrop=null,mapDropL=null;miniEls.push([mapEl,map]);
 function updateMap(dt){
@@ -2571,7 +2571,7 @@ function updateMap(dt){
   for(const sy of want){
     let l=mapLbls.get(sy);
     if(!l){const isHome=sy.key==='0,0,0';l=mapName(isHome?'Home \u00b7 '+sy.name.split('-')[0]:sy.name.split('-')[0],isHome?'#6dffb0':hexc(sy.sunC));mapG.add(l);mapLbls.set(sy,l)}
-    l.position.copy(sy.center).sub(pos).divideScalar(R);l.position.y+=.07;l.scale.set(.6,.1125,1);
+    l.position.copy(sy.center).sub(pos).divideScalar(R);l.position.y+=.09;l.scale.set(.84,.1575,1);
   }
   const bl=bosses.filter(b=>!b.dead&&b.p.distanceTo(pos)<R);
   while(mapBoss.length<bl.length){const m=new THREE.Mesh(new THREE.OctahedronGeometry(.055),basic(0xff4a2a,1));mapG.add(m);mapBoss.push(m)}
@@ -2580,7 +2580,7 @@ function updateMap(dt){
   if(D){ // the passenger's drop-off: a green ring at its system (pinned to the edge when it is out of range)
     if(!mapDrop){mapDrop=new THREE.Mesh(new THREE.TorusGeometry(.1,.02,6,32),basic(0x7dff6a,1));mapG.add(mapDrop);mapDropL=mapName('Drop-off','#7dff6a');mapG.add(mapDropL)}
     mapDrop.position.copy(D.sys.center).sub(pos).divideScalar(R);if(mapDrop.position.length()>.97)mapDrop.position.setLength(.97);
-    mapDropL.position.copy(mapDrop.position);mapDropL.position.y-=.09;mapDrop.visible=mapDropL.visible=true;
+    mapDropL.position.copy(mapDrop.position);mapDropL.position.y-=.11;mapDrop.visible=mapDropL.visible=true;
   }else if(mapDrop)mapDrop.visible=mapDropL.visible=false;
   mapt.textContent='STAR MAP \u00b7 '+fmt(R)+' \u00b7 '+lbl('hud')+' next view';
   const here=nearSys&&nearSys.center.distanceTo(pos)<sysCore(nearSys)?nearSys:null;
