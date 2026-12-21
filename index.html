@@ -336,7 +336,7 @@ function renderDrillShop(){
   const st=curSt;
   let h='<h2>'+st.name+' \u00b7 Mining drills</h2>';
   MATS.forEach((m,k)=>{const lk=drillLock(k);h+='<div class="row'+(k===selK?' sel':'')+'"><i style="background:'+hexc(m.c)+'"></i><span style="width:110px">'+m.n+' drill</span><em style="width:46px;font-style:normal;color:var(--dim)">x'+drillInv[k]+'</em><b style="flex:1;text-align:right'+(lk?';color:var(--dim)':'')+'">'+(lk||drillCost(k)+' cr')+'</b></div>'});
-  h+='<div class="foot"><span>Planets here: '+st.sys.planets.map(p=>p.name+' <b style="color:'+hexc(MATS[p.res].c)+'">'+MATS[p.res].n+'</b>').join(' \u00b7 ')+'</span></div>';
+  h+='<div class="foot"><span>Planets here: '+st.sys.planets.map(p=>p.name+' '+(plKnown(p)?'<b style="color:'+hexc(MATS[p.res].c)+'">'+MATS[p.res].n+'</b>':'<b style="color:var(--dim)">?</b>')).join(' \u00b7 ')+'</span></div>';
   h+='<div class="foot"><span>Credits <b>'+credits+'</b></span></div>';
   h+='<div class="foot"><span>A / Space buy 1 \u00b7 \u2190/\u2192 or LB/RB: switch tab \u00b7 B / '+kn(B.trade.k)+' close<br>Land on a planet of that ore type and press '+lbl('trade')+' to place it, again to collect.<br>Iron drills are always for sale; each other ore’s drills unlock once you own a freighter of the ore before it.</span></div>';
   tradeEl.innerHTML=h;
@@ -822,12 +822,25 @@ function buildSun(sys,add){
   sp(T.glow,R*7,sc.clone().lerp(white,.25),.9);
 }
 function animateSuns(){SUN_T.value=time}
+// a new system's planets hide their ore until you land on one; your home system, and planets you have drills on, are known
+const UNK_C=0xd6dde8;let knownPl=new Set();try{knownPl=new Set(JSON.parse(localStorage.getItem('discflyer.known')||'[]'))}catch(e){}
+function plKnown(p){
+  if(knownPl.has(p.name))return true;
+  const h=sysByKey('0,0,0');if(h&&h.planets.includes(p))return true;
+  return p.drills.some(d=>!d.owner||d.owner===net.name);
+}
+const plCol=p=>plKnown(p)?MATS[p.res].c:UNK_C;
+function learnPlanet(p){
+  if(!p||knownPl.has(p.name))return;knownPl.add(p.name);
+  try{localStorage.setItem('discflyer.known',JSON.stringify([...knownPl]))}catch(e){}
+  if(p.ol)p.ol.material.color.setHex(MATS[p.res].c);
+}
 function buildSystem(sys){
   sys.loaded=true;loaded.push(sys);sys.lines=[];
   const add=o=>{scene.add(o);sys.objs.push(o);return o};
   buildSun(sys,add);
   for(const p of sys.planets){ // faint orbit paths make the system layout readable
-    const ol=add(loopLine(200,t=>new V3(Math.cos(t)*p.r,0,Math.sin(t)*p.r),.17,MATS[p.res].c));ol.position.copy(sys.center);ol.quaternion.copy(p.oq);sys.lines.push(ol);
+    const ol=add(loopLine(200,t=>new V3(Math.cos(t)*p.r,0,Math.sin(t)*p.r),.17,plCol(p)));ol.position.copy(sys.center);ol.quaternion.copy(p.oq);sys.lines.push(ol);p.ol=ol;
   }
   for(const p of sys.planets){
     const mat=new THREE.MeshStandardMaterial({color:0xffffff,map:planetTex(p),roughness:.9,fog:false});
@@ -945,13 +958,14 @@ addEventListener('keydown',e=>{
   if((e.code==='Escape'||e.code==='KeyP')&&!e.repeat&&!tradeOpen&&!invOpen){togglePause();return}
   if(e.code===B.friends.k){if(!e.repeat)toggleFriends();return}
   if(e.code===B.view.k){if(!e.repeat)setView(!fpView);return}
-  if(e.code===B.hud.k){if(!e.repeat&&!tradeOpen)toggleInv();return}
+  if(e.code===B.hud.k&&!(tradeOpen&&TRADE_KEYS.includes(e.code))){if(!e.repeat)toggleInv();return}
   if(e.code===B.trade.k&&!e.repeat)interact();
   if(e.code==='Escape'){if(tradeOpen)closeTrade();else if(invOpen)setHud(0)}
   if(tradeOpen&&!e.repeat){if(e.code==='ArrowUp')selMove(-1);if(e.code==='ArrowDown')selMove(1);if(e.code==='Enter')tabX(selK);if(e.code==='ArrowLeft'||e.code==='ArrowRight'){cycleTab(e.code==='ArrowLeft'?-1:1)}}
 keys[e.code]=true;if(/^(Space|Arrow)/.test(e.code))e.preventDefault()});
 addEventListener('keyup',e=>{keys[e.code]=false});
 addEventListener('blur',()=>{for(const k in keys)keys[k]=false});
+const TRADE_KEYS=['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Enter','Space','Escape']; // keys the trade panel uses
 const dz=v=>!Number.isFinite(v)||Math.abs(v)<.14?0:clamp((v-Math.sign(v)*.14)/.86,-1,1); // a missing or broken axis reads as centred
 // some controllers report fewer than four stick axes, or put a trigger (resting at -1 or +1) where the right stick
 // usually is: an axis that rests far off centre when first seen is a trigger, not a stick, so it is ignored
@@ -1003,6 +1017,7 @@ const INFO=()=>`<h3>Controls</h3><p>Change keys and buttons in Paused \u2192 Con
 <p><b>${kn(B.fire.k)}</b> bullets · <b>${kn(B.laser.k)}</b> mining laser · <b>${kn(B.boost.k)}</b> hyperdrive · <b>${kn(B.hud.k)}</b> cycle HUD view · <b>${kn(B.trade.k)}</b> trade · <b>Esc</b> or <b>P</b> pause</p>
 <h3>Cockpit view</h3><p>Press <b>${lbl('view')}</b> (or pick View in the pause menu) to sit inside the ship. You look out through the canopy over the hull, with no crosshair: aim with the nose. The dashboard carries the HUD: cargo and credits on the left, a 3D compass, the speed dial with heading and what you are mining in the middle, the nearest contact, and your status on the right. The throttle lever moves with your thrust. The look controls turn your head. Press it again for the chase camera.</p>
 <h3>HUD views</h3><p><b>${lbl('hud')}</b> cycles three views. <b>1 \u00b7 Clear:</b> no names or orbit lines; the contact viewer shows the closest planet, trade post, sun or ship that isn't yours, and the left dashboard screen (top left outside the cockpit) shows your hull, shield and gun heat. <b>2 \u00b7 Navigation:</b> orbit lines, sun names and trade posts; the viewer shows the closest planet, trade post or sun, and the left screen (the panel top right outside) shows your cargo. <b>3 \u00b7 Fleet:</b> names of your own freighters, haulers and fighters (and friends and pirate bosses); the star map takes the compass's place, the viewer shows the closest ship that isn't yours, and the left screen (top right outside) lists your freighters and haulers in the system you are in, with the drills in your hold. <b>4 \u00b7 Friends</b> (only while a friend is online): every friend blinks on the compass in their colour, the viewer shows the closest one and how far away, and the left screen lists each friend's time online this session, credits and the solar system they are in.</p>
+<h3>Surveying planets</h3><p>In a new solar system you don’t know what ore its planets hold: they show as faint white dots on the compass and pale orbits. Land on a planet to survey it; from then on it shows in its ore colour. Your home system is already surveyed.</p>
 <h3>Star map</h3><p>Part of HUD view 3, in place of the compass. Nearby solar systems glow in the colour of their sun, with your home system in green, pirate bosses as red diamonds and an alien passenger's drop-off as a green ring. Like the compass it turns with your ship, so systems ahead of you are deeper in the map. Below it you see the system you are in and the nearest ones with their distance.</p>
 <h3>Hull, shield and guns</h3><p>Hits from pirate bosses and angry convoy turrets drain your shield first, then your hull. The shield recharges a few seconds after the last hit; the hull mends while you float inside a trade post's rings. If the hull runs out your ship is destroyed, just like flying into a sun. Your guns heat up as you fire: about three seconds of steady fire overheats them, and they stay locked until they have cooled to a quarter.</p>
 <h3>Install as an app</h3><p>Disc Flyer is a web app you can install: use <b>Install app</b> on the sign-in screen (or your browser's install option; on iPhone and iPad, Share \u2192 Add to Home Screen). It then opens full screen from its own icon, and once opened it also starts without a connection for offline play.</p>
@@ -2295,7 +2310,7 @@ function contactPass(dt,upv){
       pos.addScaledVector(bv,dt*clamp(1-gap/MAGNET,0,1));
       qa.copy(q).premultiply(qr.setFromUnitVectors(upv,nn));q.slerp(qa,1-Math.exp(-dt*4));
       if(gap<.25&&tilt>.93){
-        landed={mesh,name,armed:false,lp:new V3(),lq:new Q()};
+        landed={mesh,name,armed:false,lp:new V3(),lq:new Q()};learnPlanet(mesh.userData.planet); // landing surveys the planet
         pos.copy(bp).addScaledVector(nn,rad+LAND_H);
         qi.copy(mesh.quaternion).invert();
         landed.lp.copy(pos).sub(bp).applyQuaternion(qi);landed.lq.copy(qi).multiply(q);
@@ -2469,11 +2484,11 @@ function miniBotModel(col){
 function miniStationModel(col){
   const g=buildStationMesh(col).g;g.traverse(n=>{if(n.geometry){n.userData.og=1;n.userData.om=1}});g.scale.setScalar(.075);return g;
 }
-function miniPlanetModel(p){ // planet with its ring, plus a gem in the colour of the ore it holds
+function miniPlanetModel(p){ // planet with its ring, plus a gem in the colour of the ore it holds (a pale, dim gem until you land on it)
   const g=new THREE.Group(),mat=new THREE.MeshStandardMaterial({color:0xffffff,map:planetTex(p),roughness:.9});
   g.add(own(new THREE.Mesh(new THREE.SphereGeometry(1,28,20),mat),1,1));
   if(p.ring){const r=own(new THREE.Mesh(new THREE.RingGeometry(1.5,2.3,48),new THREE.MeshBasicMaterial({color:0xd9c9a8,transparent:true,opacity:.6,side:THREE.DoubleSide})),1,1);r.rotation.x=-Math.PI/2+.35;g.add(r)}
-  const oc=MATS[p.res].c,gem=own(new THREE.Mesh(new THREE.OctahedronGeometry(.24),new THREE.MeshStandardMaterial({color:oc,emissive:oc,emissiveIntensity:.6,flatShading:true})),1,1);
+  const kn=plKnown(p),oc=kn?MATS[p.res].c:UNK_C,gem=own(new THREE.Mesh(new THREE.OctahedronGeometry(.24),new THREE.MeshStandardMaterial({color:oc,emissive:oc,emissiveIntensity:kn?.6:.08,flatShading:true,transparent:!kn,opacity:kn?1:.55})),1,1);
   gem.position.set(0,1.45,0);g.add(gem);
   g.scale.setScalar(.55+.25*clamp((p.rad-35)/125,0,1));return g;
 }
@@ -2499,9 +2514,9 @@ function updateHud3(dt,i,fwd){
     if(!r.has)continue;let m=cmpFr[k];if(!m){m=new THREE.Mesh(new THREE.SphereGeometry(.12,12,8),basic(0xffffff,1));cmpG.add(m);cmpFr.push(m)}
     dir2.copy(r.g.position).sub(pos).normalize();m.position.copy(dir2);m.material.color.setHex(r.col);const bl=Math.sin(time*7+k*1.7);m.visible=bl>-.6;m.scale.setScalar(1+.6*Math.max(0,bl));k++}
     for(;k<cmpFr.length;k++)cmpFr[k].visible=false}
-  {let k=0;if(hudMode===1&&nearSys)for(const pl of nearSys.planets){ // navigation view: every planet of this system, in its ore colour
+  {let k=0;if(hudMode===1&&nearSys)for(const pl of nearSys.planets){ // navigation view: every planet of this system, in its ore colour once you have landed on it
     if(!pl.mesh)continue;let m=cmpPl[k];if(!m){m=new THREE.Mesh(new THREE.SphereGeometry(.065,10,6),basic(0xffffff,1));cmpG.add(m);cmpPl.push(m)}
-    dir2.copy(pl.mesh.position).sub(pos).normalize();m.position.copy(dir2);m.material.color.setHex(MATS[pl.res].c);m.visible=true;k++}
+    dir2.copy(pl.mesh.position).sub(pos).normalize();m.position.copy(dir2);const kn=plKnown(pl);m.material.color.setHex(kn?MATS[pl.res].c:UNK_C);m.material.transparent=!kn;m.material.opacity=kn?1:.45;m.visible=true;k++} // unsurveyed planets: faint white
     for(;k<cmpPl.length;k++)cmpPl[k].visible=false}
   if(bs){dir2.copy(bs.g.position).sub(pos).normalize();cmpSt.position.copy(dir2);cmpSt.material.color.setHex(bs.col);cmpSt.visible=true}else cmpSt.visible=false;
   // nearest ship or trade post (same contact as the viewer)
@@ -2521,7 +2536,7 @@ function updateHud3(dt,i,fwd){
   }
   const bpos=b=>kind==='planet'?b.mesh.position:kind==='sun'?b.center:b.p||b.g.position,bcol=b=>kind==='sun'?b.sunC:b.col;
   if(best){dir2.copy(bpos(best)).sub(pos).normalize();cmpCon.position.copy(dir2);cmpCon.material.color.setHex(bcol(best));const bl=Math.sin(time*9);cmpCon.visible=bl>0;cmpCon.scale.setScalar(1+.3*bl);if(kind==='post'&&best===bs)cmpSt.visible=false}else cmpCon.visible=false;
-  const key=best?kind+(best.name||best.n):'';
+  const key=best?kind+(best.name||best.n)+(kind==='planet'&&plKnown(best)?'+':''):''; // a planet redraws once surveyed
   if(key!==conKey){
     conKey=key;if(conObj){conHold.remove(conObj);freeModel(conObj);conObj=null}
     if(best){conObj=kind==='post'?miniStationModel(best.col):kind==='planet'?miniPlanetModel(best):kind==='sun'?miniSunModel(best):kind==='pilot'?miniPilotModel(best):best.merchant?miniMerchantModel(best.col):miniBotModel(best.col);conHold.add(conObj)}
@@ -2537,7 +2552,7 @@ function updateHud3(dt,i,fwd){
       if(kind==='post')conl.innerHTML='TRADE POST<br>'+best.name+' \u00b7 '+ds;
       else if(kind==='sun')conl.innerHTML='SUN \u00b7 '+best.name+'<br>'+ds+' to the surface';
       else if(kind==='pilot')conl.innerHTML=(hudMode===3?'FRIEND':'PILOT')+' \u00b7 '+best.n+'<br>'+ds+(hudMode===3?' \u00b7 '+sysName(best.g.position):'');
-      else if(kind==='planet')conl.innerHTML='PLANET \u00b7 '+best.name+'<br><b style="color:'+hexc(MATS[best.res].c)+'">'+MATS[best.res].n+' ore</b> \u00b7 '+ds;
+      else if(kind==='planet')conl.innerHTML='PLANET \u00b7 '+best.name+'<br>'+(plKnown(best)?'<b style="color:'+hexc(MATS[best.res].c)+'">'+MATS[best.res].n+' ore</b>':'<b style="color:var(--dim)">Unknown ore \u00b7 land to survey</b>')+' \u00b7 '+ds;
       else if(best.boss)conl.innerHTML='<b style="color:#ff6a4a">PIRATE BOSS</b> \u00b7 '+best.name+'<br>'+ds+' \u00b7 hull '+Math.round(best.hp/best.hp0*100)+'%';
       else if(best.pirate)conl.innerHTML='<b style="color:#ff6a4a">PIRATE</b> \u00b7 '+best.name+'<br>'+ds+' \u00b7 hull '+Math.round(best.hp/best.hp0*100)+'%';
       else conl.innerHTML=(best.merchant?'MERCHANT':'MINER')+' \u00b7 '+best.name+'<br>'+ds+' \u00b7 '+(best.merchant?(best.state==='dock'?'docked':'sailing'):best.state==='mine'?'mining':best.state==='sell'?'trading':'cruising');
@@ -3752,7 +3767,7 @@ function loop(t){
   if(paused){if(!wasL)pauseNav(inp,P)}
   else{
   const trWas=tradeOpen;
-  if(!tradeOpen&&inp.hudBtn&&!P.hudBtn)toggleInv();
+  if(inp.hudBtn&&!P.hudBtn&&!(tradeOpen&&[0,1,2,4,5,12,13].includes(B.hud.g)))toggleInv(); // works in the trade panel too, unless it shares a panel button
   if(inp.viewBtn&&!P.viewBtn)setView(!fpView);
   if(inp.tradeBtn&&!P.tradeBtn&&!(tradeOpen&&[0,1,2,4,5].includes(B.trade.g)))interact(); // on a panel button (X by default) it only opens the panel; B closes it
   if(trWas&&tradeOpen){
