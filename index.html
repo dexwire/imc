@@ -237,6 +237,7 @@ const sfx={
     hiss({lp:520*size,lp2:70,a:.01,d:1.1*size,vol:.5*v,wet:.5});tone({f:68,f2:26,a:.01,d:1.3*size,vol:.4*v,wet:.4});tone({f:150,f2:45,d:.5,vol:.2*v,type:'triangle',lp:450})},
   hurt(){hiss({lp:650,lp2:120,d:.38,vol:.32});tone({f:92,f2:34,d:.34,vol:.28})},
   turret(p){const v=nearVol(p,1400);if(v>0)tone({f:105,f2:52,d:.26,vol:.12*v,type:'triangle',lp:500})},
+  rocket(){hiss({lp:260,lp2:1500,a:.02,d:.55,vol:.2,wet:.3});tone({f:80,f2:170,a:.01,d:.4,vol:.1,type:'sawtooth',lp:520})},
   remoteShot(p){const v=nearVol(p,900);if(v>.02)sfx.shot(v*.6)},
   land(){tone({f:68,f2:42,d:.38,vol:.24});hiss({lp:320,lp2:90,d:.28,vol:.16})},
   liftoff(){hiss({lp:180,lp2:900,a:.15,d:.5,vol:.11});tone({f:50,f2:75,a:.1,d:.5,vol:.1})},
@@ -289,11 +290,20 @@ const inv=MATS.map(()=>0),drillInv=MATS.map(()=>0);
 const DRILL_T=2.5,DRILL_CAP=60,MAXD=8; // one ore per 2.5 s, holds 60, up to 8 drills per planet for each player
 let tradeTab=0,spWas=false,landNote='',landToastT=0;
 // trade panel tabs, by name: laser upgrades come right after selling, and that tab goes once you own every laser
-const tradeTabs=()=>curSt&&curSt.merchant?['sell','buy']:['sell'].concat(laserOwned.every(Boolean)?[]:['laser'],['drill','ship','haul','fight','repair','stock']);
+const tradeTabs=()=>curSt&&curSt.merchant?['sell','buy']:['sell'].concat(laserOwned.every(Boolean)?[]:['laser'],gunOwned.every(Boolean)?[]:['gun'],rocketOwned.every(Boolean)?[]:['rocket'],['drill','ship','haul','fight','repair','stock']);
 const tabIs=n=>(tradeTabs()[tradeTab]||'sell')===n;
 const laserOwned=MATS.map((m,k)=>k===0); // you start with an iron-only mining laser; the other ores are upgrades
 const laserCost=k=>Math.round(BASE[k]*120);
 const topLaser=()=>{for(let k=MATS.length-1;k>=0;k--)if(laserOwned[k])return k;return 0};
+// weapons: each gun tier hits harder and takes longer to overheat, and its bullets glow in that ore's colour (you start with iron);
+// rocket launchers fire homing rockets with the laser button while the combat view (HUD view 1) is up
+const gunOwned=MATS.map((m,k)=>k===0),rocketOwned=MATS.map(()=>false);
+const gunCost=k=>Math.round(BASE[k]*150),rocketCost=k=>Math.round(BASE[k]*220)+600;
+const topGun=()=>{for(let k=MATS.length-1;k>0;k--)if(gunOwned[k])return k;return 0};
+const topRocket=()=>{for(let k=MATS.length-1;k>=0;k--)if(rocketOwned[k])return k;return -1};
+const gunReq=k=>k>0&&!gunOwned[k-1]?'Needs '+MATS[k-1].n+' guns':'';
+const rocketReq=k=>!gunOwned[k]?'Needs '+MATS[k].n+' guns':k>0&&!rocketOwned[k-1]?'Needs '+MATS[k-1].n+' rockets':'';
+const GUN_DMG=[1,1.35,1.75,2.2,2.75],GUN_HEAT=[1,.78,.62,.5,.4],RK_DMG=[40,60,85,115,150],RK_RELOAD=[2.4,2.1,1.8,1.5,1.2];
 const drillCost=k=>Math.round(BASE[k]*75);
 // Progression: each ore's drills unlock with a freighter of the ore before it (an iron freighter opens copper drills, and so on);
 // a freighter needs your drill on its planet; a hauler needs a freighter of its ore in that system; laser upgrades from gold
@@ -307,7 +317,36 @@ const cargo=()=>inv.reduce((a,b)=>a+b,0);
 function refreshUI(){for(let k=0;k<MATS.length;k++){if(!Number.isFinite(inv[k]))inv[k]=0;if(!Number.isFinite(drillInv[k]))drillInv[k]=0}if(!Number.isFinite(credits))credits=0; // mend any bad number
   if(invOpen)renderInv();if(tradeOpen)renderTrade()}
 function addInv(k,n){if(!(n>0))return;inv[k]=(Number.isFinite(inv[k])?inv[k]:0)+Math.floor(n);refreshUI()}
-const sphereMats=MATS.map(m=>new THREE.MeshStandardMaterial({color:m.c,emissive:m.c,emissiveIntensity:m.e*.45,roughness:.9,metalness:.1,flatShading:true,vertexColors:true}));
+// asteroid surface: a tileable grain with cracks (also the bump map) and glinting mineral veins in the ore's colour
+function rockTextures(){
+  const N=256,rng=mulberry(424242);
+  const octave=L=>{const v=new Float32Array(L*L);for(let i=0;i<v.length;i++)v[i]=rng();return v};
+  const sm=t=>t*t*(3-2*t);
+  const noise=(G,L,x,y)=>{ // periodic value noise: wraps at the edges so the sphere's seam disappears
+    const fx=x*L/N,fy=y*L/N,ix=Math.floor(fx),iy=Math.floor(fy),tx=sm(fx-ix),ty=sm(fy-iy),a=(ix%L+L)%L,b=(a+1)%L,c=(iy%L+L)%L,d=(c+1)%L;
+    return (G[c*L+a]*(1-tx)+G[c*L+b]*tx)*(1-ty)+(G[d*L+a]*(1-tx)+G[d*L+b]*tx)*ty;
+  };
+  const Ls=[4,8,16,32,64],Gs=Ls.map(octave),Cs=[8,16].map(octave),Vs=[6,12,24].map(octave);
+  const mk=()=>{const cv=document.createElement('canvas');cv.width=cv.height=N;const g=cv.getContext('2d');return[cv,g,g.createImageData(N,N)]};
+  const [cg,gg,ig]=mk(),[cb,gb,ib]=mk(),[ce,ge,ie]=mk();
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+    let h=0,amp=.5;for(let o=0;o<Ls.length;o++){h+=amp*noise(Gs[o],Ls[o],x,y);amp*=.55}
+    const cr=1-Math.abs(2*(.6*noise(Cs[0],8,x,y)+.4*noise(Cs[1],16,x,y))-1); // ridge lines: cracks
+    const crack=Math.pow(clamp((cr-.86)/.14,0,1),1.5);
+    const vn=1-Math.abs(2*(.55*noise(Vs[0],6,x,y)+.3*noise(Vs[1],12,x,y)+.15*noise(Vs[2],24,x,y))-1); // thinner ridges: mineral veins
+    const vein=Math.pow(clamp((vn-.9)/.1,0,1),2),fleck=rng()<.012?.6+rng()*.4:0;
+    const grain=.62+.5*h+(rng()-.5)*.08-crack*.38;
+    const o=(y*N+x)*4,gv=clamp(grain,0,1)*255,bv=clamp(.35+.7*h-crack*.5,0,1)*255,ev=clamp(Math.max(vein,fleck),0,1)*255;
+    ig.data[o]=ig.data[o+1]=ig.data[o+2]=gv;ig.data[o+3]=255;
+    ib.data[o]=ib.data[o+1]=ib.data[o+2]=bv;ib.data[o+3]=255;
+    ie.data[o]=ie.data[o+1]=ie.data[o+2]=ev;ie.data[o+3]=255;
+  }
+  gg.putImageData(ig,0,0);gb.putImageData(ib,0,0);ge.putImageData(ie,0,0);
+  return [cg,cb,ce].map(cv=>{const t=new THREE.CanvasTexture(cv);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(1,1);t.anisotropy=4;return t});
+}
+const [ROCK_MAP,ROCK_BUMP,ROCK_VEIN]=rockTextures();
+const sphereMats=MATS.map((m,k)=>new THREE.MeshStandardMaterial({color:new THREE.Color(m.c).lerp(new THREE.Color(0xffffff),k?.18:.3).multiplyScalar(k?1.05:1.15),map:ROCK_MAP,bumpMap:ROCK_BUMP,bumpScale:.9,
+  emissive:m.c,emissiveMap:ROCK_VEIN,emissiveIntensity:.5+m.e*1.2,roughness:.85,metalness:k?.15:.25,vertexColors:true}));
 let invOpen=false,spheresMined=0,tradeOpen=false,curSt=null,dockSt=null,selK=0,sellT=0,prev={};
 const tradeEl=document.getElementById('trade'),dockEl=document.getElementById('dock');
 const invp=document.getElementById('invp');
@@ -321,6 +360,7 @@ function renderInv(){
     '<div class="foot"><span>Level <b>'+playerLevel()+'</b></span><span>Net worth <b>'+netWorth()+' cr</b></span><span>Alien rides <b>'+alState().done+'</b></span></div>'+
     '<div class="foot"><span>Drills '+MATS.map((m,k)=>'<b style="color:'+hexc(m.c)+'">'+m.n+' '+drillInv[k]+'</b>').join(' \u00b7 ')+'</span></div>'+
     '<div class="foot"><span>Laser '+MATS.filter((m,k)=>laserOwned[k]).map(m=>'<b style="color:'+hexc(m.c)+'">'+m.n+'</b>').join(' \u00b7 ')+'</span></div>'+
+    '<div class="foot"><span>Guns <b style="color:'+hexc(MATS[topGun()].c)+'">'+MATS[topGun()].n+'</b></span><span>Rockets '+(topRocket()<0?'<b style="color:var(--dim)">none</b>':'<b style="color:'+hexc(MATS[topRocket()].c)+'">'+MATS[topRocket()].n+'</b>')+'</span></div>'+
     '<div class="foot"><span>'+lbl('hud')+': next HUD view</span></div>';
 }
 let hudMode=0,sideT=0; // 0 clear, 1 navigation (orbits, names, cargo), 2 fleet (star map, fleet list), 3 friends (only while one is online)
@@ -345,6 +385,8 @@ function buyDrill(k){
   tmsg=''; // a new try clears the last refusal
   if(tabIs('stock'))return;
   if(tabIs('laser')){buyLaser(k);return}
+  if(tabIs('gun')){buyGear('gun',k);return}
+  if(tabIs('rocket')){buyGear('rocket',k);return}
   if(tabIs('repair')){repairShip(repairList()[k]);return}
   if(tabIs('fight')){buyFighter(k);return}
   if(tabIs('haul')){buyHauler(k);return}
@@ -367,6 +409,7 @@ function renderTrade0(){
   if(tabIs('fight')){renderFightShop();return}
   if(tabIs('repair')){renderRepairs();return}
   if(tabIs('laser')){renderLaserShop();return}
+  if(tabIs('gun')||tabIs('rocket')){renderGearShop(tabIs('gun')?'gun':'rocket');return}
   if(tabIs('stock')){renderStockpile();return}
   if(tabIs('drill')){renderDrillShop();return}
   const st=curSt;
@@ -491,12 +534,12 @@ const C=20000,LOAD=10500,UNLOAD=12500; // grid spacing of solar systems (was 120
 const stations=[],spheres=[],systems=new Map(),loaded=[],merchants=[];
 // Lumpy, pitted rocks: a faceted icosphere pushed around by noise, with deep craters (dark inside, lighter rims) so they read like swiss cheese
 function makeRock(seed){
-  const rng=mulberry(seed),g=new THREE.IcosahedronGeometry(.5,3),pa=g.attributes.position,n=pa.count,col=new Float32Array(n*3);
-  const craters=[];for(let i=0;i<14;i++)craters.push({c:new V3(rng()*2-1,rng()*2-1,rng()*2-1).normalize(),r:.16+rng()*.3,d:.12+rng()*.14});
+  const rng=mulberry(seed),g=new THREE.IcosahedronGeometry(.5,7),pa=g.attributes.position,n=pa.count,col=new Float32Array(n*3);
+  const craters=[];for(let i=0;i<22;i++)craters.push({c:new V3(rng()*2-1,rng()*2-1,rng()*2-1).normalize(),r:.16+rng()*.3,d:.12+rng()*.14});
   const ph=[rng()*6,rng()*6,rng()*6,rng()*6],v=new V3();
   for(let i=0;i<n;i++){
     v.fromBufferAttribute(pa,i).normalize();
-    let h=.09*Math.sin(v.x*3.1+ph[0])*Math.sin(v.y*2.7+ph[1])*Math.cos(v.z*3.4+ph[2])+.05*Math.sin(v.x*7.3+ph[3])*Math.sin(v.y*6.1+ph[0])*Math.sin(v.z*8.2+ph[1]);
+    let h=.09*Math.sin(v.x*3.1+ph[0])*Math.sin(v.y*2.7+ph[1])*Math.cos(v.z*3.4+ph[2])+.05*Math.sin(v.x*7.3+ph[3])*Math.sin(v.y*6.1+ph[0])*Math.sin(v.z*8.2+ph[1])+.018*Math.sin(v.x*17+ph[2])*Math.sin(v.y*15+ph[3])*Math.sin(v.z*19+ph[0]);
     let shade=.9;
     for(const c of craters){
       const th=Math.acos(clamp(v.dot(c.c),-1,1));
@@ -505,7 +548,20 @@ function makeRock(seed){
     }
     v.multiplyScalar(Math.max(.34,.5*(1+h)));pa.setXYZ(i,v.x,v.y,v.z);col[i*3]=col[i*3+1]=col[i*3+2]=shade;
   }
-  g.setAttribute('color',new THREE.BufferAttribute(col,3));return g;
+  g.setAttribute('color',new THREE.BufferAttribute(col,3));g.computeVertexNormals();
+  // smooth shading: the faces don't share vertices, so average the normals of every copy of each corner
+  const nm=g.attributes.normal,acc=new Map(),key=i=>Math.round(pa.getX(i)*1e4)+','+Math.round(pa.getY(i)*1e4)+','+Math.round(pa.getZ(i)*1e4);
+  for(let i=0;i<n;i++){const k=key(i);let a=acc.get(k);if(!a)acc.set(k,a=new V3());a.x+=nm.getX(i);a.y+=nm.getY(i);a.z+=nm.getZ(i)}
+  for(const a of acc.values())a.normalize();
+  for(let i=0;i<n;i++){const a=acc.get(key(i));nm.setXYZ(i,a.x,a.y,a.z)}
+  // box-projected texture coordinates, chosen per face, so the grain never pinches at the poles
+  const uv=g.attributes.uv,e1=new V3(),e2=new V3(),fn=new V3(),P=[new V3(),new V3(),new V3()];
+  for(let f=0;f<n;f+=3){
+    for(let j=0;j<3;j++)P[j].fromBufferAttribute(pa,f+j);
+    fn.crossVectors(e1.subVectors(P[1],P[0]),e2.subVectors(P[2],P[0]));const ax=Math.abs(fn.x),ay=Math.abs(fn.y),az=Math.abs(fn.z);
+    for(let j=0;j<3;j++){const p=P[j],[u,w]=ax>=ay&&ax>=az?[p.z,p.y]:ay>=az?[p.x,p.z]:[p.x,p.y];uv.setXY(f+j,u*1.4+.5,w*1.4+.5)}
+  }
+  return g;
 }
 const ROCKGEO=[1,2,3,4,5,6].map(k=>makeRock(k*7919));
 function hstr(str){let h=2166136261;for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0} // seed from a text id
@@ -723,13 +779,13 @@ function orbitSystem(sys,dt){
   }
   for(const st of sys.stObjs){
     const p=st.planet,a=p.ang+st.def.off;st.g.position.set(Math.cos(a)*p.r,0,Math.sin(a)*p.r).applyQuaternion(p.oq).add(ce);
-    if(st.spin)st.spin.rotation.z=T*.05; // the habitat ring turns slowly
+    if(st.spin)st.spin.rotation.z=T*.05;if(st.spin2)st.spin2.rotation.z=-T*.04; // the two habitat rings turn slowly in their own planes; the core and its bays stay still
     if(st.lights)for(let k=0;k<st.lights.length;k++)st.lights[k].visible=Math.sin(T*2.6+k*1.9)>.45; // beacons blink
   }
   for(const b of sys.belts)ab(b);
 }
 // ---- Trade post model: two crossed rings around a glowing core, now with habitat pods, glowing seams, spokes, docking spires, solar wings and beacons ----
-const ST_S=1.45; // trade posts are drawn this much bigger than the model (docking ranges grow with it)
+const ST_S=6,PARK_R=ST_S*27; // trade posts are drawn this much bigger than the model (docking ranges grow with it); ships that wait park this far out
 function buildStationMesh(col){
   const g=new THREE.Group(),lights=[],P=Math.PI;
   const metal=new THREE.MeshStandardMaterial({color:0xc9d3de,metalness:.7,roughness:.35,fog:false}),dark=new THREE.MeshStandardMaterial({color:0x2b3340,metalness:.6,roughness:.5,fog:false});
@@ -765,7 +821,7 @@ function buildStationMesh(col){
     for(const y of [22,29]){M(box,panel,10,.25,5.2,0,y,0,w);M(box,metal,10.4,.32,.35,0,y,2.7,w);M(box,metal,10.4,.32,.35,0,y,-2.7,w)}
     lights.push(M(sph,lampR,.5,.5,.5,0,32.2,0,w));
   }
-  return{g,lights,spin:r1};
+  return{g,lights,spin:r1,spin2:r2};
 }
 // ---- Burning suns: roiling plasma surface, flares, flickering corona ----
 const SUN_T={value:0};let SUN_TEX=null;
@@ -855,7 +911,7 @@ function buildSystem(sys){
   for(const d of sys.stDefs){
     const S=buildStationMesh(d.col),g=S.g;
     g.scale.setScalar(ST_S);add(g);
-    const st={lights:S.lights,spin:S.spin,name:d.name,col:d.col,g,el:mkMarker(d.col,true,'mk1'),def:d,mult:d.mult,planet:d.planet,sys};
+    const st={lights:S.lights,spin:S.spin,spin2:S.spin2,name:d.name,col:d.col,g,el:mkMarker(d.col,true,'mk1'),def:d,mult:d.mult,planet:d.planet,sys};
     sys.stObjs.push(st);stations.push(st);
   }
   sys.marker=mkMarker(0xffffff,false,'mk1');
@@ -1019,6 +1075,8 @@ const INFO=()=>`<h3>Controls</h3><p>Change keys and buttons in Paused \u2192 Con
 <h3>HUD views</h3><p><b>${lbl('hud')}</b> cycles three views. <b>1 \u00b7 Clear:</b> no names or orbit lines; the contact viewer shows the closest planet, trade post, sun or ship that isn't yours, and the left dashboard screen (top left outside the cockpit) shows your hull, shield and gun heat. <b>2 \u00b7 Navigation:</b> orbit lines, sun names and trade posts; the viewer shows the closest planet, trade post or sun, and the left screen (the panel top right outside) shows your cargo. <b>3 \u00b7 Fleet:</b> names of your own freighters, haulers and fighters (and friends and pirate bosses); the star map takes the compass's place, the viewer shows the closest ship that isn't yours, and the left screen (top right outside) lists your freighters and haulers in the system you are in, with the drills in your hold. <b>4 \u00b7 Friends</b> (only while a friend is online): every friend blinks on the compass in their colour, the viewer shows the closest one and how far away, and the left screen lists each friend's time online this session, credits and the solar system they are in.</p>
 <h3>Surveying planets</h3><p>In a new solar system you don’t know what ore its planets hold: they show as faint white dots on the compass and pale orbits. Land on a planet to survey it; from then on it shows in its ore colour. Your home system is already surveyed.</p>
 <h3>Star map</h3><p>Part of HUD view 3, in place of the compass. Nearby solar systems glow in the colour of their sun, with your home system in green, pirate bosses as red diamonds and an alien passenger's drop-off as a green ring. Like the compass it turns with your ship, so systems ahead of you are deeper in the map. Below it you see the system you are in and the nearest ones with their distance.</p>
+<h3>Weapons</h3><p>Gun upgrades (Guns tab at a trade post) go from iron to void: each tier hits harder and takes longer to overheat, and its bullets glow in that ore\u2019s colour. Rocket launchers (Rockets tab) need the gun of the same ore. In the combat view (HUD view 1: hull, shield and guns) the laser button <b>${lbl('laser')}</b> fires a homing rocket at the pirate, boss or bot closest to your nose; the dashboard shows the reload. Without a launcher, or in the other views, that button is still the mining laser.</p>
+<h3>Trade post bays</h3><p>Your freighters and haulers fly inside a trade post to unload. A post has two freighter bays and one hauler bay; when they are full the rest wait in line outside, and the fleet list shows their place in line.</p>
 <h3>Hull, shield and guns</h3><p>Hits from pirate bosses and angry convoy turrets drain your shield first, then your hull. The shield recharges a few seconds after the last hit; the hull mends while you float inside a trade post's rings. If the hull runs out your ship is destroyed, just like flying into a sun. Your guns heat up as you fire: about three seconds of steady fire overheats them, and they stay locked until they have cooled to a quarter.</p>
 <h3>Install as an app</h3><p>Disc Flyer is a web app you can install: use <b>Install app</b> on the sign-in screen (or your browser's install option; on iPhone and iPad, Share \u2192 Add to Home Screen). It then opens full screen from its own icon, and once opened it also starts without a connection for offline play.</p>
 <h3>Tutorial</h3><p>A short tutorial runs on your first flight: fly, mine, sell, buy a drill and place it. Restart or skip it from <b>Tutorial</b> in the pause menu.</p>
@@ -1097,6 +1155,9 @@ const X=new V3(1,0,0),Y=new V3(0,1,0),Z=new V3(0,0,1),tmp=new Q();
 const bullets=[],sp0=new V3(),ssg=new V3(),ssw=new V3();
 const bGeo=new THREE.BoxGeometry(.34,.34,3.6),bMat=new THREE.MeshBasicMaterial({color:0xfffbd0});
 const bGlowGeo=new THREE.BoxGeometry(.95,.95,5),bGlowMat=new THREE.MeshBasicMaterial({color:0xffc83a,transparent:true,opacity:.3,depthWrite:false,blending:THREE.AdditiveBlending});
+// your bullets by gun tier: a pale core and a glow in that ore's colour (iron keeps the classic warm yellow)
+const bMatT=MATS.map((m,k)=>k?new THREE.MeshBasicMaterial({color:new THREE.Color(m.c).lerp(new THREE.Color(0xffffff),.55)}):bMat);
+const bGlowT=MATS.map((m,k)=>k?new THREE.MeshBasicMaterial({color:m.c,transparent:true,opacity:.42,depthWrite:false,blending:THREE.AdditiveBlending}):bGlowMat);
 const beamGeo=new THREE.CylinderGeometry(.14,.14,1,8);beamGeo.rotateX(Math.PI/2);
 const beam=new THREE.Mesh(beamGeo,new THREE.MeshBasicMaterial({color:0x6dffb0,transparent:true,opacity:.85}));
 beam.visible=false;scene.add(beam);
@@ -1143,10 +1204,10 @@ function makeBotModel(rimMat,domeMat){ // mining drone: fixed hull with canopy, 
 const BOT_NAMES=['Rook','Juno','Pike','Vega','Mox','Tarn','Ibex','Orla','Kestrel','Dune','Nova','Ferro','Lyra','Quill'];
 const BOT_COLS=[0xff6b6b,0x7ae582,0xffd166,0xb388ff,0xf78c6b,0x6bd5ff,0xff8fd8,0xc6ff6b];
 const bots=[],BOT_HP=40,BOT_HIT=4,BOT_BONUS=50;
-function hitBot(b,pt){
+function hitBot(b,pt,dmg=BOT_HIT){
   burst(pt,0xffffff,8,60,1.3);burst(pt,b.col,6,50,1.1);shake=Math.min(.6,shake+.15);sfx.shipHit();
-  if(stOn()&&b.id){npcHit(b.id,BOT_HIT);return} // online the database keeps its hull, so every player's shots count
-  b.hp-=BOT_HIT;if(b.hp<=0)killBot(b);
+  if(stOn()&&b.id){npcHit(b.id,dmg);return} // online the database keeps its hull, so every player's shots count
+  b.hp-=dmg;if(b.hp<=0)killBot(b);
 }
 function killBot(b){ // player takes the bot's cargo (random ore mix, up to free hold space) plus a credit bonus
   const gp=b.g.position,take=Math.min(Math.floor(b.cargo),CAP-cargo()),got=MATS.map(()=>0);
@@ -1234,8 +1295,9 @@ function updateBots(dt){
         gp.copy(sp).add(b.dockOff);b.wait-=dt;
         if(b.wait<=0){burst(sp,b.st.col,14,45,1.3);botDrop(b,b.st.def);b.cargo=0;pickDest(b,true)}
       }else{
-        const d=steerTo(b,sp,dt,Math.min(170,d0(gp,sp)*.5+25));
-        if(d<40){b.docked=true;b.wait=10;b.speed=0;b.dockOff=new V3(rnd(-1,1),rnd(-.3,.3),rnd(-1,1)).normalize().multiplyScalar(14)}
+        if(!b.bayOff)b.bayOff=BOT_DIRS[Math.floor(Math.random()*BOT_DIRS.length)].clone().multiplyScalar(ST_S*rnd(7.5,9.5)); // a spot inside the post
+        bdp.copy(sp).add(b.bayOff);const d=steerTo(b,bdp,dt,Math.min(170,d0(gp,bdp)*.5+12));
+        if(d<6){b.docked=true;b.wait=10;b.speed=0;b.dockOff=b.bayOff;b.bayOff=null}
         else if(b.sellT>90)pickDest(b);
       }
     }else if(b.state==='mine'){
@@ -1305,6 +1367,47 @@ function planetPosOf(sys,p,out){
   if(sys.loaded&&p.mesh)return out.copy(p.mesh.position);
   return out.set(Math.cos(p.ang)*p.r,0,Math.sin(p.ang)*p.r).applyQuaternion(p.oq).add(sys.center);
 }
+// ---- trade post bays: freighters and haulers fly inside a post to unload and sell. Two freighter bays and one hauler bay;
+// everyone else waits in line outside, nose to tail. The bays sit on diagonals, clear of both rings and the core's spires ----
+const NEGZ=new V3(0,0,-1),BAY_DIRS={f:[new V3(1,1,1).normalize(),new V3(-1,1,-1).normalize()],h:[new V3(1,-1,-1).normalize()]};
+const BOT_DIRS=[[-1,-1,1],[1,-1,1],[-1,1,1],[1,1,-1],[-1,-1,-1]].map(v=>new V3(...v).normalize()); // the other diagonals: mining bots dock there
+const BAY_R={f:ST_S*9,h:ST_S*10.5},BAY_OUT=ST_S*30,BAY_GAP={f:50,h:110},bayMap=new Map(),bq1=new V3(),bq2=new V3();
+function bayOf(def){let b=bayMap.get(def);if(!b){b={f:[null,null],h:[null],line:{f:[],h:[]}};bayMap.set(def,b)}return b}
+function bayFree(s){const B=s.bayB;if(B)for(const k of ['f','h']){const j=B[k].indexOf(s);if(j>=0)B[k][j]=null;const l=B.line[k].indexOf(s);if(l>=0)B.line[k].splice(l,1)}s.bayB=null;s.bayIn=false;s.bayI=-1}
+function bayRequest(s,kind,post){ // a bay index, or -1 while waiting in line
+  const B=bayOf(stDef(post)),sl=B[kind],L=B.line[kind],list=kind==='f'?fleet:haulers,alive=o=>o&&o.bayB===B&&list.includes(o);
+  for(let j=0;j<sl.length;j++)if(sl[j]&&!alive(sl[j]))sl[j]=null; // sold or gone
+  for(let j=L.length-1;j>=0;j--)if(!alive(L[j]))L.splice(j,1);
+  if(s.bayB&&s.bayB!==B)bayFree(s);
+  const i=sl.indexOf(s);if(i>=0)return i;
+  if(!L.includes(s))L.push(s);s.bayB=B;s.bayKind=kind;s.bayI=-1;
+  const free=sl.indexOf(null);
+  if(free>=0&&L[0]===s){L.shift();sl[free]=s;s.bayI=free;s.bayDir=BAY_DIRS[kind][free];return free}
+  return -1;
+}
+const lineAhead=s=>s.bayB?Math.max(0,s.bayB.line[s.bayKind].indexOf(s)):0;
+function bayApproach(s,kind,post,dt,vmax){ // fly in, queue if the bays are full, enter through the entrance; true once docked
+  stationPos(post.sys,post.k,bq1);const d=s.p.distanceTo(bq1);
+  if(d>BAY_OUT*2.5&&!s.bayB){shipFly(s,bq1,dt,Math.min(vmax,d*.5+25),0);return false}
+  const i=bayRequest(s,kind,post);
+  if(i<0){bq2.copy(bq1).addScaledVector(BAY_DIRS[kind][0],BAY_OUT+60+lineAhead(s)*BAY_GAP[kind]);const dl=s.p.distanceTo(bq2);shipFly(s,bq2,dt,Math.min(vmax,dl*.5+3),80);return false}
+  const dir=BAY_DIRS[kind][i];
+  if(!s.bayIn){bq2.copy(bq1).addScaledVector(dir,BAY_OUT);const de=s.p.distanceTo(bq2);shipFly(s,bq2,dt,Math.min(vmax,de*.5+20),70);if(de<25)s.bayIn=true;return false}
+  bq2.copy(bq1).addScaledVector(dir,BAY_R[kind]);const db=s.p.distanceTo(bq2);shipFly(s,bq2,dt,Math.min(70,db*.6+2),50);
+  return db<8; // close enough: it settles into the bay
+}
+function bayHold(s,post){stationPos(post.sys,post.k,bq1);s.p.copy(bq1).addScaledVector(s.bayDir,BAY_R[s.bayKind]);s.speed=0;s.q.setFromUnitVectors(NEGZ,bq2.copy(s.bayDir).negate())} // nose to the core
+function bayLeave(s,post){s.exitDir=s.bayDir.clone();s.exitPost=post;bayFree(s)}
+function bayExit(s,dt){ // just undocked: back out through the entrance before heading off
+  if(!s.exitDir)return false;stationPos(s.exitPost.sys,s.exitPost.k,bq1).addScaledVector(s.exitDir,BAY_OUT+50);
+  const d=s.p.distanceTo(bq1);shipFly(s,bq1,dt,Math.min(240,d*.6+30),0);if(d<35)s.exitDir=null;return true;
+}
+function parkStep(s,post,dt,vmax){ // wait at its parking spot outside the post (flying there first)
+  stationPos(post.sys,post.k,bq1).add(s.dockOff);const d=s.p.distanceTo(bq1);
+  if(d>6)shipFly(s,bq1,dt,Math.min(vmax,d*.5+8),60);else{s.p.copy(bq1);s.speed=0}
+  return d;
+}
+const parkOff=()=>new V3(rnd(-1,1),rnd(-.3,.3),rnd(-1,1)).normalize().multiplyScalar(PARK_R);
 function stationPos(sys,k,out){ // works for loaded systems (live position) and unloaded ones (frozen orbit)
   const st=sys.stObjs[k];if(sys.loaded&&st)return out.copy(st.g.position);
   const d=sys.stDefs[k],p=d.planet,a=p.ang+d.off;return out.set(Math.cos(a)*p.r,0,Math.sin(a)*p.r).applyQuaternion(p.oq).add(sys.center);
@@ -1327,7 +1430,7 @@ function spawnMerchant(sys){
   if(sys.mer||merchants.length>=MER_MAX||!sys.stDefs.length)return;sys.mer=true;
   const k=Math.floor(Math.random()*sys.stDefs.length),L=MER_NAMES.length,col=MER_COLS[merN%MER_COLS.length],name=MER_NAMES[merN%L]+(merN>=L?' '+(Math.floor(merN/L)+1):'');merN++;
   const m={merchant:true,name,col,rad:26,hp:MER_HP,dead:false,rt:0,from:{sys,k},to:null,state:'dock',wait:rnd(4,10),p:new V3(),q:new Q().setFromEuler(new THREE.Euler(0,rnd(0,6.28),0)),speed:0,
-    dockOff:new V3(rnd(-1,1),rnd(-.3,.3),rnd(-1,1)).normalize().multiplyScalar(55),stock:genStock(sys.stDefs[k].mult),alert:0,fireT:0,mesh:null,el:null,mk:mkMarker(col,true,'mkx')};
+    dockOff:parkOff(),stock:genStock(sys.stDefs[k].mult),alert:0,fireT:0,mesh:null,el:null,mk:mkMarker(col,true,'mkx')};
   m.g={position:m.p};setMults(m);pickRoute(m);stationPos(sys,k,m.p);m.p.add(m.dockOff);merchants.push(m);
 }
 function respawnMerchant(m){
@@ -1408,13 +1511,13 @@ function freeMerchantMesh(m){
   m.mesh.traverse(n=>{if(n.geometry&&n.geometry.type==='CircleGeometry')n.geometry.dispose()});
   if(m.el)m.el.remove();m.mesh=null;m.el=null;
 }
-function hitMerchant(m,pt){
+function hitMerchant(m,pt,dmg=BOT_HIT){
   if(m.dead)return;
   m.alert=14;if(m.state==='dock')m.wait=Math.min(m.wait,1.5);
   burst(pt,0xffffff,6,60,1.4);burst(pt,m.col,4,50,1.2);shake=Math.min(.6,shake+.1);sfx.shipHit();
   if(tradeOpen&&curSt===m)closeTrade();
-  if(stOn()&&m.id){npcHit(m.id,BOT_HIT);return} // online the database keeps its hull
-  m.hp-=BOT_HIT;if(m.hp<=0)killMerchant(m);
+  if(stOn()&&m.id){npcHit(m.id,dmg);return} // online the database keeps its hull
+  m.hp-=dmg;if(m.hp<=0)killMerchant(m);
 }
 function killMerchant(m){ // loot: what they were hauling (up to free hold space) plus a bounty
   let left=Math.min(m.stock.reduce((a,b)=>a+b,0),CAP-cargo());
@@ -1450,9 +1553,9 @@ function updateMerchants(dt){
       m.q.slerp(desQ,1-Math.exp(-dt*(m.mesh&&d>600?.9:3)));
       m.speed+=(cap-m.speed)*Math.min(1,dt*(hold?8:cap<m.speed?2.5:.8));
       m.p.addScaledVector(new V3(0,0,-1).applyQuaternion(m.q),m.speed*dt);
-      if(d<70&&!hold){ // arrived: unload, reload, pick the next trade post
+      if(d<PARK_R+30&&!hold){ // arrived outside the post: unload, reload, pick the next trade post
         m.from=m.to;m.to=null;m.state='dock';m.wait=rnd(12,20);m.speed=0;m.stock=genStock(stDef(m.from).mult);m.stockDirty=true;setMults(m);pickRoute(m);
-        m.dockOff.set(rnd(-1,1),rnd(-.3,.3),rnd(-1,1)).normalize().multiplyScalar(55);
+        m.dockOff.copy(m.p).sub(mtp).setLength(PARK_R); // park where it stopped
       }
     }
     dpl=m.p.distanceTo(pos);
@@ -1479,7 +1582,7 @@ function updateMerchants(dt){
   for(let n=mbolts.length-1;n>=0;n--){
     const b=mbolts[n],u=b.userData;b.position.addScaledVector(u.v,dt);u.life-=dt;
     if(b.position.distanceTo(pos)<7){
-      shake=Math.min(1,shake+.55);sfx.hurt();hurtPlayer(u.cost||8);bump.addScaledVector(u.v.clone().normalize(),5);burst(b.position,0xff4d4d,10,60,1.2);refreshUI();u.life=0;
+      shake=Math.min(1,shake+.55);sfx.hurt();hurtPlayer(u.cost||8,b.position);bump.addScaledVector(u.v.clone().normalize(),5);burst(b.position,0xff4d4d,10,60,1.2);refreshUI();u.life=0;
     }
     if(u.life<=0){scene.remove(b);mbolts.splice(n,1)}
   }
@@ -1589,7 +1692,7 @@ function shipStatus(s){
     case'idle':return s.pi!=null&&s.post.sys.planets[s.pi]?'waiting for drills on '+s.post.sys.planets[s.pi].name:'waiting for drills to fill';
     case'toDrill':return 'flying to '+s.tgt.pl.name;
     case'landed':return 'loading at '+s.tgt.pl.name+' ('+Math.ceil(s.wait)+'s)';
-    case'toPost':return 'hauling to '+post;
+    case'toPost':return s.bayB?(s.bayI<0?'in line at '+post+' ('+lineAhead(s)+' ahead)':'docking at '+post):'hauling to '+post;
     default:return 'selling at '+post+' ('+Math.ceil(s.wait)+'s)';
   }
 }
@@ -1599,8 +1702,9 @@ function updateFleet(dt){
   for(const s of fleet){
     let skipPush=false;
     if(s.state==='dock'||s.state==='idle'){
-      stationPos(s.post.sys,s.post.k,fa);s.p.copy(fa).add(s.dockOff);s.speed=0;
+      if(!bayExit(s,dt))parkStep(s,s.post,dt,300);
       s.wait-=dt;if(s.wait<=0)fleetJob(s);
+    }else if(s.state==='toDrill'&&bayExit(s,dt)){ // backing out of the post first
     }else if(s.state==='toDrill'){
       const T=s.tgt;siteFor(T.pl,T.d,T.sys,fa,fn);
       const d=s.p.distanceTo(fa),aim=d>260?fb.copy(fa).addScaledVector(fn,120):fa,dd=s.p.distanceTo(aim);
@@ -1612,12 +1716,10 @@ function updateFleet(dt){
       fb.crossVectors(fdir,fn);s.q.setFromRotationMatrix(tmpM.makeBasis(fb,fn,fdir.clone().negate()));
       s.wait-=dt;if(s.wait<=0)fleetLoad(s);
     }else if(s.state==='toPost'){
-      stationPos(s.post.sys,s.post.k,fa);const d=s.p.distanceTo(fa);
-      shipFly(s,fa,dt,Math.min(360,d*.5+25),0);
-      if(d<60){s.state='trade';s.wait=SHIP_WAIT;s.speed=0;s.dockOff.set(rnd(-1,1),rnd(-.3,.3),rnd(-1,1)).normalize().multiplyScalar(45)}
-    }else{ // trade: ride along with the moving post, then sell
-      stationPos(s.post.sys,s.post.k,fa);s.p.copy(fa).add(s.dockOff);s.speed=0;
-      s.wait-=dt;if(s.wait<=0)fleetSell(s);
+      if(bayApproach(s,'f',s.post,dt,360)){s.state='trade';s.wait=SHIP_WAIT;s.speed=0}
+    }else{ // trade: unload in its bay inside the post, then sell and back out
+      bayHold(s,s.post);skipPush=true;
+      s.wait-=dt;if(s.wait<=0){const post=s.post;bayLeave(s,post);fleetSell(s)}
     }
     const dpl=s.p.distanceTo(pos);
     if(dpl<6000&&!s.mesh){s.mesh=buildFreighterMesh(s);s.mesh.scale.setScalar(.55)}else if(dpl>8000&&s.mesh)freeMerchantMesh(s);
@@ -1640,7 +1742,7 @@ function buyShip(k){
   const c=shipCost(k),si=curSt.sys.stObjs.indexOf(curSt);if(credits<c||si<0)return;
   credits-=c;sfx.buy();
   const s={name:MATS[k].n+' Freighter '+roman(shipCount(k)+1),k,pi:sp.pi,col:MATS[k].c,p:new V3(),q:new Q(),speed:0,state:'dock',wait:3,post:{sys:curSt.sys,k:si},tgt:null,cargo:MATS.map(()=>0),earned:0,
-    dockOff:new V3(rnd(-1,1),rnd(-.3,.3),rnd(-1,1)).normalize().multiplyScalar(45),mesh:null,el:null,mk:mkMarker(MATS[k].c,true,'mk2')};
+    dockOff:parkOff(),mesh:null,el:null,mk:mkMarker(MATS[k].c,true,'mk2')};
   stationPos(s.post.sys,si,s.p);s.p.add(s.dockOff);fleet.push(s);fleetBought(s,'f');
   fleetToast(s.name+' bought \u00b7 it hauls from your drills on '+sp.p.name);refreshUI();
 }
@@ -1683,7 +1785,7 @@ function haulStatus(h){
     case'retreat':return 'damaged \u00b7 returning to '+stDef(h.home).name;
     case'repair':return 'awaiting repair at '+stDef(h.home).name+' \u00b7 '+repairCost(h)+' cr';
     case'load':return 'loading at '+stDef(h.home).name+' ('+Math.ceil(h.wait)+'s)';
-    case'out':return 'hauling to '+stDef(h.dest).name;
+    case'out':return h.bayB?(h.bayI<0?'in line at '+stDef(h.dest).name+' ('+lineAhead(h)+' ahead)':'docking at '+stDef(h.dest).name):'hauling to '+stDef(h.dest).name;
     case'sell':return 'selling at '+stDef(h.dest).name+' ('+Math.ceil(h.wait)+'s)';
     default:return 'returning to '+stDef(h.home).name;
   }
@@ -1691,27 +1793,26 @@ function haulStatus(h){
 function updateHaulers(dt){
   for(const h of haulers){
     if(h.state==='load'){
-      stationPos(h.home.sys,h.home.k,fa);h.p.copy(fa).add(h.dockOff);h.speed=0;h.hp=Math.min(1,h.hp+dt*HULL_FIX);
+      parkStep(h,h.home,dt,300);h.hp=Math.min(1,h.hp+dt*HULL_FIX);
       h.wait-=dt;
       if(h.wait<=0){
         const ds=nearestSys(h.home.sys);
         if(ds&&haulerLoad(h)){h.dest=bestPost(ds,h.cargo);h.state='out';h.raid=Math.random()<PIR_CHANCE}else h.wait=5; // nothing to carry yet (or nowhere to go): check again soon
       }
     }else if(h.state==='retreat'){ // badly damaged: home for repairs
-      stationPos(h.home.sys,h.home.k,fa);const d=h.p.distanceTo(fa);shipFly(h,fa,dt,Math.min(420,d*.5+25),0);
-      if(d<70)shipDocked(h);
+      if(!bayExit(h,dt)&&parkStep(h,h.home,dt,420)<10)shipDocked(h);
     }else if(h.state==='repair'){
-      stationPos(h.home.sys,h.home.k,fa);h.p.copy(fa).add(h.dockOff);h.speed=0;
+      parkStep(h,h.home,dt,300);
     }else if(h.state==='out'||h.state==='back'){
       if(h.hp<HULL_RET){shipRetreat(h);continue}
       if(h.raid&&inDeepSpace(h)){h.raid=false;spawnPirates(h)} // jumped by pirates between the systems
-      const tgt=h.state==='out'?h.dest:h.home;
-      stationPos(tgt.sys,tgt.k,fa);const d=h.p.distanceTo(fa);
-      shipFly(h,fa,dt,Math.min(h.hitT>time-3?200:520,d*.5+25),0); // under fire its engines take hits: it slows right down
-      if(d<70){h.dockOff.set(rnd(-1,1),rnd(-.3,.3),rnd(-1,1)).normalize().multiplyScalar(70);h.speed=0;h.state=h.state==='out'?'sell':'load';h.wait=HAUL_WAIT}
-    }else{ // selling at the far post
-      stationPos(h.dest.sys,h.dest.k,fa);h.p.copy(fa).add(h.dockOff);h.speed=0;
-      h.hp=Math.min(1,h.hp+dt*HULL_FIX);h.wait-=dt;if(h.wait<=0){haulerSell(h);h.state='back';h.raid=Math.random()<PIR_CHANCE}
+      const vmax=h.hitT>time-3?200:520; // under fire its engines take hits: it slows right down
+      if(bayExit(h,dt)){}
+      else if(h.state==='out'){if(bayApproach(h,'h',h.dest,dt,vmax)){h.speed=0;h.state='sell';h.wait=HAUL_WAIT}}
+      else if(parkStep(h,h.home,dt,vmax)<10){h.speed=0;h.state='load';h.wait=HAUL_WAIT}
+    }else{ // selling in the hauler bay of the far post, then backing out
+      bayHold(h,h.dest);
+      h.hp=Math.min(1,h.hp+dt*HULL_FIX);h.wait-=dt;if(h.wait<=0){haulerSell(h);bayLeave(h,h.dest);h.state='back';h.raid=Math.random()<PIR_CHANCE}
     }
     if(Math.random()<dt/15)shipHpSave(h);
     const dpl=h.p.distanceTo(pos);
@@ -1734,7 +1835,7 @@ function buyHauler(k){
   const c=haulCost(k),si=curSt.sys.stObjs.indexOf(curSt);if(credits<c||si<0)return;
   credits-=c;sfx.buy();
   const h={name:MATS[k].n+' Hauler '+roman(haulCount(k)+1),k,col:MATS[k].c,home:{sys:curSt.sys,k:si},dest:null,p:new V3(),q:new Q(),speed:0,state:'load',wait:3,cargo:MATS.map(()=>0),earned:0,trips:0,hp:1,cost:c,
-    dockOff:new V3(rnd(-1,1),rnd(-.3,.3),rnd(-1,1)).normalize().multiplyScalar(70),mesh:null,el:null,mk:mkMarker(MATS[k].c,true,'mk2')};
+    dockOff:parkOff(),mesh:null,el:null,mk:mkMarker(MATS[k].c,true,'mk2')};
   stationPos(curSt.sys,si,h.p);h.p.add(h.dockOff);haulers.push(h);fleetBought(h,'h');
   fleetToast(h.name+' bought \u00b7 it will work out of '+curSt.name);refreshUI();
 }
@@ -1761,13 +1862,13 @@ function shipHpSave(s,force){ // online, the database keeps the hull of each shi
   s.hpSaved=s.hp;stCall('shiphpset',[s.fid,+s.hp.toFixed(3),s.state==='repair'||s.state==='retreat']).catch(()=>{});
 }
 function shipRetreat(s){ // too damaged: head home for repairs
-  const home=s.home;s.state='retreat';s.tgt=null;
+  const home=s.home;s.state='retreat';s.tgt=null;bayFree(s); // gives up its bay or its place in line
   if(s.cargo){const tot=s.cargo.reduce((a,b)=>a+b,0);if(tot>0){const lost=Math.ceil(tot*.25);s.cargo[s.k]=Math.max(0,s.cargo[s.k]-lost);fleetToast(s.name+' is badly damaged \u00b7 pirates took '+lost+' ore \u00b7 returning to '+stDef(home).name)}else fleetToast(s.name+' is badly damaged \u00b7 returning to '+stDef(home).name)}
   else fleetToast(s.name+' is badly damaged \u00b7 returning to '+stDef(home).name);
   shipHpSave(s,true);
 }
 function shipDocked(s){ // reached home while retreating
-  s.state='repair';s.speed=0;s.dockOff.set(rnd(-1,1),rnd(-.3,.3),rnd(-1,1)).normalize().multiplyScalar(s.fighter?55:70);
+  s.state='repair';s.speed=0;
   fleetToast(s.name+' is docked at '+stDef(s.home).name+' \u00b7 repair it in the Repairs tab of any trade post for '+repairCost(s)+' cr');shipHpSave(s,true);
 }
 const repairList=()=>haulers.concat(fighters).filter(broken); // ships waiting for repairs, or on their way back for one
@@ -1924,10 +2025,9 @@ function updateFighters(dt){
   for(const f of fighters){
     if(f.state==='escort'&&f.hp<HULL_RET)shipRetreat(f);
     if(f.state==='retreat'){
-      stationPos(f.home.sys,f.home.k,fa);const d=f.p.distanceTo(fa);shipFly(f,fa,dt,Math.min(650,d*.5+25),0);
-      if(d<60)shipDocked(f);
+      if(parkStep(f,f.home,dt,650)<10)shipDocked(f);
     }else if(f.state==='repair'||!f.esc){
-      stationPos(f.home.sys,f.home.k,fa);f.p.copy(fa).add(f.dockOff);f.speed=0;if(f.state!=='repair')f.hp=Math.min(1,f.hp+dt*HULL_FIX);
+      parkStep(f,f.home,dt,650);if(f.state!=='repair')f.hp=Math.min(1,f.hp+dt*HULL_FIX);
     }else{
       const h=f.esc,fly=['out','back','retreat'].includes(h.state);
       if(f.tgt&&(f.tgt.hp<=0||!pirates.includes(f.tgt)||f.tgt.leave>0||f.tgt.p.distanceTo(h.p)>1600))f.tgt=null; // never chases one that is running off
@@ -1971,7 +2071,7 @@ function buildFighterMesh(s){ // escort fighter: slim fuselage and canopy, swept
 }
 function makeFighter(k,sys,si,extra){
   const f=Object.assign({fighter:true,agile:3,name:MATS[k].n+' Fighter '+roman(fightCount(k)+1),k,col:MATS[k].c,home:{sys,k:si},p:new V3(),q:new Q(),speed:0,hp:1,state:'escort',esc:null,tgt:null,cost:fightCost(k),earned:0,
-    dockOff:new V3(rnd(-1,1),rnd(-.3,.3),rnd(-1,1)).normalize().multiplyScalar(55),mesh:null,el:null,mk:mkMarker(MATS[k].c,true,'mk2')},extra||{});
+    dockOff:parkOff(),mesh:null,el:null,mk:mkMarker(MATS[k].c,true,'mk2')},extra||{});
   stationPos(sys,si,f.p);f.p.add(f.dockOff);fighters.push(f);return f;
 }
 function buyFighter(k){
@@ -2125,7 +2225,7 @@ function buildBossMesh(b){ // pirate flagship: armoured wedge hull, command towe
 async function stBoss(){
   if(net.busy.boss||!stOn())return;net.busy.boss=true;
   try{
-    if(bossHitQ.size){const d=[...bossHitQ].map(([id,dmg])=>[id,Math.round(dmg*10)/10]);bossHitQ.clear();await stCall('bosshits',[JSON.stringify(d)]).catch(()=>{})}
+    if(bossHitQ.size){const d=[];for(const [id,dmg] of bossHitQ)for(let left=Math.round(dmg*10)/10;left>0&&d.length<10;left-=400)d.push([id,Math.min(400,Math.round(left*10)/10)]);bossHitQ.clear();await stCall('bosshits',[JSON.stringify(d)]).catch(()=>{})}
     const res=await stSql('SELECT * FROM boss');applyBosses(rowsOf(res[0]));
     for(const b of bosses)if(b.ctl&&!b.dead&&b.id!=null)stCall('bosssync',[b.id,bossSer(b)]).catch(()=>{});
   }catch(e){}finally{net.busy.boss=false}
@@ -2156,6 +2256,23 @@ function applyBosses(rows){
   for(const b of bosses.slice())if(b.id!=null&&!ids.has(b.id)){if(!b.dead&&b.p.distanceTo(pos)<20000)fleetToast(b.name+' slipped away');removeBoss(b)}
 }
 function buyLaser(k){if(laserOwned[k])return;const lk=laserLock(k);if(lk){tnote(MATS[k].n+' laser: place '+an(MATS[k-2].n)+' drill and buy '+an(MATS[k-2].n)+' freighter first');return}if(credits<laserCost(k))return;credits-=laserCost(k);laserOwned[k]=true;sfx.buy();refreshUI()}
+const GEAR={gun:{own:gunOwned,cost:gunCost,req:gunReq,title:'Gun upgrades',nm:' guns',stat:k=>'\u00d7'+GUN_DMG[k]+' damage \u00b7 '+Math.round(1/GUN_HEAT[k]/HEAT_SHOT)+' shots to overheat',
+    help:'Each tier hits harder and runs cooler, so it takes longer to overheat, and its bullets glow in that ore\u2019s colour. Tiers unlock in order.'},
+  rocket:{own:rocketOwned,cost:rocketCost,req:rocketReq,title:'Rocket launchers',nm:' rockets',stat:k=>RK_DMG[k]+' damage \u00b7 reload '+RK_RELOAD[k]+'s',
+    help:'Rockets home in on pirates, bosses and bots ahead of you. Fire them with the laser button ('+lbl('laser')+') while the combat view (HUD view 1: hull, shield, guns) is up. A rocket tier needs the gun of the same ore.'}};
+function buyGear(kind,k){
+  const G=GEAR[kind];if(G.own[k])return;const lk=G.req(k);if(lk){tnote(MATS[k].n+G.nm+': '+lk.toLowerCase());return}
+  if(credits<G.cost(k))return;credits-=G.cost(k);G.own[k]=true;sfx.buy();refreshUI();
+  if(kind==='rocket'&&topRocket()===k)note(MATS[k].n+' rockets fitted \u00b7 '+lbl('laser')+' fires them in the combat view');
+}
+function renderGearShop(kind){
+  const G=GEAR[kind];let h='<h2>'+curSt.name+' \u00b7 '+G.title+'</h2>';
+  MATS.forEach((m,k)=>{const lk=!G.own[k]&&G.req(k);
+    h+='<div class="row'+(k===selK?' sel':'')+'"><i style="background:'+hexc(m.c)+'"></i><span style="width:120px">'+m.n+G.nm+'</span><em style="flex:1;font-style:normal;color:var(--dim);font-size:12.5px">'+G.stat(k)+'</em><b style="width:auto;min-width:90px;text-align:right'+(lk?';color:var(--dim);font-size:13px':'')+'">'+(G.own[k]?'Owned':lk||G.cost(k)+' cr')+'</b></div>'});
+  h+='<div class="foot"><span>Credits <b>'+credits+'</b></span></div>';
+  h+='<div class="foot"><span>A / Space / X / Enter buy \u00b7 LB/RB or \u2190/\u2192 switch tab \u00b7 B / '+kn(B.trade.k)+' close<br>'+G.help+'</span></div>';
+  tradeEl.innerHTML=h;
+}
 function renderLaserShop(){
   let h='<h2>'+curSt.name+' \u00b7 Mining laser upgrades</h2>';
   MATS.forEach((m,k)=>{
@@ -2341,11 +2458,39 @@ let dying=0,deathPull=0,reFade=0,fball=null,shock=null,deathPos=new V3(),deathSu
 // SHIELD_WAIT seconds after the last one. The hull mends inside a trade post's rings. An empty hull destroys the ship. ----
 let hullP=1,shieldP=1,shieldT=0,gunHeat=0,gunLock=false,gunCoolT=0;
 const SHIELD_WAIT=4,SHIELD_REGEN=.12,HULL_MEND=.08,HEAT_SHOT=.03,HEAT_COOL=.4,HEAT_OK=.25;
-function hurtPlayer(dmg){
+// ---- shield: an invisible shell around the ship that lights up only where a shot lands (seen from the cockpit too) ----
+const SHIELD_SC=new V3(5.2,2.6,5.2),shieldHits=[0,1,2,3].map(()=>new THREE.Vector4(0,0,-1,9));
+const shieldMesh=new THREE.Mesh(new THREE.SphereGeometry(1,48,24),new THREE.ShaderMaterial({
+  uniforms:{hits:{value:shieldHits},col:{value:new THREE.Color(0x5cc8ff)}},transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,
+  vertexShader:'varying vec3 vD;void main(){vD=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader:`uniform vec4 hits[4];uniform vec3 col;varying vec3 vD;
+void main(){
+  vec3 n=normalize(vD);float a=0.;
+  float hx=max(max(abs(sin(dot(n,vec3(1.,0.,0.))*58.)),abs(sin(dot(n,vec3(.5,.0,.866))*58.))),abs(sin(dot(n,vec3(-.5,0.,.866))*58.)));
+  float grid=.55+.45*smoothstep(.93,1.,hx); // a faint hex-like weave
+  for(int i=0;i<4;i++){
+    vec4 h=hits[i];if(h.w>=1.)continue;
+    float d=dot(n,h.xyz),ang=acos(clamp(d,-1.,1.));
+    float spot=smoothstep(.62,1.,d)*(1.-h.w);
+    float ring=exp(-pow((ang-h.w*1.1)*7.,2.))*(1.-h.w)*.8;
+    a+=(spot*1.1+ring)*grid;
+  }
+  gl_FragColor=vec4(col*a,clamp(a,0.,1.));
+}`}));
+shieldMesh.scale.copy(SHIELD_SC);shieldMesh.renderOrder=5;shieldMesh.visible=false;disc.add(shieldMesh);
+function shieldFlash(from){ // light the shell where the shot came in
+  const d=from.clone().sub(pos).applyQuaternion(q.clone().invert()).divide(SHIELD_SC).normalize();
+  let k=0;for(let i=1;i<4;i++)if(shieldHits[i].w>shieldHits[k].w)k=i; // reuse the oldest flash
+  shieldHits[k].set(d.x,d.y,d.z,0);shieldMesh.visible=true;
+}
+function shieldFx(dt){let any=false;for(const h of shieldHits){if(h.w<1){h.w=Math.min(1,h.w+dt/.65);any=true}}shieldMesh.visible=any}
+function hurtPlayer(dmg,from){
   if(dying>0)return;shieldT=SHIELD_WAIT;
   const sh=Math.min(shieldP*100,dmg);shieldP-=sh/100;hullP-=(dmg-sh)/100;
+  if(sh>0&&from)shieldFlash(from);
   if(hullP<=0){hullP=0;startDeath('')}
 }
+const rkReady=()=>{const k=topRocket();return k<0?0:clamp(1-rocketCd/RK_RELOAD[k],0,1)};
 function vitalsStep(dt,firing){
   shieldT-=dt;if(shieldT<=0)shieldP=Math.min(1,shieldP+dt*SHIELD_REGEN);
   if(carrySt||(tradeOpen&&!curSt.merchant))hullP=Math.min(1,hullP+dt*HULL_MEND);
@@ -2355,7 +2500,8 @@ function vitalsStep(dt,firing){
   vitT-=dt;if(vitT>0)return;vitT=.1;
   const bar=(lb,v,col,txt)=>lb+' <b style="color:#e6f3ff;float:right">'+txt+'</b><div class="vb"><i style="width:'+Math.round(v*100)+'%;background:'+col+'"></i></div>';
   vitEl.innerHTML=bar('HULL',hullP,hullP<.3?'#ff5a5a':'#6dffb0',Math.round(hullP*100)+'%')+bar('SHIELD',shieldP,'#5cc8ff',Math.round(shieldP*100)+'%')+
-    bar(gunLock?'<b style="color:#ff7a3c">GUNS OVERHEATED</b>':'GUN HEAT',gunHeat,gunLock?'#ff5a3c':gunHeat>.7?'#ffb347':'#ffd36a',Math.round(gunHeat*100)+'%');
+    bar(gunLock?'<b style="color:#ff7a3c">GUNS OVERHEATED</b>':'GUN HEAT \u00b7 '+MATS[topGun()].n.toUpperCase(),gunHeat,gunLock?'#ff5a3c':gunHeat>.7?'#ffb347':'#ffd36a',Math.round(gunHeat*100)+'%')+
+    (topRocket()<0?'':bar('ROCKETS \u00b7 '+MATS[topRocket()].n.toUpperCase()+' \u00b7 '+lbl('laser'),rkReady(),hexc(MATS[topRocket()].c),rocketCd>0?rocketCd.toFixed(1)+'s':'READY'));
 }
 const vitEl=document.createElement('div');vitEl.id='vit';vitEl.className='hud';{const dl=document.getElementById('dleft');dl.insertBefore(vitEl,dl.firstChild)}let vitT=0;
 const deathEl=document.createElement('div');deathEl.style.cssText='position:fixed;inset:0;pointer-events:none;z-index:40;opacity:0;background:#fff0cf';document.body.appendChild(deathEl);
@@ -2383,7 +2529,7 @@ function respawnPlayer(){
   const lost=Math.round(credits*DEATH_FEE);credits-=lost;inv.fill(0);
   let best=null,bd=1e9;for(const st of stations){const d=st.g.position.distanceTo(deathPos);if(d<bd){bd=d;best=st}}
   if(best){
-    pos.copy(best.g.position).add(new V3(40,20,150));
+    pos.copy(best.g.position).add(new V3(0,40,PARK_R+160));
     tmpM.lookAt(new V3(),best.g.position.clone().sub(pos).normalize(),UPV);q.setFromRotationMatrix(tmpM);camQ.copy(q);
   }
   for(let k=0;k<DN;k++){dpos[k*3]=pos.x+rnd(-DR,DR);dpos[k*3+1]=pos.y+rnd(-DR,DR);dpos[k*3+2]=pos.z+rnd(-DR,DR)}
@@ -2655,10 +2801,10 @@ function alDest(a,sys){ // a planet without an alien, in one of the four nearest
   return {sys:ds,pi:pis[Math.floor((a.r*977)%1*pis.length)]};
 }
 function playerLevel(){ // one level for each unlock: every laser upgrade, and every ore you run freighters and haulers of
-  let n=1;for(let k=0;k<MATS.length;k++){if(k&&laserOwned[k])n++;if(fleet.some(s=>s.k===k))n++;if(haulers.some(h=>h.k===k))n++}return n;
+  let n=1;for(let k=0;k<MATS.length;k++){if(k&&laserOwned[k])n++;if(k&&gunOwned[k])n++;if(rocketOwned[k])n++;if(fleet.some(s=>s.k===k))n++;if(haulers.some(h=>h.k===k))n++}return n;
 }
 function netWorth(){ // credits, plus what your cargo, drills, lasers and ships are worth
-  let w=credits;MATS.forEach((m,k)=>{w+=inv[k]*BASE[k]+drillInv[k]*drillCost(k);if(k&&laserOwned[k])w+=laserCost(k)});
+  let w=credits;MATS.forEach((m,k)=>{w+=inv[k]*BASE[k]+drillInv[k]*drillCost(k);if(k&&laserOwned[k])w+=laserCost(k);if(k&&gunOwned[k])w+=gunCost(k);if(rocketOwned[k])w+=rocketCost(k)});
   for(const sy of systems.values())if(sy)for(const p of sy.planets)for(const d of p.drills)if(mineDrill(d))w+=drillCost(d.k);
   for(const s of fleet)w+=BASE[s.k]*400;for(const s of haulers.concat(fighters))w+=s.cost||0;
   return Math.round(w);
@@ -2837,10 +2983,13 @@ function drawFpScreens(){
     if(L.foot)fpText(g,L.foot,28,446,21,'#8aa8c4');S.tex.needsUpdate=true}
   else if(hudMode===0){const S=fpScreens.cargo,g=S.g;fpPanel(g,480,480,'SHIP');
     const row=(y,lb,v,col,txt)=>{fpText(g,lb,28,y,26,'#8aa8c4');fpText(g,txt,452,y,30,'#e6f3ff','right',true);g.fillStyle='rgba(255,255,255,.1)';g.fillRect(28,y+26,424,18);g.fillStyle=col;g.fillRect(28,y+26,424*clamp(v,0,1),18)};
-    row(104,'HULL',hullP,hullP<.3?'#ff5a5a':'#6dffb0',Math.round(hullP*100)+'%');
-    row(200,'SHIELD',shieldP,'#5cc8ff',Math.round(shieldP*100)+'%');
-    row(296,gunLock?'GUNS OVERHEATED':'GUN HEAT',gunHeat,gunLock?'#ff5a3c':gunHeat>.7?'#ffb347':'#ffd36a',Math.round(gunHeat*100)+'%');
-    fpText(g,'CREDITS',28,430,24,'#8aa8c4');fpText(g,String(credits),452,430,34,'#5cf2ff','right',true);S.tex.needsUpdate=true}
+    const rk=topRocket();
+    row(92,'HULL',hullP,hullP<.3?'#ff5a5a':'#6dffb0',Math.round(hullP*100)+'%');
+    row(172,'SHIELD',shieldP,'#5cc8ff',Math.round(shieldP*100)+'%');
+    row(252,gunLock?'GUNS OVERHEATED':'GUNS \u00b7 '+MATS[topGun()].n.toUpperCase(),gunHeat,gunLock?'#ff5a3c':gunHeat>.7?'#ffb347':'#ffd36a',Math.round(gunHeat*100)+'%');
+    if(rk<0){fpText(g,'ROCKETS',28,332,26,'#8aa8c4');fpText(g,'none \u00b7 trade post',452,332,22,'#8aa8c4','right')}
+    else row(332,'ROCKETS \u00b7 '+MATS[rk].n.toUpperCase(),rkReady(),hexc(MATS[rk].c),rocketCd>0?rocketCd.toFixed(1)+'s':'READY');
+    fpText(g,'CREDITS',28,440,24,'#8aa8c4');fpText(g,String(credits),452,440,34,'#5cf2ff','right',true);S.tex.needsUpdate=true}
   else{const S=fpScreens.cargo,g=S.g;fpPanel(g,480,480,'CARGO');
     MATS.forEach((m,k)=>{const y=96+k*58;g.fillStyle=hexc(m.c);g.fillRect(28,y-12,22,22);fpText(g,m.n,62,y,26);
       g.fillStyle='rgba(255,255,255,.1)';g.fillRect(190,y-8,190,16);g.fillStyle=hexc(m.c);g.fillRect(190,y-8,190*Math.min(1,inv[k]/CAP),16);fpText(g,String(inv[k]),452,y,28,'#e6f3ff','right',true)});
@@ -3011,7 +3160,7 @@ async function stSignIn(raw,silent){
 }
 function restoreFromRow(r){
   try{credits=Number(r.credits)||0;const a=JSON.parse(r.inv),b=JSON.parse(r.drills);
-    for(let k=0;k<MATS.length;k++){inv[k]=Math.max(0,Math.floor(+a[k]||0));drillInv[k]=Math.max(0,Math.floor(+b[k]||0));laserOwned[k]=k===0||!!((r.lasers>>k)&1)}
+    for(let k=0;k<MATS.length;k++){inv[k]=Math.max(0,Math.floor(+a[k]||0));drillInv[k]=Math.max(0,Math.floor(+b[k]||0))}applyGearMask(r.lasers);
   }catch(e){}
   net.lastSaved=snapState();refreshUI();
   if(credits>0||cargo()>0||drillInv.some(n=>n>0))tutFinish(); // returning player: no tutorial
@@ -3019,7 +3168,8 @@ function restoreFromRow(r){
     teleportTo(new V3(r.px,r.py,r.pz),new Q(r.qx,r.qy,r.qz,r.qw).normalize(),true);
   }
 }
-const laserMask=()=>laserOwned.reduce((a,o,k)=>a|(o?1<<k:0),0);
+const laserMask=()=>MATS.reduce((a,m,k)=>a|(laserOwned[k]?1<<k:0)|(gunOwned[k]?1<<(8+k):0)|(rocketOwned[k]?1<<(16+k):0),0); // lasers, guns and rockets share one saved number
+function applyGearMask(m){m=m|0;for(let k=0;k<MATS.length;k++){laserOwned[k]=k===0||!!((m>>k)&1);gunOwned[k]=k===0||!!((m>>(8+k))&1);rocketOwned[k]=!!((m>>(16+k))&1)}}
 const snapState=()=>JSON.stringify([Math.round(credits),inv,drillInv,laserMask()]);
 function netSignOut(){ // keeps your saved key in this browser; reloading gives a clean game and the sign-in screen
   lsSet('discflyer.signedout','1');net.state='out';try{stCall('savestate',[Math.round(credits),JSON.stringify(inv),JSON.stringify(drillInv),laserMask()],true).catch(()=>{})}catch(e){}
@@ -3053,7 +3203,7 @@ function soloLoad(){ // back to an offline game: everything as you left it; dril
   if(oc!==C&&Array.isArray(S.p))S.p=S.p.map(x=>+x+Math.round(x/oc)*(C-oc));
   const away=Math.max(0,(Date.now()-(+S.at||Date.now()))/1000),num=(a,k)=>Math.max(0,Math.floor(+((a||[])[k])||0));
   credits=Math.max(0,Math.round(+S.credits||0));spheresMined=Math.max(0,+S.mined||0);
-  for(let k=0;k<MATS.length;k++){inv[k]=num(S.inv,k);drillInv[k]=num(S.drillInv,k);laserOwned[k]=k===0||!!(((S.lasers|0)>>k)&1)}
+  for(let k=0;k<MATS.length;k++){inv[k]=num(S.inv,k);drillInv[k]=num(S.drillInv,k)}applyGearMask(S.lasers);
   for(const d of S.drills||[]){
     const sy=sysByKey(d.s),pl=sy&&sy.planets[d.pl];if(!pl||!(d.k>=0&&d.k<MATS.length)||!Array.isArray(d.p)||!Array.isArray(d.q))continue;
     const o={k:d.k,pos:new V3().fromArray(d.p),quat:new Q().fromArray(d.q),t0:time-(+d.age||0)-away};pl.drills.push(o);if(pl.mesh)attachDrill(pl,o);
@@ -3278,7 +3428,7 @@ function merFromRow(r,d){
   const f=postRef(d.f)||anyPost(r.at)||anyPost(r.id.split('~')[0]);if(!f)return null;
   const h=hstr(r.id),col=MER_COLS[h%MER_COLS.length],name=MER_NAMES[(h>>>5)%MER_NAMES.length];
   const m={id:r.id,kills:r.kills,ctl:false,merchant:true,name,col,rad:26,hp:r.hp,dead:false,rt:0,from:f,to:null,state:'dock',wait:3,p:new V3(),q:new Q(),speed:0,
-    dockOff:new V3(0,0,55),stock:MATS.map(()=>0),alert:0,fireT:0,mesh:null,el:null,mk:mkMarker(col,true,'mkx')};
+    dockOff:new V3(0,0,PARK_R),stock:MATS.map(()=>0),alert:0,fireT:0,mesh:null,el:null,mk:mkMarker(col,true,'mkx')};
   m.g={position:m.p};merLoad(m,d);return m;
 }
 function merSer(m){return JSON.stringify({p:r3(m.p),q:r4(m.q),s:r1(m.speed||0),st:m.state,f:postKey(m.from),t:m.to?postKey(m.to):'',w:r1(m.wait||0),dko:r3(m.dockOff)})}
@@ -3326,7 +3476,7 @@ function botStart(sys,pi){ // a new miner near its planet, for the database to c
   return JSON.stringify({p:r3(at),q:[0,0,0,1],s:0,st:'roam',c:0,o:[0,0,0,0,0],w:0,dk:0,b:0});
 }
 function merStart(sys){ // a new convoy docked at one of this system's trade posts
-  const k=Math.floor(Math.random()*sys.stDefs.length),dko=new V3(rnd(-1,1),rnd(-.3,.3),rnd(-1,1)).normalize().multiplyScalar(55),p=stationPos(sys,k,new V3()).add(dko);
+  const k=Math.floor(Math.random()*sys.stDefs.length),dko=parkOff(),p=stationPos(sys,k,new V3()).add(dko);
   return [JSON.stringify({p:r3(p),q:r4(new Q().setFromEuler(new THREE.Euler(0,rnd(0,6.28),0))),s:0,st:'dock',f:sys.key+'#'+k,t:'',w:r1(rnd(4,10)),dko:r3(dko)}),JSON.stringify(genStock(sys.stDefs[k].mult)),sys.key];
 }
 function applyNpcs(rows,keys){
@@ -3374,7 +3524,7 @@ function stNpcSend(){
     net.busy.claim=true;stCall('npcclaim',[JSON.stringify(list)]).then(()=>{net.t.npc=0}).catch(()=>{}).finally(()=>{net.busy.claim=false});
   }
   if(npcHitQ.size&&!net.busy.hits){
-    const list=[...npcHitQ.entries()];npcHitQ.clear();
+    const list=[];for(const [id,dmg] of npcHitQ)for(let left=dmg;left>0&&list.length<50;left-=500)list.push([id,Math.min(500,left)]);npcHitQ.clear();
     net.busy.hits=true;stCall('npchits',[JSON.stringify(list)]).then(()=>{net.t.npc=0}).catch(()=>{}).finally(()=>{net.busy.hits=false});
   }
   if(net.busy.nsync)return;
@@ -3410,10 +3560,10 @@ function makeFleetShip(kind,k,sys,si,extra){ // a freighter ('f'), hauler ('h') 
   if(kind==='e'){const f=makeFighter(k,sys,si,extra);f.cost=Math.round(BASE[k]*1500*Math.pow(1.6,fightCount(k)-1));f.kind='e';return f}
   const s={name:'',kind,k,col:MATS[k].c,p:new V3(),q:new Q(),speed:0,state:kind==='f'?'dock':'load',wait:3,cargo:MATS.map(()=>0),earned:0,trips:0,mesh:null,el:null,mk:mkMarker(MATS[k].c,true,'mk2')};
   if(kind==='f'){
-    Object.assign(s,{name:MATS[k].n+' Freighter '+roman(shipCount(k)+1),post:{sys,k:si},tgt:null,dockOff:new V3(rnd(-1,1),rnd(-.3,.3),rnd(-1,1)).normalize().multiplyScalar(45)},extra);
+    Object.assign(s,{name:MATS[k].n+' Freighter '+roman(shipCount(k)+1),post:{sys,k:si},tgt:null,dockOff:parkOff()},extra);
     stationPos(sys,si,s.p);s.p.add(s.dockOff);fleet.push(s);
   }else{
-    Object.assign(s,{name:MATS[k].n+' Hauler '+roman(haulCount(k)+1),home:{sys,k:si},dest:null,hp:1,cost:haulCost(k),dockOff:new V3(rnd(-1,1),rnd(-.3,.3),rnd(-1,1)).normalize().multiplyScalar(70)},extra);
+    Object.assign(s,{name:MATS[k].n+' Hauler '+roman(haulCount(k)+1),home:{sys,k:si},dest:null,hp:1,cost:haulCost(k),dockOff:parkOff()},extra);
     stationPos(sys,si,s.p);s.p.add(s.dockOff);haulers.push(s);
   }
   return s;
@@ -3544,8 +3694,65 @@ if(lsGet('discflyer.st.token')&&lname.value&&!lsGet('discflyer.signedout'))setTi
 else setTimeout(()=>lname.focus(),50);
 netUI();
 
+// ---- rockets: fired from the combat view, they lock on to the enemy closest to your nose and chase it ----
+const rockets=[];let rocketCd=0,rkPuffT=0;
+const rkBodyGeo=new THREE.CylinderGeometry(.22,.26,2.2,10).rotateX(Math.PI/2),rkNoseGeo=new THREE.ConeGeometry(.22,.7,10).rotateX(-Math.PI/2).translate(0,0,-1.45);
+const rkFinGeo=new THREE.BoxGeometry(.06,.62,.5).translate(0,0,.85),rkFlameGeo=new THREE.ConeGeometry(.3,2.2,10).rotateX(-Math.PI/2).translate(0,0,2.2);
+const rkBodyMat=new THREE.MeshBasicMaterial({color:0xd5dce6}),rkFlameMat=new THREE.MeshBasicMaterial({color:0xffb347,transparent:true,opacity:.85,depthWrite:false,blending:THREE.AdditiveBlending});
+const rkNoseMat=MATS.map(m=>new THREE.MeshBasicMaterial({color:m.c})),rkFinMat=new THREE.MeshBasicMaterial({color:0x3a4553});
+function rocketTargets(){ // everything a rocket may chase: [object, position, radius, kind]
+  const l=[];
+  for(const pr of pirates)if(pr.mesh&&pr.hp>0)l.push([pr,pr.p,pr.rad,'pirate']);
+  for(const b of bosses)if(!b.dead&&b.mesh)l.push([b,b.p,b.rad,'boss']);
+  for(const b of bots)if(!b.dead)l.push([b,b.g.position,6,'bot']);
+  return l;
+}
+function rocketHitObj(t,kind,pt,dmg){
+  if(kind==='pirate')hitPirate(t,pt,true,dmg);else if(kind==='boss')hitBoss(t,pt,dmg);else if(kind==='bot')hitBot(t,pt,dmg);else if(kind==='merchant')hitMerchant(t,pt,dmg);
+}
+function fireRocket(muzzle,fwd){
+  const k=topRocket(),g=new THREE.Group();
+  g.add(new THREE.Mesh(rkBodyGeo,rkBodyMat),new THREE.Mesh(rkNoseGeo,rkNoseMat[k]));
+  for(let f=0;f<4;f++){const fin=new THREE.Mesh(rkFinGeo,rkFinMat);fin.rotation.z=f*Math.PI/2;g.add(fin)}
+  const fl=new THREE.Mesh(rkFlameGeo,rkFlameMat);g.add(fl);
+  let tgt=null,best=.86; // lock: the target most in line with your nose, within 2 km
+  for(const c of rocketTargets()){const rl=c[1].clone().sub(pos),L=rl.length();if(L>2000||L<5)continue;const d=rl.divideScalar(L).dot(fwd)-L/40000;if(d>best){best=d;tgt=c}}
+  g.position.copy(muzzle);g.quaternion.setFromUnitVectors(new V3(0,0,-1),fwd);
+  g.userData={k,dir:fwd.clone(),sp:Math.max(140,vel.dot(fwd)+90),life:5,tgt,fl};scene.add(g);rockets.push(g);
+  sfx.rocket();shake=Math.min(.6,shake+.12);
+}
+function rocketBoom(r,pt,big){
+  const k=r.userData.k;burst(pt,0xffffff,big?14:6,big?95:60,big?2.2:1.4);burst(pt,MATS[k].c,big?16:6,big?80:50,big?2:1.2);burst(pt,0xff8a3c,big?10:4,70,1.8);
+  sfx.boom(big?.7:.4,pt);if(pt.distanceTo(pos)<120)shake=Math.min(.8,shake+.3);
+}
+function rocketStep(dt,want,muzzle,fwd){
+  rocketCd-=dt;
+  if(want&&rocketCd<=0&&!(dying>0)){fireRocket(muzzle,fwd);rocketCd=RK_RELOAD[topRocket()]}
+  rkPuffT-=dt;const puff=rkPuffT<=0;if(puff)rkPuffT=.035;
+  for(let n=rockets.length-1;n>=0;n--){
+    const r=rockets[n],u=r.userData;u.life-=dt;
+    const T=u.tgt;if(T&&(T[0].dead||(T[3]==='pirate'&&!(T[0].hp>0))))u.tgt=null; // its target is gone: fly straight on
+    if(u.tgt){const want2=u.tgt[1].clone().sub(r.position).normalize();u.dir.lerp(want2,Math.min(1,dt*3.2)).normalize()}
+    u.sp=Math.min(430,u.sp+340*dt);sp0.copy(r.position);r.position.addScaledVector(u.dir,u.sp*dt);ssg.copy(r.position).sub(sp0);const sl=ssg.lengthSq();
+    r.quaternion.setFromUnitVectors(new V3(0,0,-1),u.dir);u.fl.scale.set(1,1,.8+Math.random()*.5);
+    if(puff)burst(r.position.clone().addScaledVector(u.dir,-1.8),0x8f98a6,1,6,.9);
+    const near=(p,rad)=>{ssw.copy(p).sub(sp0);const t=sl>0?clamp(ssw.dot(ssg)/sl,0,1):0;return ssw.addScaledVector(ssg,-t).length()<rad};
+    let hit=null;
+    for(const c of rocketTargets())if(near(c[1],c[2]+2)){hit=c;break}
+    if(!hit)for(const mm of merchants)if(!mm.dead&&mm.mesh&&near(mm.p,mm.rad+1)){hit=[mm,mm.p,mm.rad,'merchant'];break}
+    let rock=null;if(!hit)for(const c of spheres)if(near(c.position,c.scale.x*.5+1.5)){rock=c;break}
+    if(hit||rock||u.life<=0){
+      const dmg=RK_DMG[u.k];
+      if(hit)rocketHitObj(hit[0],hit[3],r.position,dmg);
+      else if(rock){const dd=dmg*.6;rockHit(rock,dd);rock.userData.hp-=dd;if(rock.userData.hp<=0)breakCube(rock,false)}
+      rocketBoom(r,r.position,!!(hit||rock));scene.remove(r);rockets.splice(n,1);
+    }
+  }
+}
 function update(dt,i){
   time+=dt;animateSuns();
+  // combat view with a rocket launcher: the laser button fires rockets instead of the mining laser
+  const rkMode=hudMode===0&&topRocket()>=0,rkWant=rkMode&&!!i.laser;if(rkMode&&i.laser)i=Object.assign({},i,{laser:false});
   updateWorld(dt);trackBodies(dt);deathStep(dt);
   // ride along with the trade post you float in: done before flight and camera, so the ship never lags its post by a frame
   if(carrySt&&!stations.includes(carrySt))carrySt=null;
@@ -3615,6 +3822,8 @@ function update(dt,i){
   }
   const muzzle=fpAimOn?aimO.clone().add(new V3(0,-.42,-1.5).applyQuaternion(q)):pos.clone().add(new V3(0,-.5,-2.6).applyQuaternion(q)); // cockpit: rises from just behind the dashboard
 
+  rocketStep(dt,rkWant,muzzle,fwd);
+
   // mining laser
   laserState=i.laser?(tgt&&laserOwned[tgt.userData.k]&&cargo()<CAP?2:1):0;
   if(i.laser){
@@ -3644,12 +3853,13 @@ function update(dt,i){
   if(nl!==tgtLine){tgtLine=nl;if(invOpen)renderInv()}
 
   // bullets (chip spheres, break small ones, no ore)
-  fireCd-=dt;vitalsStep(dt);
+  fireCd-=dt;vitalsStep(dt);shieldFx(dt);
   if(i.fire&&fireCd<=0&&gunLock){fireCd=.35;sfx.click()} // overheated: a dry click
   if(i.fire&&fireCd<=0&&!gunLock){
-    fireCd=.09;side=-side;sfx.shot();gunHeat=Math.min(1,gunHeat+HEAT_SHOT);gunCoolT=.35;
+    const gt=topGun();
+    fireCd=.09;side=-side;sfx.shot();gunHeat=Math.min(1,gunHeat+HEAT_SHOT*GUN_HEAT[gt]);gunCoolT=.35;
     if(gunHeat>=1){gunLock=true;note('Guns overheated \u00b7 cooling down');sfx.hurt()}
-    const m=new THREE.Mesh(bGeo,bMat);
+    const m=new THREE.Mesh(bGeo,bMatT[gt]);
     m.position.copy(pos).add(new V3(side*1.3,0,-2).applyQuaternion(q));
     // slight aim assist: if a bot is within ~10 degrees of where you're aiming (and within 700 units), bend the shot partway toward where it will be
     let aim=null,bestDot=.985;
@@ -3667,7 +3877,7 @@ function update(dt,i){
     }
     const sdir=aim?fwd.clone().lerp(aim,.65).normalize():fwd;
     if(aim)m.quaternion.setFromUnitVectors(new V3(0,0,-1),sdir);else m.quaternion.copy(q);
-    m.userData={v:sdir.clone().multiplyScalar(260).add(vel),life:1.8};m.add(new THREE.Mesh(bGlowGeo,bGlowMat));scene.add(m);bullets.push(m);
+    m.userData={v:sdir.clone().multiplyScalar(260).add(vel),life:1.8,dm:GUN_DMG[gt]};m.add(new THREE.Mesh(bGlowGeo,bGlowT[gt]));scene.add(m);bullets.push(m);
   }
   for(let n=bullets.length-1;n>=0;n--){
     const b=bullets[n],u=b.userData;sp0.copy(b.position);b.position.addScaledVector(u.v,dt);u.life-=dt;ssg.copy(b.position).sub(sp0);const sl=ssg.lengthSq();
@@ -3675,7 +3885,7 @@ function update(dt,i){
     for(const c of spheres){
       ssw.copy(c.position).sub(sp0);const st2=sl>0?clamp(ssw.dot(ssg)/sl,0,1):0;
       if(ssw.addScaledVector(ssg,-st2).length()<c.scale.x*.5+2){ // swept test so fast bullets can't skip small rocks
-        hit=true;rockHit(c,3);c.userData.hp-=3;
+        hit=true;rockHit(c,3*u.dm);c.userData.hp-=3*u.dm;
         if(c.userData.hp<=0)breakCube(c,false);else{sfx.rockHit();burst(b.position,0xffffff,7,55,1.3);burst(b.position,MATS[c.userData.k].c,5,45,1.1);shake=Math.min(.6,shake+.06)}
         break;
       }
@@ -3683,22 +3893,22 @@ function update(dt,i){
     if(!hit)for(const bt of bots){
       if(bt.dead)continue;
       ssw.copy(bt.g.position).sub(sp0);const t3=sl>0?clamp(ssw.dot(ssg)/sl,0,1):0;
-      if(ssw.addScaledVector(ssg,-t3).length()<6){hit=true;hitBot(bt,b.position);break}
+      if(ssw.addScaledVector(ssg,-t3).length()<6){hit=true;hitBot(bt,b.position,BOT_HIT*u.dm);break}
     }
     if(!hit)for(const mm of merchants){
       if(mm.dead||!mm.mesh)continue;
       ssw.copy(mm.p).sub(sp0);const t4=sl>0?clamp(ssw.dot(ssg)/sl,0,1):0;
-      if(ssw.addScaledVector(ssg,-t4).length()<mm.rad){hit=true;hitMerchant(mm,b.position);break}
+      if(ssw.addScaledVector(ssg,-t4).length()<mm.rad){hit=true;hitMerchant(mm,b.position,BOT_HIT*u.dm);break}
     }
     if(!hit)for(const pr of pirates){
       if(!pr.mesh)continue;
       ssw.copy(pr.p).sub(sp0);const t5=sl>0?clamp(ssw.dot(ssg)/sl,0,1):0;
-      if(ssw.addScaledVector(ssg,-t5).length()<pr.rad){hit=true;hitPirate(pr,b.position,true,BOT_HIT);break}
+      if(ssw.addScaledVector(ssg,-t5).length()<pr.rad){hit=true;hitPirate(pr,b.position,true,BOT_HIT*u.dm);break}
     }
     if(!hit)for(const bs of bosses){
       if(bs.dead||!bs.mesh)continue;
       ssw.copy(bs.p).sub(sp0);const t6=sl>0?clamp(ssw.dot(ssg)/sl,0,1):0;
-      if(ssw.addScaledVector(ssg,-t6).length()<bs.rad){hit=true;hitBoss(bs,b.position,BOT_HIT);break}
+      if(ssw.addScaledVector(ssg,-t6).length()<bs.rad){hit=true;hitBoss(bs,b.position,BOT_HIT*u.dm);break}
     }
     if(hit||u.life<=0){scene.remove(b);bullets.splice(n,1)}
   }
@@ -3712,7 +3922,6 @@ function update(dt,i){
   camera.updateMatrixWorld();dockSt=null;let dockD=1e9;
   const fly=Math.max(i.gas,i.boost,i.back,i.up,i.down)>.2;
   for(const st of stations){
-    st.g.rotation.y+=dt*.3;st.g.rotation.z+=dt*.15;
     const dist=st.g.position.distanceTo(pos);
     // inside the rings with no thrust: float along with the trade post (moved above) until the player flies again
     if(carrySt===st){if(fly||dist>26*ST_S)carrySt=null}
