@@ -357,7 +357,7 @@ function renderInv(){
     '<div class="row"><i style="background:#'+m.c.toString(16).padStart(6,'0')+'"></i><span>'+m.n+'</span><div class="bar"><div style="width:'+(inv[k]/mx*100)+'%;background:#'+m.c.toString(16).padStart(6,'0')+'"></div></div><b>'+inv[k]+'</b></div>').join('')+
     (tgtLine?'<div class="foot"><span>'+tgtLine+'</span></div>':'')+
     '<div class="foot"><span>Cargo <b'+(total>=CAP?' class="dn"':'')+'>'+total+' / '+CAP+'</b></span><span>Credits <b>'+credits+'</b></span><span>Deposits mined <b>'+spheresMined+'</b></span></div>'+
-    '<div class="foot"><span>Level <b>'+playerLevel()+'</b></span><span>Net worth <b>'+netWorth()+' cr</b></span><span>Alien rides <b>'+alState().done+'</b></span><span>Merchant jobs <b>'+mqState().done+'</b></span></div>'+
+    '<div class="foot"><span>Level <b>'+playerLevel()+'</b></span><span>Net worth <b>'+netWorth()+' cr</b></span><span>Alien rides <b>'+alState().done+'</b></span><span>Merchant jobs <b>'+mqState().done+'</b></span><span>Ships rescued <b>'+wrState().done+'</b></span></div>'+
     '<div class="foot"><span>Drills '+MATS.map((m,k)=>'<b style="color:'+hexc(m.c)+'">'+m.n+' '+drillInv[k]+'</b>').join(' \u00b7 ')+'</span></div>'+
     '<div class="foot"><span>Laser '+MATS.filter((m,k)=>laserOwned[k]).map(m=>'<b style="color:'+hexc(m.c)+'">'+m.n+'</b>').join(' \u00b7 ')+'</span></div>'+
     '<div class="foot"><span>Guns <b style="color:'+hexc(MATS[topGun()].c)+'">'+MATS[topGun()].n+'</b></span><span>Rockets '+(topRocket()<0?'<b style="color:var(--dim)">none</b>':'<b style="color:'+hexc(MATS[topRocket()].c)+'">'+MATS[topRocket()].n+'</b>')+'</span></div>'+
@@ -1107,6 +1107,7 @@ const INFO=()=>`<h3>Controls</h3><p>Change keys and buttons in Paused \u2192 Con
 <h3>Pirate bosses</h3><p>Now and then, while you cruise through the empty space between solar systems, a pirate flagship shows up ahead of you. Bosses never appear inside a system. Its marker shows from far away so friends can come and help. It stays near where it appeared and fires volleys at anyone close (each hit costs 20 credits). Bosses come in five ore tiers, tougher and richer the higher: the bounty runs from 3000 to 15000 credits. Online, everyone fights the same boss and the bounty is split equally between every pilot who hit it, even if you had to leave before it fell. A boss nobody beats leaves after 15 minutes.</p>
 <h3>Side quests: alien rides</h3><p>One alien waits somewhere on one planet of every solar system and wants a ride to a planet in a nearby system. Nothing points the way to it: you have to come across it while exploring planets. Land beside it and press <b>${lbl('trade')}</b> to take it aboard; you can carry one at a time. Its planet shows as a green ring on the star map and a marker on screen. Land anywhere on that planet to drop it off and get paid; it waves goodbye and is gone once you lift off. The fare grows with your level (one for each laser upgrade and each ore you run freighters and haulers of) and your net worth (credits plus the value of your cargo, drills, lasers and ships), and a little with the distance. A new alien turns up in a system a few minutes after you take its last one. Quests are your own: other players have their own aliens.</p>
 <h3>Side quests: merchant jobs</h3><p>Now and then a merchant ship waits beside a system's space station. Nothing points the way to it: you come across it. Pull up within about 170 m and its offer shows: press <b>${lbl('trade')}</b> to take the job. A green marker (and a green ring on the star map) leads you to a green asteroid in a nearby system. Any mining laser can cut it, but it takes about 50 seconds of steady cutting, far longer than a normal rock, and the green ore does not take up cargo space. Then the marker leads back to the merchant: fly alongside and you are paid on the spot, well above an alien ride and more as your level and net worth grow. You can work for one merchant at a time; the one you work for waits for you, and after the job it moves on.</p>
+<h3>Side quests: stranded ships</h3><p>Now and then, while you cruise between the solar systems, a big damaged ship sends out a distress call, and an orange marker shows where it drifts. Land on the small pad on its back (come in slow and level, as on a planet) and press <b>${lbl('trade')}</b> to take the job: its alien mechanic waits on a planet of a nearby system, and the marker leads you there. Land beside the mechanic to take them aboard, then land on the ship's pad again. The mechanic patches the warp drive, you are paid well (more than a merchant job, and more as your level and net worth grow), and the ship jumps away to warp, so clear the pad. If you fly far away before taking the job, someone else answers the call.</p>
 <h3>Escort fighters</h3><p>The Fighters tab sells escort fighters, one line per ore. A fighter guards a hauler of its own ore (iron fighters guard iron haulers), so you need that hauler first, and you can own one fighter per hauler. It flies beside its hauler, docks with it, and attacks pirates that come near, usually driving them off (you get half the bounty for any it shoots down). Pirates sometimes turn on the fighter instead.</p>
 <h3>Damage and repairs</h3><p>Pirate fire wears down a hauler's or fighter's hull. Light damage is patched up for free while it is docked. Below ${Math.round(HULL_RET*100)}% hull it breaks off, flies back to its space station and waits there. Repair it at any space station on the <b>Repairs</b> tab (after Fighters): pick the ship and press <b>A</b> / <b>Space</b> or <b>X</b> / <b>Enter</b>. A repair costs half of what you paid for that ship.</p>
 <h3>Saving</h3><p>Your progress is always saved. Online, the database keeps it. Offline, it is kept in this browser: choose <b>Play offline</b> to carry on where you stopped. Quitting from the pause menu saves first.</p>
@@ -2527,6 +2528,7 @@ function note(m){landNote=m;landToastT=2.8}
 function nearDrill(pl){for(const d of pl.drills)if(d.pos.distanceTo(landed.lp)<14)return d;return null}
 function landedMsg(){
   const pl=landed.mesh.userData.planet,lift=' \u00b7 '+lbl('gas')+' / '+lbl('up')+' to lift off';
+  if(landed.mesh.userData.wreck)return (wrMsg()||'Landed on '+landed.name)+lift;
   if(!pl)return 'Landed on '+landed.name+' (drills only go on planets)'+lift;
   const ah=alHint(pl);if(ah)return ah+lift;
   const d=nearDrill(pl),r=MATS[pl.res].n;
@@ -2534,6 +2536,7 @@ function landedMsg(){
 }
 function landInteract(){
   const pl=landed.mesh.userData.planet;
+  if(landed.mesh.userData.wreck){wrInteract();return}
   if(!pl){note('Drills can only be placed on planets');return}
   if(alienInteract(pl))return;
   const d=nearDrill(pl);
@@ -2625,7 +2628,7 @@ function landedStep(dt,i,r){
   }
 }
 function contactPass(dt,upv){
-  landHint='';
+  landHint='';wrContact(dt,upv);if(landed)return;
   eachBody((mesh,rad,name,noLand)=>{
     if(landed||dying>0)return;
     const ud=mesh.userData,bp=mesh.position,bv=ud.bv;
@@ -3209,6 +3212,170 @@ function updateMq(dt){
     const there=J.have?!!sy.mq:!!mqRock;
     marker(mqMk,wp,(J.have?'Green ore for '+J.name:'Green asteroid')+' \u00b7 '+(there?'':'system '+sy.name+' \u00b7 ')+fmt(d),d,1e9);
   }else mqMk.style.display='none';
+}
+// ---- Side quest three: stranded ships. Now and then, while you cruise between the systems, a big damaged ship sends out a
+// distress call. Land on the small pad on its back and press trade to hear the captain out: an alien mechanic waits on a
+// planet in the nearest system. Land beside the mechanic to take them aboard, land on the pad again to drop them off, and
+// after a few minutes' worth of sparks the ship pays you and jumps away to warp. One at a time, each player their own. ----
+const WR_TRY=25,WR_CHANCE=.2,WR_GAP=15*60*1000,WR_LOSE=25000,WR_FIX=8,WR_SC=4,WR_COL=0xffa040,WR_PAD=14;
+const WR_SHIPS=['Hesper','Long Haul','Brightwater','Marigold','Iron Psalm','Tessaly','Corvin Star','Wayfarer','Amberline','Patience'];
+let wrS=null,wrKey='',wrTryT=WR_TRY,wrG=null,wrPadB=null,wrMech=null,wrRun=null;
+const wrMk=mkMarker(WR_COL,true,'mka'),wrV=new V3(),wrV2=new V3(),wrQi=new Q();
+function wrState(){ // kept per player name (offline: 'solo')
+  const k='discflyer.wreck.'+(stOn()&&net.name?net.name:'solo');
+  if(k!==wrKey){
+    wrKey=k;wrS=null;wrFree();try{wrS=JSON.parse(lsGet(k)||'null')}catch(e){}
+    if(!wrS||typeof wrS!=='object')wrS={};wrS.done=+wrS.done||0;wrS.next=+wrS.next||0;
+    const w=wrS.w;if(w&&(typeof w!=='object'||!Array.isArray(w.p)||!w.p.every(Number.isFinite)||!w.mech||!sysByKey(w.mech.sys)))wrS.w=null;
+  }
+  return wrS;
+}
+function wrSave(){lsSet(wrKey,JSON.stringify(wrS))}
+function wrName(r){let nm='';for(let i=0,n=2+Math.floor(r()*2);i<n;i++)nm+=AL_SYL[Math.floor(r()*AL_SYL.length)];return nm[0].toUpperCase()+nm.slice(1)}
+function wrMechAt(p,r){ // the mechanic: on a planet of one of the two nearest systems
+  const cx=Math.round(p.x/C),cy=Math.round(p.y/C),cz=Math.round(p.z/C),cand=[];
+  for(let x=-1;x<=1;x++)for(let y=-1;y<=1;y++)for(let z=-1;z<=1;z++){const sy=sysByKey((cx+x)+','+(cy+y)+','+(cz+z));if(sy&&sy.planets.length)cand.push(sy)}
+  if(!cand.length)return null;
+  cand.sort((u,v)=>u.center.distanceTo(p)-v.center.distanceTo(p));
+  const sy=cand[Math.floor(r()*Math.min(2,cand.length))],dir=[r()*2-1,r()*2-1,r()*2-1];if(Math.hypot(...dir)<.2)dir[1]=1;
+  return {sys:sy.key,pi:Math.floor(r()*sy.planets.length),dir,name:wrName(r)};
+}
+const wrPay=w=>{const sy=sysByKey(w.mech.sys);return Math.round((2500+800*playerLevel()+netWorth()*.12)*clamp(2*sy.center.distanceTo(new V3(...w.p))/C,.8,1.8)/10)*10};
+function wrTry(dt){ // now and then, between the systems, a distress call ahead of you
+  wrTryT-=dt;if(wrTryT>0)return;wrTryT=WR_TRY;
+  const S=wrState();if(S.w||Date.now()<S.next||dying>0||landed||!deepSpaceAt(pos)||Math.random()>WR_CHANCE)return;
+  const at=pos.clone().addScaledVector(new V3(0,0,-1).applyQuaternion(q),2600).add(new V3(rnd(-500,500),rnd(-300,300),rnd(-500,500)));
+  if(!deepSpaceAt(at))return;
+  const seed=Math.floor(Math.random()*1e9),r=mulberry(seed),mech=wrMechAt(at,r);if(!mech)return;
+  S.w={id:seed,p:r3(at),yaw:+(r()*6.2832).toFixed(3),roll:+((r()*2-1)*.25).toFixed(3),name:'the '+WR_SHIPS[Math.floor(r()*WR_SHIPS.length)],captain:MQ_NAMES[Math.floor(r()*MQ_NAMES.length)],ph:'distress',mech,pay:0};wrSave();
+  fleetToast('Distress call: '+S.w.name+' is stranded between the systems \u00b7 '+fmt(at.distanceTo(pos))+' ahead \u00b7 land on its pad to help');
+}
+function wrBuild(w){ // a big trader, scorched and holed, lights failing, debris drifting round it, and a small landing pad on its back
+  const g=new THREE.Group(),M=shipMats(0x8a6a4a),h=merchantHull(M);M.hull.color.setHex(0x6d6a66);M.cm.emissiveIntensity=0;
+  h.scale.setScalar(WR_SC);g.add(h);
+  const burnt=new THREE.MeshStandardMaterial({color:0x121110,roughness:1,metalness:.1}),ember=new THREE.MeshBasicMaterial({color:0xff7a2a});
+  const metal=new THREE.MeshStandardMaterial({color:0xaab3bd,metalness:.7,roughness:.35}),padM=new THREE.MeshStandardMaterial({color:0x3a4250,metalness:.5,roughness:.6});
+  const padLamp=new THREE.MeshBasicMaterial({color:0x6dffb0}),hot=[];
+  const sph=new THREE.SphereGeometry(1,12,8),box=new THREE.BoxGeometry(1,1,1),cyl=new THREE.CylinderGeometry(1,1,1,16),tor=new THREE.TorusGeometry(1,.06,6,32);
+  const add=(geo,mat,sc,p,rot)=>{const o=new THREE.Mesh(geo,mat);o.scale.set(...sc);o.position.set(...p);if(rot)o.rotation.set(...rot);g.add(o);return o};
+  const r=mulberry(w.id+7);
+  for(let k=0;k<9;k++){ // scorch marks over the hull
+    const a=r()*6.28,z=(r()*2-1)*80;add(sph,burnt,[9+r()*9,9+r()*9,3],[Math.cos(a)*15.5,Math.sin(a)*13,z]).lookAt(new V3(0,0,z));
+  }
+  for(let k=0;k<3;k++){ // torn open: jagged plates round a glowing hole
+    const a=(k?r()*6.28:Math.PI*.15),z=-50+k*45+(r()*2-1)*10,c=new V3(Math.cos(a)*15,Math.sin(a)*13,z);
+    add(sph,ember,[4,4,1.5],c.toArray()).lookAt(new V3(0,0,z));
+    for(let j=0;j<6;j++)add(box,burnt,[2+r()*5,.6,3+r()*6],c.clone().add(new V3((r()*2-1)*5,(r()*2-1)*5,(r()*2-1)*5)).toArray(),[r()*3,r()*3,r()*3]);
+    hot.push(c);
+  }
+  const deb=[]; // debris drifting round the ship
+  for(let k=0;k<14;k++){const o=add(k%3?box:sph,k%2?burnt:M.hull,[1.5+r()*5,1+r()*3,2+r()*6],[(r()*2-1)*70,(r()*2-1)*45,(r()*2-1)*120],[r()*6,r()*6,r()*6]);o.userData.sp=[(r()*2-1)*.3,(r()*2-1)*.3];deb.push(o)}
+  // the landing pad: a deck on four struts over the aft hull, with green lamps round its rim
+  const bb=new THREE.Box3().setFromObject(h),py=Math.max(32,bb.max.y*.7+12),pz=38;
+  add(cyl,padM,[WR_PAD,1.2,WR_PAD],[0,py,pz]);add(cyl,metal,[WR_PAD+.6,.5,WR_PAD+.6],[0,py-.7,pz]);
+  const ringM=new THREE.MeshBasicMaterial({color:0xffd36a});add(tor,ringM,[6,6,6],[0,py+.62,pz],[Math.PI/2,0,0]);
+  for(const [sx,sz] of [[-1,-1],[1,-1],[-1,1],[1,1]])add(cyl,metal,[.8,py-12,.8],[sx*8,(py+12)/2,pz+sz*8]);
+  for(let k=0;k<8;k++){const a=k/8*6.2832;add(sph,padLamp,[.6,.6,.6],[Math.cos(a)*(WR_PAD-.8),py+.8,pz+Math.sin(a)*(WR_PAD-.8)])}
+  const beacon=add(sph,new THREE.MeshBasicMaterial({color:0xff3a2a}),[2.2,2.2,2.2],[0,bb.max.y+3,-30]); // the distress beacon blinks
+  const flame=new THREE.Mesh(new THREE.ConeGeometry(3,14,12),M.fm);flame.geometry.rotateX(Math.PI/2);flame.scale.set(WR_SC*1.4,WR_SC*1.4,.01);flame.position.z=24*WR_SC;flame.visible=false;g.add(flame);
+  g.position.set(...w.p);g.rotation.set(0,w.yaw,w.roll);scene.add(g);g.updateMatrixWorld(true);
+  const pb=new THREE.Object3D();pb.userData={bv:new V3(),wreck:true};pb.position.set(0,py+.6,pz).applyMatrix4(g.matrixWorld);pb.quaternion.copy(g.quaternion);scene.add(pb);
+  wrRun={g,M,mats:[burnt,ember,metal,padM,padLamp,ringM,beacon.material],beacon,geos:[sph,box,cyl,tor,flame.geometry],deb,hot,flame,sparkT:0,smokeT:0,fixT:0,warpT:0,warpV:0,len:[bb.min.z,bb.max.z],rad:Math.min(bb.max.y,15)+2};
+  wrG=g;wrPadB=pb;
+}
+function wrFree(){
+  if(wrG){scene.remove(wrG);wrRun.M.all.forEach(x=>x.dispose());wrRun.mats.forEach(x=>x.dispose());wrRun.geos.forEach(x=>x.dispose());wrG.traverse(n=>{if(n.geometry&&n.geometry.type==='CircleGeometry')n.geometry.dispose()})}
+  if(wrPadB){if(landed&&landed.mesh===wrPadB)landed=null;scene.remove(wrPadB)}
+  wrG=wrPadB=wrRun=null;wrFreeMech();
+}
+function wrFreeMech(){if(wrMech){alFree(wrMech);wrMech=null}}
+function wrMechMesh(){ // an alien in an orange work suit, with a toolbox
+  const m=alienMesh(WR_COL),tb=new THREE.Mesh(new THREE.BoxGeometry(1.5,1,.8),new THREE.MeshStandardMaterial({color:0xd8342a,metalness:.4,roughness:.5,fog:false}));
+  tb.position.set(1.9,.5,0);m.add(tb);return m;
+}
+function wrOnPad(){return landed&&wrPadB&&landed.mesh===wrPadB}
+function wrContact(dt,upv){ // the hull is solid, and the pad works like a planet's landing magnet
+  if(!wrRun||wrRun.warpT>0)return;
+  const g=wrRun.g;wrQi.copy(g.quaternion).invert();
+  const lp=wrV.copy(pos).sub(g.position).applyQuaternion(wrQi),zc=clamp(lp.z,wrRun.len[0]+wrRun.rad,wrRun.len[1]-wrRun.rad);
+  const dx=lp.x,dy=lp.y,dz=lp.z-zc,d=Math.hypot(dx,dy,dz),rr=wrRun.rad+HIT;
+  if(d<rr&&d>0){
+    const n=wrV2.set(dx,dy,dz).divideScalar(d).applyQuaternion(g.quaternion);pos.addScaledVector(n,rr-d);const vn=vel.dot(n);if(vn<0){vel.addScaledVector(n,-vn*1.3);if(-vn>8)sfx.bounce(-vn)}
+  }
+  const pb=wrPadB,pl=wrV.copy(pos).sub(pb.position).applyQuaternion(wrQi),flat=Math.hypot(pl.x,pl.z),pn=wrV2.set(0,1,0).applyQuaternion(pb.quaternion);
+  if(flat<WR_PAD+2&&pl.y>-1&&pl.y<MAGNET+10){
+    const tilt=upv.dot(pn),rs=vel.length();
+    if(pl.y<LAND_H&&pl.y>-1){pos.addScaledVector(pn,LAND_H-pl.y);const vn=vel.dot(pn);if(vn<0)vel.addScaledVector(pn,-vn)} // the deck is solid
+    if(noMag<=0&&tilt>.8&&rs<70&&flat<WR_PAD){
+      landHint='Landing magnet engaged';const gap=pl.y-LAND_H;
+      pos.addScaledVector(pn,-Math.min(Math.max(gap,0),(5+gap*2.2)*dt));vel.multiplyScalar(Math.exp(-dt*3));
+      qa.copy(q).premultiply(qr.setFromUnitVectors(upv,pn));q.slerp(qa,1-Math.exp(-dt*4));
+      if(gap<.25&&tilt>.93){
+        landed={mesh:pb,name:'the pad of '+wrState().w.name,armed:false,lp:new V3(),lq:new Q()};
+        qi.copy(pb.quaternion).invert();landed.lp.copy(pos).sub(pb.position).applyQuaternion(qi);landed.lq.copy(qi).multiply(q);
+        vel.set(0,0,0);bump.set(0,0,0);sfx.land();burst(pos,0xcfc8bd,10,25,.8);
+      }
+    }else if(tilt<.8&&flat<WR_PAD)landHint='Level the disc above the pad to land';
+  }
+}
+function wrMsg(){ // the prompt while you sit on the pad
+  const w=wrState().w;if(!w)return '';const sy=sysByKey(w.mech.sys),pl=sy.planets[w.mech.pi];
+  if(w.ph==='distress')return 'Captain '+w.captain+' of '+w.name+': our warp drive is wrecked. The mechanic '+w.mech.name+' is on '+pl.name+' (system '+sy.name+') \u00b7 '+lbl('trade')+': fetch them for '+wrPay(w)+' cr';
+  if(w.ph==='job')return 'Captain '+w.captain+': bring '+w.mech.name+' from '+pl.name+' (system '+sy.name+') \u00b7 land beside them to take them aboard';
+  if(w.ph==='fix')return w.mech.name+' is fixing the warp drive\u2026';
+  return '';
+}
+function wrInteract(){
+  const S=wrState(),w=S.w;if(!w)return;
+  if(w.ph==='distress'){w.pay=wrPay(w);w.ph='job';wrSave();const sy=sysByKey(w.mech.sys);fleetToast('Find '+w.mech.name+' on '+sy.planets[w.mech.pi].name+' (system '+sy.name+') and land beside them \u00b7 '+w.pay+' cr');refreshUI()}
+}
+function updateWrecks(dt){
+  wrTry(dt);
+  const S=wrState(),w=S.w;
+  if(!w){if(wrRun&&wrRun.warpT<=0)wrFree();if(!wrRun){wrMk.style.display='none';return}}
+  if(w&&!wrRun)wrBuild(w);
+  const R=wrRun,g=R.g,wp=g.position,dist=wp.distanceTo(pos);
+  if(w&&w.ph==='distress'&&dist>WR_LOSE){S.w=null;S.next=Date.now()+WR_GAP/3;wrSave();wrFree();wrMk.style.display='none';return} // left behind: someone else answers the call
+  for(const o of R.deb){o.rotation.x+=o.userData.sp[0]*dt;o.rotation.y+=o.userData.sp[1]*dt}
+  R.beacon.visible=!!w&&w.ph!=='fix'&&time%1.2<.45;
+  const broken=!w||w.ph!=='fix'?(R.warpT>0?0:1):clamp(1-R.fixT/WR_FIX,0,1);
+  for(const m of [R.M.glow,R.M.win,R.M.lamp])m.visible=broken<.5||Math.random()>.35*broken+(Math.sin(time*7+m.id)>.6?.5:0); // failing lights flicker
+  R.sparkT-=dt;if(R.sparkT<=0&&broken>0){R.sparkT=rnd(.15,.6);const c=R.hot[Math.floor(Math.random()*R.hot.length)].clone().applyMatrix4(g.matrixWorld);burst(c,Math.random()<.5?0xffb347:0xffffff,6,40,1.2)}
+  R.smokeT-=dt;if(R.smokeT<=0&&broken>0){R.smokeT=rnd(.5,1.1);const c=R.hot[Math.floor(Math.random()*R.hot.length)].clone().applyMatrix4(g.matrixWorld);burst(c,0x55504a,5,12,5)}
+  if(w&&w.ph==='job'){ // the mechanic waits on their planet
+    const sy=sysByKey(w.mech.sys),pl=sy.planets[w.mech.pi];
+    if(sy.loaded&&pl&&pl.mesh){
+      if(!wrMech||wrMech.parent!==pl.mesh){wrFreeMech();wrMech=wrMechMesh();alPlace(wrMech,pl,new V3(...w.mech.dir).normalize())}
+      const u=wrMech.userData.anim,t=time+u.ph;u.wave.rotation.z=.5+.55*Math.sin(t*6);u.ring.scale.setScalar(1+.15*Math.sin(t*3));
+      if(landed&&landed.mesh===pl.mesh&&wrMech.position.distanceTo(landed.lp)<45){ // landed beside them: aboard
+        wrMech.getWorldPosition(wrV);burst(wrV,WR_COL,16,30,.8);wrFreeMech();w.ph='aboard';wrSave();sfx.chime();
+        fleetToast(w.mech.name+' is aboard with their toolbox \u00b7 land on the pad of '+w.name+' to drop them off');refreshUI();
+      }
+    }else wrFreeMech();
+  }else wrFreeMech();
+  if(w&&w.ph==='aboard'&&wrOnPad()){w.ph='fix';wrSave();R.fixT=0;fleetToast(w.mech.name+' climbs down to the engine room \u00b7 repairs under way')}
+  if(w&&w.ph==='fix'){
+    R.fixT+=dt;if(Math.random()<dt*6){const c=R.hot[Math.floor(Math.random()*R.hot.length)].clone().applyMatrix4(g.matrixWorld);burst(c,0x9ad8ff,8,50,1)} // welding
+    if(R.fixT>=WR_FIX){
+      credits+=w.pay;S.done++;S.next=Date.now()+WR_GAP;S.w=null;wrSave();sfx.coin();refreshUI();
+      fleetToast('Captain '+w.captain+': warp drive is back! +'+w.pay+' cr \u00b7 clear the pad, we jump in 8 s \u00b7 ships rescued: '+S.done);
+      R.warpT=11;R.flame.visible=true;
+    }
+  }
+  if(R.warpT>0){ // spin up, ease forward, then the jump
+    R.warpT-=dt;const t=11-R.warpT;
+    if(t>8&&wrOnPad()){const n=wrV.set(0,1,0).applyQuaternion(wrPadB.quaternion);landed=null;vel.copy(n).multiplyScalar(25);noMag=1;sfx.liftoff()}
+    R.flame.scale.z=Math.min(1.5,t*.2);R.flame.material.opacity=.25+.4*Math.min(1,t/8);
+    if(t>8){R.warpV+=dt*(t>10?9000:200);const f=wrV.set(0,0,-1).applyQuaternion(g.quaternion);g.position.addScaledVector(f,R.warpV*dt);wrPadB.position.addScaledVector(f,R.warpV*dt);if(t>10)g.scale.z=1+(t-10)*30}
+    if(R.warpT<=0){burst(g.position,0xffffff,40,200,8);burst(g.position,0x9ad8ff,30,150,6);sfx.boom(2,g.position);wrFree();wrMk.style.display='none';return}
+  }
+  if(w){ // always shows the way: the ship, then the mechanic, then the ship again
+    let mp=wp,txt='Distress \u00b7 '+w.name;
+    if(w.ph==='job'){const sy=sysByKey(w.mech.sys);mp=wrMech?wrMech.getWorldPosition(wrV2):sy.center;txt='Mechanic '+w.mech.name+(wrMech?'':' \u00b7 '+sy.planets[w.mech.pi].name+' \u00b7 system '+sy.name)}
+    else if(w.ph==='aboard')txt='Take '+w.mech.name+' to '+w.name;
+    else if(w.ph==='fix')txt=w.name+' \u00b7 repairs';
+    const d=mp.distanceTo(pos);marker(wrMk,mp,txt+' \u00b7 '+fmt(d),d,1e9);
+  }else wrMk.style.display='none';
 }
 // ---- Fleet view list (your freighters and haulers in the system you are in, drills in your hold) and friends view list ----
 const fmtDur=ms=>{const m=Math.max(0,Math.floor(ms/60000));return m<60?m+' min':Math.floor(m/60)+' h '+(m%60)+' min'};
@@ -4343,7 +4510,7 @@ function loop(t){
     update(dt,fi);
   }
   if(inp.pressed&&inp.pressed.length&&(!AC||AC.state!=='running'))audioWake();
-  audioFrame(dt);tutFrame(dt);updateMap(dt);updateAliens(dt);updateMq(dt);updateSide(dt);
+  audioFrame(dt);tutFrame(dt);updateMap(dt);updateAliens(dt);updateMq(dt);updateWrecks(dt);updateSide(dt);
   pumpTex(4);
   if(fpOn())renderCockpit(dt);
   renderer.render(scene,camera);
