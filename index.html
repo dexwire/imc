@@ -53,7 +53,7 @@ body.hm2 #mcmp{display:none!important}
 .mk i{display:block;width:10px;height:10px;margin:0 auto 2px;transform:rotate(45deg)}
 #dock{left:50%;bottom:calc(250px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:none}
 .chip.full b{color:#ff7a7a}
-body:not(.hm1) .mk1,body:not(.hm2) .mk2,.mkx{display:none!important}
+body:not(.hm1) .mk1,body:not(.hm2) .mk2,body:not(.hm3) .mk3,.mkx{display:none!important}
 .bt:not(.btf),body:not(.hm2) .btf{display:none!important}
 #vit{left:12px;top:calc(52px + env(safe-area-inset-top,0px));width:200px;font-size:12px;letter-spacing:.04em;color:var(--dim);display:none}
 #vit .vb{height:7px;background:rgba(255,255,255,.12);border-radius:4px;margin:2px 0 7px;overflow:hidden}#vit .vb i{display:block;height:100%}
@@ -693,7 +693,7 @@ function loopLine(n,f,op,col){
   const l=new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(a),new THREE.LineBasicMaterial({color:col||0x9fc4ff,transparent:true,opacity:op,fog:false,depthWrite:false}));
   l.frustumCulled=false;return l;
 }
-function mkMarker(col,diamond,cls){ // cls: 'mk1' navigation view, 'mk2' fleet view, 'mka' always, 'mkx' never
+function mkMarker(col,diamond,cls){ // cls: 'mk1' navigation view, 'mk2' fleet view, 'mk3' friends view, 'mka' always, 'mkx' never
   const el=document.createElement('div');el.className='mk '+(cls||'mk1');el.style.color=hexc(col);
   el.innerHTML='<i style="background:'+hexc(col)+(diamond?'':';border-radius:50%')+'"></i><span></span>';document.body.appendChild(el);return el;
 }
@@ -2518,7 +2518,6 @@ function updateHud3(dt,i,fwd){
   if(hudMode===0||hudMode===2){
     for(const b of bots){if(b.dead)continue;const d=b.g.position.distanceTo(pos);if(d<cd){cd=d;best=b;kind='ship'}}
     for(const m of merchants.concat(pirates,bosses)){if(m.dead||!m.mesh)continue;const d=m.p.distanceTo(pos);if(d<cd){cd=d;best=m;kind='ship'}}
-    if(stOn())for(const r of net.remotes.values()){if(!r.has||!r.vis)continue;const d=r.g.position.distanceTo(pos);if(d<cd){cd=d;best=r;kind='pilot'}}
   }
   const bpos=b=>kind==='planet'?b.mesh.position:kind==='sun'?b.center:b.p||b.g.position,bcol=b=>kind==='sun'?b.sunC:b.col;
   if(best){dir2.copy(bpos(best)).sub(pos).normalize();cmpCon.position.copy(dir2);cmpCon.material.color.setHex(bcol(best));const bl=Math.sin(time*9);cmpCon.visible=bl>0;cmpCon.scale.setScalar(1+.3*bl);if(kind==='post'&&best===bs)cmpSt.visible=false}else cmpCon.visible=false;
@@ -3440,7 +3439,7 @@ function addRemote(n){
   const ring=new THREE.Mesh(new THREE.TorusGeometry(2.8,.08,6,48),new THREE.MeshBasicMaterial({color:col}));ring.rotation.x=Math.PI/2;ring.position.y=-.35;g.add(ring);
   g.visible=false;scene.add(g);
   const el=document.createElement('div');el.className='pt';el.style.color=hexc(col);document.body.appendChild(el);
-  net.remotes.set(n,{n,g,mdl,spin:mdl.getObjectByName('spin'),acc,ring,el,mk:mkMarker(col,true,'mk2'),col,tp:new V3(),tq:new Q(),vl:new V3(),has:false,vis:true,fire:false,fireT:0,sp:0});
+  net.remotes.set(n,{n,g,mdl,spin:mdl.getObjectByName('spin'),acc,ring,el,mk:mkMarker(col,true,'mk3'),col,tp:new V3(),tq:new Q(),vl:new V3(),has:false,vis:true,fire:false,fireT:0,sp:0});
   fleetToast(n+' is flying nearby');netUI();
 }
 function removeRemote(n,silent){
