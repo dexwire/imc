@@ -530,7 +530,7 @@ function shipFx(gg){ // the white core of the thrust sheet shimmers, the vents b
 }
 // ---- Procedural solar systems (seeded per grid cell, streamed in around the player) ----
 const BASE=[4,7,18,32,65];
-const C=20000,LOAD=10500,UNLOAD=12500; // grid spacing of solar systems (was 12000, then 15000: old offline saves are moved with their system)
+const C=30000,C_OLD=20000,LOAD=10500,UNLOAD=12500; // grid spacing of solar systems (was 12000, then 15000, then 20000: saved positions are moved with their system)
 const stations=[],spheres=[],systems=new Map(),loaded=[],merchants=[];
 // Lumpy, pitted rocks: a faceted icosphere pushed around by noise, with deep craters (dark inside, lighter rims) so they read like swiss cheese
 function makeRock(seed){
@@ -942,7 +942,7 @@ function disposeSystem(sys){
 // ---- Distant suns: every solar system out to FAR_R that isn't loaded shines as a star in its sun's colour, so the
 // neighbouring systems are always there on the sky. Nearer ones are bigger and brighter. They are drawn on a shell round
 // the camera (inside its far plane) in the right direction. ----
-const FAR_R=75000,FAR_N=4,FAR_MAX=500;
+const FAR_R=112000,FAR_N=4,FAR_MAX=500;
 const farTex=(()=>{const cv=document.createElement('canvas');cv.width=cv.height=64;const g=cv.getContext('2d'),gr=g.createRadialGradient(32,32,0,32,32,32);
   gr.addColorStop(0,'rgba(255,255,255,1)');gr.addColorStop(.12,'rgba(255,255,255,.9)');gr.addColorStop(.3,'rgba(255,255,255,.28)');gr.addColorStop(1,'rgba(255,255,255,0)');
   g.fillStyle=gr;g.fillRect(0,0,64,64);g.globalCompositeOperation='lighter';g.fillStyle='rgba(255,255,255,.35)';g.fillRect(31,6,2,52);g.fillRect(6,31,52,2); // a faint cross flare
@@ -961,7 +961,7 @@ function updateFarSuns(){
   const cam=camera.position,shell=camera.far*.6;for(const S of farSets)S.n=0;
   for(const sy of farList){
     if(sy.loaded)continue;const d=sy.center.distanceTo(cam);if(d>FAR_R)continue;
-    const S=farSets[d<32000?0:1];if(S.n>=FAR_MAX)continue;
+    const S=farSets[d<48000?0:1];if(S.n>=FAR_MAX)continue;
     farV.copy(sy.center).sub(cam).multiplyScalar(Math.min(1,shell/d)).add(cam).toArray(S.P,S.n*3);
     farC.setHex(sy.sunC).multiplyScalar(clamp(1.25-d/FAR_R,.3,1)).toArray(S.Cl,S.n*3);S.n++;
   }
@@ -2821,7 +2821,7 @@ function updateHud3(dt,i,fwd){
 const miniEls=[[document.getElementById('mcmp'),cmp],[document.getElementById('mcon'),con]];
 // ---- Star map (toggle with the map key): nearby solar systems as glowing dots around you, turned with your ship like the
 // compass (ahead is into the map). Press again to zoom out, a third time to close. Bosses show as red diamonds. ----
-const MAP_R=42000;let mapT=0,fpMapTxt='';
+const MAP_R=63000;let mapT=0,fpMapTxt='';
 const mapEl=document.getElementById('mmap'),mapd=document.getElementById('mapd'),mapt=document.getElementById('mapt');
 const map=miniScene(40,0,1.15,2.75),mapG=new THREE.Group();map.sc.add(mapG);
 const dotTex=(()=>{const cv=document.createElement('canvas');cv.width=cv.height=64;const g=cv.getContext('2d'),gr=g.createRadialGradient(32,32,0,32,32,32);
@@ -3265,6 +3265,14 @@ async function stSignIn(raw,silent){
     return false;
   }
 }
+function fromOldGrid(p){ // a world position from before the systems were spread out (C_OLD apart): if it sits in or near one of
+  // those old systems and not in a system now, move it along with its system. True when it moved
+  const o=[p.x,p.y,p.z].map(x=>Math.round(x/C_OLD));if(!o[0]&&!o[1]&&!o[2])return false; // the home system never moved
+  const sy=sysByKey(o.join(','));if(!sy)return false;
+  const sh=new V3(o[0],o[1],o[2]).multiplyScalar(C-C_OLD),dOld=p.distanceTo(sy.center.clone().sub(sh));if(dOld>sysCore(sy)+2500)return false;
+  const ny=sysByKey(Math.round(p.x/C)+','+Math.round(p.y/C)+','+Math.round(p.z/C));if(ny&&p.distanceTo(ny.center)<dOld)return false; // nearer a system where it is now
+  p.add(sh);return true;
+}
 function restoreFromRow(r){
   try{credits=Number(r.credits)||0;const a=JSON.parse(r.inv),b=JSON.parse(r.drills);
     for(let k=0;k<MATS.length;k++){inv[k]=Math.max(0,Math.floor(+a[k]||0));drillInv[k]=Math.max(0,Math.floor(+b[k]||0))}applyGearMask(r.lasers);
@@ -3272,7 +3280,7 @@ function restoreFromRow(r){
   net.lastSaved=snapState();refreshUI();
   if(credits>0||cargo()>0||drillInv.some(n=>n>0))tutFinish(); // returning player: no tutorial
   if(r.spawned&&[r.px,r.py,r.pz,r.qx,r.qy,r.qz,r.qw].every(Number.isFinite)){
-    teleportTo(new V3(r.px,r.py,r.pz),new Q(r.qx,r.qy,r.qz,r.qw).normalize(),true);
+    const at=new V3(r.px,r.py,r.pz);if(lsGet('discflyer.grid')!==String(C))fromOldGrid(at);lsSet('discflyer.grid',String(C));teleportTo(at,new Q(r.qx,r.qy,r.qz,r.qw).normalize(),true);
   }
 }
 const laserMask=()=>MATS.reduce((a,m,k)=>a|(laserOwned[k]?1<<k:0)|(gunOwned[k]?1<<(8+k):0)|(rocketOwned[k]?1<<(16+k):0),0); // lasers, guns and rockets share one saved number
@@ -3301,12 +3309,12 @@ function soloSave(){ // offline: credits, cargo, drills in hand and placed, lase
     for(const d of sy.stDefs)if(d.dep)dep[d.key]=d.dep;
   }
   const ship=s=>{const h=s.kind==='f'?s.post:s.home;return{kind:s.kind,k:s.k,s:h.sys.key,post:h.k,pi:s.pi,earned:s.earned||0,trips:s.trips||0,hp:s.hp==null?1:+s.hp.toFixed(3),broken:broken(s),cargo:s.cargo||null,cost:s.cost||0}};
-  lsSet(SOLO_KEY,JSON.stringify({v:3,at:Date.now(),credits:Math.round(credits),inv,drillInv,lasers:laserMask(),mined:spheresMined,p:pos.toArray(),q:q.toArray(),drills,ships:fleet.concat(haulers,fighters).map(ship),dep}));
+  lsSet(SOLO_KEY,JSON.stringify({v:4,at:Date.now(),credits:Math.round(credits),inv,drillInv,lasers:laserMask(),mined:spheresMined,p:pos.toArray(),q:q.toArray(),drills,ships:fleet.concat(haulers,fighters).map(ship),dep}));
 }
 function soloLoad(){ // back to an offline game: everything as you left it; drills kept producing while you were away
   let S=null;try{S=JSON.parse(lsGet(SOLO_KEY)||'null')}catch(e){}
-  if(!S||![1,2,3].includes(S.v))return false;
-  const oc=S.v===1?12000:S.v===2?15000:C; // saved before the systems were spread out: keep the same spot in your system
+  if(!S||![1,2,3,4].includes(S.v))return false;
+  const oc=S.v===1?12000:S.v===2?15000:S.v===3?C_OLD:C; // saved before the systems were spread out: keep the same spot in your system
   if(oc!==C&&Array.isArray(S.p))S.p=S.p.map(x=>+x+Math.round(x/oc)*(C-oc));
   const away=Math.max(0,(Date.now()-(+S.at||Date.now()))/1000),num=(a,k)=>Math.max(0,Math.floor(+((a||[])[k])||0));
   credits=Math.max(0,Math.round(+S.credits||0));spheresMined=Math.max(0,+S.mined||0);
@@ -3591,6 +3599,7 @@ function applyNpcs(rows,keys){
   for(const r of rows){
     if(typeof r.id!=='string')continue;seen.add(r.id);
     let d;try{d=JSON.parse(r.data)}catch(e){continue}if(!d)continue;
+    if(ok3(d.p)){const v=new V3().fromArray(d.p);if(fromOldGrid(v))d.p=v.toArray()} // written before the systems were spread out
     if(r.kind==='b')applyBotRow(r,d);else applyMerRow(r,d);
   }
   for(let i=merchants.length-1;i>=0;i--){const m=merchants[i];if(m.id&&!seen.has(m.id)&&!m.ctl){if(tradeOpen&&curSt===m)closeTrade();freeMerchantMesh(m);m.mk.remove();merchants.splice(i,1)}} // flew out of sight
