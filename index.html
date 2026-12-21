@@ -442,7 +442,7 @@ function renderStockpile(){
 function openTrade(){
   if(!dockSt||tradeOpen)return;tmsg='';
   if(invOpen)setHud(0);
-  tradeOpen=true;curSt=dockSt;selK=0;sellT=.4;tradeTab=0;sfx.open();
+  tradeOpen=true;curSt=dockSt;stDiscover(curSt);selK=0;sellT=.4;tradeTab=0;sfx.open();
   tradeEl.style.display='block';beam.visible=false;tgtEl.style.display='none';dockEl.style.display='none';renderTrade();
 }
 function closeTrade(){if(tradeOpen)sfx.close();tradeOpen=false;tradeEl.style.display='none'}
@@ -894,6 +894,7 @@ const plCol=p=>plKnown(p)?MATS[p.res].c:UNK_C;
 function learnPlanet(p){
   if(!p||knownPl.has(p.name))return;knownPl.add(p.name);
   try{localStorage.setItem('discflyer.known',JSON.stringify([...knownPl]))}catch(e){}
+  exploreCheck();
   if(p.ol)p.ol.material.color.setHex(MATS[p.res].c);
 }
 function buildSystem(sys){
@@ -1082,7 +1083,7 @@ const INFO=()=>`<h3>Controls</h3><p>Change keys and buttons in Paused \u2192 Con
 <h3>Keyboard</h3><p><b>${kn(B.gas.k)}</b> gas · <b>${kn(B.back.k)}</b> reverse · <b>${kn(B.up.k)}</b> up · <b>${kn(B.down.k)}</b> down · <b>${kn(B.pull.k)}/${kn(B.dive.k)}/${kn(B.turnL.k)}/${kn(B.turnR.k)}</b> pull up / dive / turn left / turn right · <b>${kn(B.rollL.k)}/${kn(B.rollR.k)}</b> roll · <b>${kn(B.lookU.k)}${kn(B.lookD.k)}${kn(B.lookL.k)}${kn(B.lookR.k)}</b> look</p>
 <p><b>${kn(B.fire.k)}</b> bullets · <b>${kn(B.laser.k)}</b> mining laser · <b>${kn(B.boost.k)}</b> hyperdrive · <b>${kn(B.hud.k)}</b> cycle HUD view · <b>${kn(B.trade.k)}</b> trade · <b>Esc</b> or <b>P</b> pause</p>
 <h3>Cockpit view</h3><p>Press <b>${lbl('view')}</b> (or pick View in the pause menu) to sit inside the ship. You look out through the canopy over the hull, with no crosshair: aim with the nose. The dashboard carries the HUD: cargo and credits on the left, a 3D compass, the speed dial with heading and what you are mining in the middle, the nearest contact, and your status on the right. The throttle lever moves with your thrust. The look controls turn your head. Press it again for the chase camera.</p>
-<h3>HUD views</h3><p><b>${lbl('hud')}</b> cycles three views. <b>1 \u00b7 Clear:</b> no orbit lines, and only pirates and pirate bosses are named; the contact viewer shows the closest planet, space station, sun or ship that isn't yours, and the left dashboard screen (top left outside the cockpit) shows your hull, shield and gun heat. <b>2 \u00b7 Navigation:</b> orbit lines, sun names and space stations; the viewer shows the closest planet, space station or sun, and the left screen (the panel top right outside) shows your cargo. <b>3 \u00b7 Fleet:</b> names of your own freighters, haulers and fighters (and friends); the star map takes the compass's place, the viewer shows the closest ship that isn't yours, and the left screen (top right outside) lists your freighters and haulers in the system you are in, with the drills in your hold. <b>4 \u00b7 Friends</b> (only while a friend is online): every friend blinks on the compass in their colour, the viewer shows the closest one and how far away, and the left screen lists each friend's time online this session, credits and the solar system they are in.</p>
+<h3>HUD views</h3><p><b>${lbl('hud')}</b> cycles three views. <b>1 \u00b7 Clear:</b> no orbit lines, and only pirates and pirate bosses are named; the contact viewer shows the closest planet, space station, sun or ship that isn't yours, and the left dashboard screen (top left outside the cockpit) shows your hull, shield and gun heat. <b>2 \u00b7 Navigation:</b> orbit lines, sun names and space stations; the viewer shows the closest planet, space station or sun, and the left screen (the panel top right outside) shows your cargo. <b>3 \u00b7 Fleet:</b> names of your own freighters, haulers and fighters (and friends); the star map takes the compass's place, the viewer shows the closest ship that isn't yours, and the left screen (top right outside) shows your progress: space stations discovered (flown inside their rings), systems explored (landed on every planet) and systems dominated (every planet with all your drills and its freighter, every ore there with your hauler and its fighter), how far you are in the system you are in, and the drills in your hold. <b>4 \u00b7 Friends</b> (only while a friend is online): every friend blinks on the compass in their colour, the viewer shows the closest one and how far away, and the left screen lists each friend's time online this session, credits and the solar system they are in.</p>
 <h3>Surveying planets</h3><p>In a new solar system you don’t know what ore its planets hold: they show as faint white dots on the compass and pale orbits. Land on a planet to survey it; from then on it shows in its ore colour. Your home system is already surveyed.</p>
 <h3>Star map</h3><p>Part of HUD view 3, in place of the compass. Nearby solar systems glow in the colour of their sun, with your home system in green, pirate bosses as red diamonds and an alien passenger's drop-off as a green ring. Like the compass it turns with your ship, so systems ahead of you are deeper in the map. Below it you see the system you are in and the nearest ones with their distance.</p>
 <h3>Weapons</h3><p>Gun upgrades (Guns tab at a space station) go from iron to void: each tier hits harder and takes longer to overheat, and its bullets glow in that ore\u2019s colour. Rocket launchers (Rockets tab) need the gun of the same ore. In the combat view (HUD view 1: hull, shield and guns) the laser button <b>${lbl('laser')}</b> fires a homing rocket at the pirate, boss or bot closest to your nose; the dashboard shows the reload. Without a launcher, or in the other views, that button is still the mining laser.</p>
@@ -3383,14 +3384,33 @@ function sysName(p){ // the solar system a point is in (or near)
   const sy=sysByKey(Math.round(p.x/C)+','+Math.round(p.y/C)+','+Math.round(p.z/C));
   return !sy?'deep space':p.distanceTo(sy.center)<sysCore(sy)?sy.name:'near '+sy.name;
 }
+// ---- Fleet view: how far you have got. Space stations discovered (you have flown inside their rings), systems explored
+// (you have landed on every planet) and systems dominated (every planet has all your drills and its freighter, and every
+// ore there has your hauler and its fighter), with the same for the system you are in ----
+const progSet=k=>{try{const a=JSON.parse(localStorage.getItem(k)||'[]');return new Set(Array.isArray(a)?a:[])}catch(e){return new Set()}};
+const stSeen=progSet('discflyer.stations'),sysExpl=progSet('discflyer.explored');
+function progAdd(set,k,v){if(set.has(v))return;set.add(v);try{localStorage.setItem(k,JSON.stringify([...set]))}catch(e){}}
+function stDiscover(st){if(st&&!st.merchant&&st.sys)progAdd(stSeen,'discflyer.stations',st.sys.key+'#'+st.sys.stObjs.indexOf(st))}
+const plLanded=sy=>sy.planets.filter(p=>knownPl.has(p.name)).length;
+function exploreCheck(){for(const sy of loaded)if(sy.planets.length&&plLanded(sy)===sy.planets.length)progAdd(sysExpl,'discflyer.explored',sy.key)}
+function sysDom(sy){ // how much of a system is yours: drills, freighters, haulers and fighters against their limits
+  const me=d=>!d.owner||d.owner===net.name,ores=[...new Set(sy.planets.map(p=>p.res))];
+  let dr=0,fr=0;for(const p of sy.planets)dr+=Math.min(MAXD,p.drills.filter(me).length);
+  for(const k of ores)fr+=Math.min(sy.planets.filter(p=>p.res===k).length,fleet.filter(s=>s.post.sys===sy&&s.k===k).length);
+  const h=ores.filter(k=>haulers.some(x=>x.home.sys===sy&&x.k===k)).length,f=ores.filter(k=>fighters.some(x=>x.home.sys===sy&&x.k===k)).length;
+  const o={dr,drM:sy.planets.length*MAXD,fr,frM:sy.planets.length,h,f,oM:ores.length};o.done=sy.planets.length>0&&dr===o.drM&&fr===o.frM&&h===o.oM&&f===o.oM;return o;
+}
 function fleetLines(){
-  const sy=nearSys,here=sy&&sy.center.distanceTo(pos)<sysCore(sy),rows=[];
-  if(sy){
-    for(const s of fleet)if(s.post.sys===sy)rows.push([s.name,shipStatus(s),hexc(s.col)]);
-    for(const h of haulers)if(h.home.sys===sy)rows.push([h.name,haulStatus(h)+' \u00b7 hull '+hullPct(h),hexc(h.col)]);
+  const sy=nearSys,here=sy&&sy.center.distanceTo(pos)<sysCore(sy),rows=[];exploreCheck();
+  let dom=0;for(const x of new Set(fleet.map(s=>s.post.sys)))if(x&&sysDom(x).done)dom++;
+  rows.push(['Stations discovered',String(stSeen.size),'#5cf2ff'],['Systems explored',String(sysExpl.size),'#6dffb0'],['Systems dominated',String(dom),'#ffd36a']);
+  if(sy&&here){
+    const d=sysDom(sy);
+    rows.push([sy.name.split('-')[0]+' \u00b7 planets landed',plLanded(sy)+' / '+sy.planets.length,'#c8d6e5'],
+      ['Drills \u00b7 freighters',d.dr+' / '+d.drM+' \u00b7 '+d.fr+' / '+d.frM,'#c8d6e5'],['Haulers \u00b7 fighters',d.h+' / '+d.oM+' \u00b7 '+d.f+' / '+d.oM+(d.done?' \u00b7 dominated':''),d.done?'#ffd36a':'#c8d6e5']);
   }
   const dr=MATS.map((m,k)=>drillInv[k]?m.n+' '+drillInv[k]:'').filter(Boolean).join(' \u00b7 ');
-  return {title:'Fleet \u00b7 '+(sy?(here?'':'near ')+sy.name:'deep space'),rows,none:'No freighters or haulers in this system',foot:'Drills in hold: '+(dr||'none')};
+  return {title:'Progress \u00b7 '+(sy?(here?'':'near ')+sy.name:'deep space'),rows,compact:true,none:'',foot:'Drills in hold: '+(dr||'none')};
 }
 function friendLines(){
   const now=Date.now()+net.skew,rows=[];
@@ -3478,8 +3498,9 @@ function drawFpScreens(){
   const tot=cargo();
   if(hudMode>=2){const S=fpScreens.cargo,g=S.g,L=hudMode===2?fleetLines():friendLines();fpPanel(g,480,480,L.title);
     const fit=(t,sz,w)=>{g.font=sz+'px Trebuchet MS,sans-serif';while(t.length>4&&g.measureText(t).width>w)t=t.slice(0,-2);return t}; // trim to the screen width
-    L.rows.slice(0,4).forEach((r,k)=>{const y=96+k*76;fpText(g,r[0],28,y,26,r[2]||'#e6f3ff',0,true);fpText(g,fit(r[1],21,424),28,y+30,21,'#8aa8c4')});
-    if(L.rows.length>4)fpText(g,'+ '+(L.rows.length-4)+' more',452,400,20,'#8aa8c4','right');
+    const N=L.compact?6:4,dy=L.compact?54:76,f1=L.compact?23:26,f2=L.compact?19:21; // the progress list packs six rows
+    L.rows.slice(0,N).forEach((r,k)=>{const y=(L.compact?88:96)+k*dy;fpText(g,r[0],28,y,f1,r[2]||'#e6f3ff',0,true);fpText(g,fit(r[1],f2,424),28,y+(L.compact?25:30),f2,'#8aa8c4')});
+    if(L.rows.length>N)fpText(g,'+ '+(L.rows.length-N)+' more',452,400,20,'#8aa8c4','right');
     if(!L.rows.length)fpText(g,L.none,240,200,24,'#8aa8c4','center');
     if(L.foot)fpText(g,L.foot,28,446,21,'#8aa8c4');S.tex.needsUpdate=true}
   else if(hudMode===0){const S=fpScreens.cargo,g=S.g;fpPanel(g,480,480,'SHIP');
@@ -3674,7 +3695,7 @@ function restoreFromRow(r){
   net.lastSaved=snapState();refreshUI();
   if(credits>0||cargo()>0||drillInv.some(n=>n>0))tutFinish(); // returning player: no tutorial
   if(r.spawned&&[r.px,r.py,r.pz,r.qx,r.qy,r.qz,r.qw].every(Number.isFinite)){
-    const at=new V3(r.px,r.py,r.pz);if(lsGet('discflyer.grid')!==String(C))fromOldGrid(at);lsSet('discflyer.grid',String(C));teleportTo(at,new Q(r.qx,r.qy,r.qz,r.qw).normalize(),true);
+    const at=new V3(r.px,r.py,r.pz);if(lsGet('discflyer.grid')!==String(C))fromOldGrid(at);lsSet('discflyer.grid',String(C));teleportTo(at,new Q(r.qx,r.qy,r.qz,r.qw).normalize(),true);whereRestore(at);
   }
 }
 const laserMask=()=>MATS.reduce((a,m,k)=>a|(laserOwned[k]?1<<k:0)|(gunOwned[k]?1<<(8+k):0)|(rocketOwned[k]?1<<(16+k):0),0); // lasers, guns and rockets share one saved number
@@ -3685,8 +3706,47 @@ function netSignOut(){ // keeps your saved key in this browser; reloading gives 
   setTimeout(()=>location.reload(),150);
 }
 
+// ---- where you come back: landed on the same planet, inside the same space station, or in deep space where you were.
+// Planets and stations orbit on while you are away, so the spot is kept relative to them (in this browser, per player);
+// if you left inside a system but not landed or docked, you come back inside its space station, never drifting near a sun ----
+const whereKey=()=>'discflyer.where.'+(soloOn||!net.name?'solo':net.name);
+let wherePend=null,whereT=0;
+function whereNow(){
+  if(landed&&landed.mesh.userData.planet){const pl=landed.mesh.userData.planet,sy=loaded.find(x=>x.planets.includes(pl));if(sy)return {kind:'land',sys:sy.key,pi:sy.planets.indexOf(pl),dir:r3(pos.clone().sub(landed.mesh.position).normalize().multiplyScalar(1000)),p:r3(pos)}}
+  const st=carrySt||(dockSt&&!dockSt.merchant&&stations.includes(dockSt)?dockSt:null);
+  if(st&&st.sys)return {kind:'st',sys:st.sys.key,si:st.sys.stObjs.indexOf(st),off:r3(pos.clone().sub(st.g.position)),p:r3(pos)};
+  return {kind:'space',p:r3(pos)};
+}
+function whereSave(){if(dying>0||!soloOn&&!stOn())return;try{lsSet(whereKey(),JSON.stringify(Object.assign(whereNow(),{q:r4(q)})))}catch(e){}}
+function whereRestore(at){ // after the saved position is applied: land, dock or stay, as above
+  let w=null;try{w=JSON.parse(lsGet(whereKey())||'null')}catch(e){}
+  if(!w||!Array.isArray(w.p)||!w.p.every(Number.isFinite)||new V3(...w.p).distanceTo(at)>3000)w={kind:'space',p:r3(at)}; // nothing kept here, or kept from another device
+  const p=new V3(...w.p);
+  if(w.kind==='land'){const sy=sysByKey(w.sys),pl=sy&&sy.planets[w.pi];if(pl&&Array.isArray(w.dir)){wherePend={kind:'land',sy,pl,dir:new V3(...w.dir).normalize()};teleportTo(planetPosOf(sy,pl,new V3()).addScaledVector(wherePend.dir,pl.rad+60),q.clone(),true);return}}
+  if(w.kind==='space'&&deepSpaceAt(p))return;
+  let sy=w.kind==='st'?sysByKey(w.sys):null;
+  if(!sy){let bd=1e18;const cx=Math.round(p.x/C),cy=Math.round(p.y/C),cz=Math.round(p.z/C);
+    for(let x=-1;x<=1;x++)for(let y=-1;y<=1;y++)for(let z=-1;z<=1;z++){const o=sysByKey((cx+x)+','+(cy+y)+','+(cz+z));if(o&&o.stDefs.length){const d=o.center.distanceTo(p);if(d<bd){bd=d;sy=o}}}}
+  if(!sy||!sy.stDefs.length)return;
+  const si=w.kind==='st'&&sy.stDefs[w.si]?w.si:0,off=w.kind==='st'&&Array.isArray(w.off)&&new V3(...w.off).length()<20*ST_S?new V3(...w.off):new V3(0,0,8*ST_S);
+  wherePend={kind:'st',sy,si,off};teleportTo(stationPos(sy,si,new V3()).add(off),q.clone(),true);
+}
+function whereStep(dt){ // finishes a pending landing or docking once that system is loaded; keeps the spot saved
+  if(wherePend&&dying<=0){
+    const P=wherePend;
+    if(P.kind==='land'&&P.sy.loaded&&P.pl.mesh){
+      const m=P.pl.mesh;pos.copy(m.position).addScaledVector(P.dir,P.pl.rad+LAND_H);vel.set(0,0,0);bump.set(0,0,0);
+      q.setFromUnitVectors(UPV,P.dir);camQ.copy(q);qi.copy(m.quaternion).invert();
+      landed={mesh:m,name:P.pl.name,armed:false,lp:pos.clone().sub(m.position).applyQuaternion(qi),lq:qi.clone().multiply(q)};wherePend=null;
+    }else if(P.kind==='st'&&P.sy.loaded&&P.sy.stObjs[P.si]){
+      const st=P.sy.stObjs[P.si];pos.copy(st.g.position).add(P.off);vel.set(0,0,0);bump.set(0,0,0);carrySt=st;st.last=st.g.position.clone();wherePend=null;
+    }
+  }
+  whereT-=dt;if(whereT<=0){whereT=5;if(!wherePend)whereSave()}
+}
 // ---- saving: online the database keeps your progress; offline it is kept in this browser ----
 function saveAll(){ // on quit and when the page closes
+  if(!wherePend)whereSave();
   if(stOn()){try{
     stCall('savestate',[Math.round(credits),JSON.stringify(inv),JSON.stringify(drillInv),laserMask()],true).catch(()=>{});
     stCall('sync',[pos.x,pos.y,pos.z,q.x,q.y,q.z,q.w,0,0,0,0,true,false],true).catch(()=>{});
@@ -3727,7 +3787,7 @@ function soloLoad(){ // back to an offline game: everything as you left it; dril
     if(Array.isArray(r.cargo)&&s.cargo)s.cargo=MATS.map((m,k)=>num(r.cargo,k));
     if(r.kind!=='f'){s.hp=Math.max(0,Math.min(1,+r.hp||0));if(r.broken){s.state='repair';s.hp=Math.min(s.hp,HULL_RET-.01)}}
   }
-  if(Array.isArray(S.p)&&S.p.length===3&&S.p.every(Number.isFinite)&&Array.isArray(S.q)&&S.q.length===4&&S.q.every(Number.isFinite))teleportTo(new V3().fromArray(S.p),new Q().fromArray(S.q).normalize(),true);
+  if(Array.isArray(S.p)&&S.p.length===3&&S.p.every(Number.isFinite)&&Array.isArray(S.q)&&S.q.length===4&&S.q.every(Number.isFinite)){teleportTo(new V3().fromArray(S.p),new Q().fromArray(S.q).normalize(),true);whereRestore(new V3().fromArray(S.p))}
   refreshUI();if(credits>0||cargo()>0||drillInv.some(n=>n>0))tutFinish();
   return true;
 }
@@ -4439,7 +4499,7 @@ function update(dt,i){
     const dist=st.g.position.distanceTo(pos);
     // inside the rings with no thrust: float along with the space station (moved above) until the player flies again
     if(carrySt===st){if(fly||dist>26*ST_S)carrySt=null}
-    else if(!carrySt&&!fly&&!landed&&dist<20*ST_S)carrySt=st;
+    else if(!carrySt&&!fly&&!landed&&dist<20*ST_S){carrySt=st;stDiscover(st)}
     if(dist<48*ST_S&&dist<dockD){dockD=dist;dockSt=st}
     marker(st.el,st.g.position,st.name+' · '+fmt(dist),dist,9000);
   }
@@ -4510,7 +4570,7 @@ function loop(t){
     update(dt,fi);
   }
   if(inp.pressed&&inp.pressed.length&&(!AC||AC.state!=='running'))audioWake();
-  audioFrame(dt);tutFrame(dt);updateMap(dt);updateAliens(dt);updateMq(dt);updateWrecks(dt);updateSide(dt);
+  audioFrame(dt);tutFrame(dt);updateMap(dt);updateAliens(dt);updateMq(dt);updateWrecks(dt);whereStep(dt);updateSide(dt);
   pumpTex(4);
   if(fpOn())renderCockpit(dt);
   renderer.render(scene,camera);
