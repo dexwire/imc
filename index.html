@@ -1495,7 +1495,7 @@ function freighterSpot(sys,k){ // the planet a new freighter of this ore would s
 }
 const shipCost=k=>Math.round(BASE[k]*400*Math.pow(1.6,shipCount(k))); // 400x the ore's base price, 1.6x more for each extra of the same type
 const ftoast=document.createElement('div');ftoast.className='hud';
-ftoast.style.cssText='left:50%;bottom:calc(150px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:none;z-index:12;text-align:center';
+ftoast.style.cssText='left:50%;bottom:calc(400px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:none;z-index:12;text-align:center';
 document.body.appendChild(ftoast);
 function fleetToast(t){sfx.chime();ftoast.textContent=t;ftoast.style.display='block';ftoastT=5}
 const fa=new V3(),fb=new V3(),fn=new V3(),fdir=new V3();
@@ -2449,6 +2449,9 @@ const dir2=new V3();
 const con=miniScene(35,0,1.3,6),conHold=new THREE.Group();conHold.rotation.x=.32;con.sc.add(conHold);
 let conKey='',conObj=null;
 const own=(m,g,mt)=>{if(g)m.userData.og=1;if(mt)m.userData.om=1;return m};
+function pilotHull(){const m=model.clone();m.visible=true;return m} // your hull is hidden in the cockpit, so make sure the copy shows
+function pilotPaint(m,acc){m.traverse(o=>{if(o.material===accMat)o.material=acc;else if(o.material===ventMat)o.material=ventIdle})} // their chevrons and fin edges in their colour
+function miniPilotModel(r){const m=pilotHull();pilotPaint(m,r.acc);m.scale.setScalar(.5);return m} // another player's ship (shares their geometry and colour, so nothing to free)
 function miniBotModel(col){
   const rm=new THREE.MeshBasicMaterial({color:col}),dm=new THREE.MeshStandardMaterial({color:col,metalness:.3,roughness:.3}),g=makeBotModel(rm,dm).g;
   const once=new Set();g.traverse(n=>{if((n.material===rm||n.material===dm)&&!once.has(n.material)){once.add(n.material);n.userData.om=1}}); // free each of its own materials once
@@ -2513,7 +2516,7 @@ function updateHud3(dt,i,fwd){
   const key=best?kind+(best.name||best.n):'';
   if(key!==conKey){
     conKey=key;if(conObj){conHold.remove(conObj);freeModel(conObj);conObj=null}
-    if(best){conObj=kind==='post'?miniStationModel(best.col):kind==='planet'?miniPlanetModel(best):kind==='sun'?miniSunModel(best):best.merchant?miniMerchantModel(best.col):miniBotModel(best.col);conHold.add(conObj)}
+    if(best){conObj=kind==='post'?miniStationModel(best.col):kind==='planet'?miniPlanetModel(best):kind==='sun'?miniSunModel(best):kind==='pilot'?miniPilotModel(best):best.merchant?miniMerchantModel(best.col):miniBotModel(best.col);conHold.add(conObj)}
   }
   if(conObj){
     conObj.rotation.y+=dt*.9;
@@ -3423,8 +3426,8 @@ const hashStr=s=>[...s].reduce((a,ch)=>(a*31+ch.charCodeAt(0))|0,7)>>>0;
 function addRemote(n){
   if(!n||n===net.name||net.remotes.has(n))return;
   const col=new THREE.Color().setHSL((hashStr(n)%360)/360,.8,.62).getHex();
-  const g=new THREE.Group(),mdl=model.clone(),acc=new THREE.MeshStandardMaterial({color:col,metalness:.25,roughness:.4}); // their chevrons and fin edges in their colour
-  mdl.traverse(o=>{if(o.material===accMat)o.material=acc;else if(o.material===ventMat)o.material=ventIdle});g.add(mdl);
+  const g=new THREE.Group(),mdl=pilotHull(),acc=new THREE.MeshStandardMaterial({color:col,metalness:.25,roughness:.4}); // their chevrons and fin edges in their colour
+  pilotPaint(mdl,acc);g.add(mdl);
   const ring=new THREE.Mesh(new THREE.TorusGeometry(2.8,.08,6,48),new THREE.MeshBasicMaterial({color:col}));ring.rotation.x=Math.PI/2;ring.position.y=-.35;g.add(ring);
   g.visible=false;scene.add(g);
   const el=document.createElement('div');el.className='pt';el.style.color=hexc(col);document.body.appendChild(el);
