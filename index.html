@@ -1210,6 +1210,7 @@ const INFO=()=>`<h3>Controls</h3><p>Change keys and buttons in Paused \u2192 Con
 <h3>Pirates</h3><p>Pirates lurk in the empty space between solar systems and now and then jump a hauler on its run. They circle it and shoot until it is crippled, then take a quarter of its ore and leave, so a hauler without a fighter pays for repairs sooner or later. They break off near a solar system, and they shoot at you too if you fly close or fire at them. Shoot one down for a bounty that grows with its ore tier.</p>
 <h3>Patrol bosses</h3><p>Every solar system except home is guarded by one to five pirate flagships of random tiers. Each flies a slow loop above the planets. Keep your distance and they leave you alone, but come within about 650 m of one, or shoot it, and it hunts you. Planets and space stations are safe: fly to one and the boss forgets you. It also gives up if you lead it far from its loop. Destroy one for its bounty (split equally between everyone who hit it, online). A destroyed boss is replaced after a day in that system (one orbit of its innermost planet), and only one comes back per system each day.</p>
 <h3>Pirate bosses</h3><p>Now and then, while you cruise through the empty space between solar systems, a pirate flagship shows up ahead of you. Bosses never appear inside a system. Its marker shows from far away so friends can come and help. It stays near where it appeared and fires volleys at anyone close (they hit much harder than a pirate). Bosses come in five ore tiers, tougher and richer the higher: the bounty runs from ${bossBounty(0)} to ${bossBounty(4)} credits, about the price of a set of that tier's guns and rockets. Online, everyone fights the same boss and the bounty is split equally between every pilot who hit it, even if you had to leave before it fell. A boss nobody beats leaves after 15 minutes.</p>
+<h3>Swarms</h3><p>Five small raiders that fight as one boss: a single ship is much weaker than a flagship, but they circle you from every side. They come in the same five ore tiers, bigger and tougher the higher. Almost half the systems (never home) have one on patrol, sometimes beside a boss, and then the two hunt you together; the same rules apply as for patrol bosses. They also turn up in the empty space between systems, alone or with a boss. The bounty, ${swarmBounty(0)} to ${swarmBounty(4)} credits, is paid when the last of the five falls, split equally between everyone who hit any of them. Rockets help: they home in on the ship closest to your nose.</p>
 <h3>Side quests: alien rides</h3><p>One alien waits somewhere on one planet of every solar system and wants a ride to a planet in a nearby system. Nothing points the way to it: you have to come across it while exploring planets. Land beside it and press <b>${lbl('trade')}</b> to take it aboard; you can carry one at a time. Its planet shows as a green ring on the star map and a marker on screen. Land anywhere on that planet to drop it off and get paid; it waves goodbye and is gone once you lift off. The fare grows with your level (one for each laser upgrade and each ore you run freighters and haulers of) and your net worth (credits plus the value of your cargo, drills, lasers and ships), and a little with the distance. A new alien turns up in a system a few minutes after you take its last one. Quests are your own: other players have their own aliens.</p>
 <h3>Side quests: merchant jobs</h3><p>Now and then a merchant ship waits beside a system's space station. Nothing points the way to it: you come across it. Pull up within about 170 m and its offer shows: press <b>${lbl('trade')}</b> to take the job. A green marker (and a green ring on the star map) leads you to a green asteroid in a nearby system. Any mining laser can cut it, but it takes about 50 seconds of steady cutting, far longer than a normal rock, and the green ore does not take up cargo space. Then the marker leads back to the merchant: fly alongside and you are paid on the spot, well above an alien ride and more as your level and net worth grow. You can work for one merchant at a time; the one you work for waits for you, and after the job it moves on.</p>
 <h3>Side quests: stranded ships</h3><p>Now and then, while you cruise between the solar systems, a big damaged ship sends out a distress call, and an orange marker shows where it drifts. Land on the small pad on its back (come in slow and level, as on a planet) and press <b>${lbl('trade')}</b> to take the job: its alien mechanic waits on a planet of a nearby system, and the marker leads you there. Land beside the mechanic to take them aboard, then land on the ship's pad again. The mechanic patches the warp drive, you are paid well (more than a merchant job, and more as your level and net worth grow), and the ship jumps away to warp, so clear the pad. If you fly far away before taking the job, someone else answers the call.</p>
@@ -2392,18 +2393,110 @@ function makeBoss(tier,home,id){
     hp:bossHp(tier),hp0:bossHp(tier),bounty:bossBounty(tier),hitters:{},paid:[],dead:false,ctl:id==null,born:0,life:BOSS_LIFE,fireT:2,orbA:rnd(0,6.28),rad:BOSS_R,mesh:null,el:null,mk:mkMarker(0xff4a2a,true,'mk0')};
   b.g={position:b.p};bosses.push(b);return b;
 }
+// ---- Swarms: five small raiders that fight as one boss, in every ore tier. They keep one shared position (flown like a boss's);
+// each ship flies in formation around it, or weaves about it in a fight, on the shared clock, so everyone sees them in the same place.
+// The bounty is for the whole swarm and is split like a boss's. A swarm may turn up alone or beside a boss. ----
+const SWARM_NAMES=['Rust Hornets','Copper Locusts','Gilded Wasps','Crystal Mantises','Void Moths'],SWARM_N=5,SWARM_SC=[.65,.8,1,1.2,1.45];
+const swarmHp=k=>260+120*k,swarmBounty=k=>[5000,10000,18000,33000,60000][k],swHitQ=new Map(); // hull of each ship; bounty of the whole swarm
+const verb=(b,one,many)=>b.swarm?many:one;
+const bossCall=(b,act,...a)=>stCall((b.swarm?'swarm':b.patrol?'pboss':'boss')+act,[b.patrol?b.pid:b.id,...a]);
+function makeSwarm(tier,home,id){
+  const b=makeBoss(tier,home,id);
+  Object.assign(b,{swarm:true,name:'The '+SWARM_NAMES[tier],bounty:swarmBounty(tier),hp:SWARM_N*swarmHp(tier),hp0:SWARM_N*swarmHp(tier),hps:Array(SWARM_N).fill(swarmHp(tier)),mix:0});
+  b.ships=b.hps.map((h,i)=>{const s={boss:true,sw:b,i,tier,k:tier,col:0xff4a2a,name:SWARM_NAMES[tier].replace(/(is)es$|s$/,'$1'),p:home.clone(),q:new Q(),rad:11+9*SWARM_SC[tier],fireT:rnd(1,3),dead:false,mesh:null,el:null};s.g={position:s.p};return s});
+  return b;
+}
+function bossShips(){const l=[];for(const b of bosses){if(b.dead)continue;if(!b.swarm)l.push(b);else for(const s of b.ships)if(!s.dead)l.push(s)}return l} // everything of theirs that can be hit
+function bossHull(b,r){ // online: the hulls the database has, less your hits still on their way there
+  b.hp0=r.hp0;
+  if(!b.swarm){b.hp=Math.max(0,r.hp-((b.patrol?pbHitQ:bossHitQ).get(r.id)||0));return}
+  let h=[];try{h=JSON.parse(r.hps)||[]}catch(e){}
+  const w=swHitQ.get(r.id);b.hps=b.hps.map((x,i)=>Math.max(0,(+h[i]||0)-(w?w.d[i]:0)));b.hp=b.hps.reduce((x,y)=>x+y,0);
+}
+function swarmHit(s,pt,dmg){
+  const b=s.sw,n=Math.min(dmg,b.hps[s.i]);if(b.dead||!(n>0))return;
+  burst(pt,0xffffff,5,60,1.2);burst(pt,0xff4a2a,4,50,1.1);sfx.shipHit();shake=Math.min(.6,shake+.04);
+  b.hps[s.i]-=n;b.hp=b.hps.reduce((x,y)=>x+y,0);const me=stOn()?net.name:'you';b.hitters[me]=(b.hitters[me]||0)+n;
+  if(stOn()&&(b.patrol||b.id!=null)){const id=b.patrol?b.pid:b.id,w=swHitQ.get(id)||{patrol:!!b.patrol,d:Array(SWARM_N).fill(0)};w.d[s.i]+=n;swHitQ.set(id,w);return}
+  if(b.hp<=0)bossDown(b);
+}
+async function swarmFlush(patrol){ // your hits go to the database, which decides when a ship falls
+  const d=[];for(const [id,w] of swHitQ){if(w.patrol!==patrol)continue;swHitQ.delete(id);w.d.forEach((x,i)=>{for(let left=Math.ceil(x*10)/10;left>0&&d.length<20;left-=400)d.push([id,i,Math.min(400,Math.round(left*10)/10)])})}
+  if(d.length)await stCall('swarmhits',[JSON.stringify(d)]).catch(()=>{});
+}
+function swarmPop(s){ // one of them blows apart
+  s.dead=true;if(s.mesh){burst(s.p,0xffffff,24,110,3);burst(s.p,0xff4a2a,30,140,3);burst(s.p,MATS[s.tier].c,20,100,2.5);sfx.boom(1.4,s.p);if(s.p.distanceTo(pos)<900)shake=Math.min(1,shake+.4)}
+  freeMerchantMesh(s);
+}
+const swO=new V3(),swW=new V3(),swF=[0,-1,1,-2,2];
+function swarmStep(b,dt,canFire){
+  const t=srvNow()%1e6,fight=b.patrol?!!b.ag:bossPilots().some(p=>p.distanceTo(b.p)<1500);
+  b.mix+=((fight?1:0)-b.mix)*Math.min(1,dt*1.2);
+  const sc=SWARM_SC[b.tier];
+  for(const s of b.ships){
+    const i=s.i;if(b.hps[i]<=0){if(!s.dead)swarmPop(s);continue}
+    s.dead=false;
+    swO.set(swF[i]*32*sc,(i%2)*5,Math.abs(swF[i])*22*sc).applyQuaternion(b.q); // arrowhead formation
+    const a=t*.36+i*1.257;swW.set(Math.cos(a)*150,Math.sin(t*.61+i*2.1)*75,Math.sin(a)*150); // weaving circles
+    swO.lerp(swW,b.mix).add(b.p);
+    const d=s.p.distanceTo(swO);fdir.copy(s.p);if(d>900||!s.placed){s.p.copy(swO);s.placed=true}else s.p.lerp(swO,1-Math.exp(-dt*4));
+    fdir.subVectors(s.p,fdir);const sp=dt>0?fdir.length()/dt:0;s.speed=Math.min(400,sp);
+    if(sp>4&&d<900){fdir.normalize();tmpM.lookAt(new V3(),fdir,Math.abs(fdir.y)>.99?new V3(0,0,1):UPV);desQ.setFromRotationMatrix(tmpM);s.q.slerp(desQ,1-Math.exp(-dt*4))}
+    const dpl=s.p.distanceTo(pos);
+    if(canFire&&dpl<900){
+      s.fireT-=dt;
+      if(s.fireT<=0){ // one light bolt each, never all at once
+        s.fireT=rnd(1.8,2.8);sfx.turret(s.p);
+        const dir=pos.clone().addScaledVector(vel,.5).sub(s.p).normalize().add(new V3(rnd(-.06,.06),rnd(-.06,.06),rnd(-.06,.06))).normalize(),m=new THREE.Mesh(mbGeo,pbMat);
+        m.scale.set(1.3,1.3,1.2);m.position.copy(s.p);m.quaternion.setFromUnitVectors(new V3(0,0,-1),dir);m.userData={v:dir.multiplyScalar(340),life:2.8,cost:8};scene.add(m);mbolts.push(m);
+      }
+    }
+    if(dpl<6000&&!s.mesh)s.mesh=buildSwarmMesh(s);else if(dpl>8000&&s.mesh)freeMerchantMesh(s);
+    if(!s.mesh)continue;
+    s.mesh.position.copy(s.p);s.mesh.quaternion.copy(s.q);
+    const fz=.2+clamp(s.speed/200,0,1.3)*.6;s.flame.scale.set(.42,.42,fz);s.flame.position.z=14+7*fz;s.flame.material.opacity=.25+fz*.3;
+    shipTag(s,s.p,10*sc,dpl,1500,s.name+' \u00b7 hull '+Math.round(b.hps[i]/swarmHp(b.tier)*100)+'%');
+  }
+}
+function buildSwarmMesh(s){ // a wasp of a raider: helmet head with two red eyes and hooked mandibles, plated thorax, banded ore-coloured tail section ending in the engine, two pairs of blade wings and tucked legs. Higher tiers grow and add spikes, lower blades, shoulder guns and a crown of tail stingers
+  const g=new THREE.Group(),T=s.tier,M=shipMats(MATS[T].c,8),K=shipKit(),P=kp(g),PI=Math.PI,key='swarm'+T;
+  M.hull.color.setHex(0x59606b);M.cm.emissiveIntensity=.2;M.fm.color.setHex(0xff6a3a);M.glow.color.setHex(0xff7a3a);M.glass.color.setHex(0xc4261a);M.glass.emissive.setHex(0x5a0a04);M.glass.opacity=.95;
+  if(JOINED.has(key))return shipFinish(s,joinedShip(key,M),M);
+  P(K.pod,M.hull,[5.2,4.6,14],[0,0,-2]);seamPod(P,K,M.seam,5.2,4.6,14,-2,[.35,.55,.75]); // thorax
+  P(K.cap,M.dark,[3.4,1.6,8],[0,2,-2]);P(K.box,M.cm,[.5,.4,6.4],[0,2.9,-2]); // back plate and stripe
+  P(K.cap,M.dark,[4.6,3.8,5],[0,-.2,-9.4]);P(K.cap,M.cm,[2.2,1,4.4],[0,1.6,-9.2]); // helmet and crest
+  P(K.cap,M.cm,[4.8,4.4,9.4],[0,.2,7.4]);for(const [z,r] of [[4.4,2.36],[6.6,2.44],[8.8,2.42],[10.8,2.1]])P(K.ring,M.seam,[r,r*.92,3.4],[0,.2,z]); // banded tail section
+  P(K.bell,M.seam,[3.6,3.6,2.6],[0,.2,12.6]);P(K.disc,M.glow,[1.4,1.4,1],[0,.2,12]);
+  for(const sx of [-1,1]){
+    P(K.sph,M.glass,[1.15,1.3,1.75],[sx*1.75,.55,-10.4],[0,sx*.25,0]); // eyes
+    P(K.cone,M.cm,[.55,.55,4.2],[sx*1.7,-1.3,-13],[0,sx*.32,0]);P(K.sph,M.seam,[.7,.7,.9],[sx*1.9,-1.2,-11.2]); // mandibles
+    P(K.cylZ,M.seam,[.32,.32,6],[sx*2.5,-1.6,-7.6]);P(K.disc,M.red,[.36,.36,1],[sx*2.5,-1.6,-10.7]); // guns
+    const w=P(K.wingP,M.hull,[sx*1.05,1,1],[sx*2,1.1,-1.6],[0,0,sx*.3]),W=kp(w); // upper blades, raised
+    W(K.wingP,M.cm,[.6,1.3,.45],[.6,.04,.9]);W(K.box,M.red,[7.4,.1,.22],[5,.32,1.1],[0,-.26,0]);W(K.sph,M.red,[.3,.3,.3],[10.1,0,4.6]);
+    const v=P(K.wingF,M.dark,[sx*.62,.8,.7],[sx*2,.4,4],[0,sx*-.3,sx*-.12]),V=kp(v); // hind blades
+    V(K.box,M.cm,[10,.1,.7],[5.2,.3,2.4],[0,-.36,0]);
+    for(let n=0;n<3;n++){P(K.cyl,M.seam,[.24,2.6,.24],[sx*2.5,-2.4,-4+n*2.8],[.5,0,sx*.5]);P(K.cone,M.dark,[.26,.26,3.4],[sx*3.3,-3.7,-2.4+n*2.8],[.25,PI,0])} // tucked legs
+  }
+  for(let n=0;n<=T;n++)P(K.cone,M.cm,[.42,.42,2.6+n*.25],[0,3.3,-4.6+n*1.9],[-2.2,0,0]); // one back spike for every tier
+  if(T>=1)for(const sx of [-1,1])P(K.finP,M.cm,[1,.9,1],[sx*1.5,1.8,7],[0,0,sx*-.5]);
+  if(T>=2)for(const sx of [-1,1])P(K.wingP,M.cm,[sx*.55,.9,.6],[sx*2,-1.4,1],[0,0,sx*-.7]); // lower blades
+  if(T>=3)for(const sx of [-1,1]){P(K.pod,M.dark,[1.9,1.9,8],[sx*4.4,1.7,-3.4]);P(K.ring,M.cm,[1,1,2.4],[sx*4.4,1.7,-4]);P(K.cylZ,M.seam,[.4,.4,3.4],[sx*4.4,1.7,-8.4]);P(K.disc,M.red,[.42,.42,1],[sx*4.4,1.7,-10.1])} // shoulder guns
+  if(T>=4){P(K.ring,M.red,[3.6,3.6,3],[0,.2,9.8]);for(let n=0;n<6;n++){const a=n/6*2*PI+PI/6;P(K.cone,M.cm,[.45,.45,4.6],[Math.cos(a)*3.6,.2+Math.sin(a)*3.6,11.4],[0,PI,0])}} // crown of stingers
+  g.scale.setScalar(SWARM_SC[T]);return shipFinish(s,joinShip(key,g,M),M);
+}
 function bossTry(dt){ // now and then, while you cruise between the systems, a boss shows up ahead of you
   bossTryT-=dt;if(bossTryT>0)return;bossTryT=BOSS_TRY;
   if(dying>0||landed||!deepSpaceAt(pos)||Math.random()>BOSS_CHANCE)return;
   if(bosses.some(b=>!b.dead&&!b.patrol&&b.p.distanceTo(pos)<20000))return;
   const at=pos.clone().addScaledVector(new V3(0,0,-1).applyQuaternion(q),1800).add(new V3(rnd(-300,300),rnd(-200,200),rnd(-300,300)));
   if(!deepSpaceAt(at))return;
-  const tier=pickBossTier();
-  if(stOn()){stCall('bossspawn',[tier,at.x,at.y,at.z,JSON.stringify({p:r3(at),q:[0,0,0,1],s:0})]).then(()=>stBoss()).catch(()=>{});return}
+  const r=Math.random(),come=[]; // a boss, a swarm, or now and then both together
+  if(r<.7)come.push(['bossspawn',makeBoss,at]);if(r>.5)come.push(['swarmspawn',makeSwarm,r<.7?at.clone().add(new V3(rnd(-1,1),.3,rnd(-1,1)).normalize().multiplyScalar(350)):at]);
+  if(stOn()){Promise.all(come.map(([call,,p])=>stCall(call,[pickBossTier(),p.x,p.y,p.z,JSON.stringify({p:r3(p),q:[0,0,0,1],s:0})]).catch(()=>{}))).then(()=>stBoss());return}
   if(time-bossLocalT<BOSS_GAP)return;bossLocalT=time;
-  const b=makeBoss(tier,at,null);b.hitters={};bossAnnounce(b);
+  for(const [,make,p] of come)bossAnnounce(make(pickBossTier(),p,null));
 }
-function bossAnnounce(b){fleetToast('Pirate boss '+b.name+' sighted between the systems \u00b7 '+fmt(b.p.distanceTo(pos))+' away'+(stOn()?' \u00b7 fight it with friends: the bounty is split equally':''))}
+function bossAnnounce(b){fleetToast(verb(b,'Pirate boss ','Pirate swarm ')+b.name+' sighted between the systems \u00b7 '+fmt(b.p.distanceTo(pos))+' away'+(stOn()?' \u00b7 fight it with friends: the bounty is split equally':''))}
 function bossPilots(){ // everyone it might go after: you and friends flying nearby
   const l=[];if(!(dying>0)&&!landed)l.push(pos);
   if(stOn())for(const r of net.remotes.values())if(r.has&&r.g.visible)l.push(r.g.position);
@@ -2412,13 +2505,13 @@ function bossPilots(){ // everyone it might go after: you and friends flying nea
 function bossSim(b,dt){ // flight, run by one player (online the nearest one) and shared through the database
   let tgt=null,bd=3000;for(const p of bossPilots()){const d=p.distanceTo(b.home);if(d<bd){bd=d;tgt=p}}
   if(tgt&&!(b.chkT>time)){b.chkT=time+1;b.tgtOut=deepSpaceAt(tgt)} // it never follows anyone into a solar system
-  if(tgt&&b.tgtOut&&b.p.distanceTo(b.home)<2600){b.orbA+=dt*.25;fa.set(Math.cos(b.orbA)*380,120,Math.sin(b.orbA)*380).add(tgt)}
+  if(tgt&&b.tgtOut&&b.p.distanceTo(b.home)<2600){b.orbA+=dt*.25;fa.set(Math.cos(b.orbA),.3,Math.sin(b.orbA)).multiplyScalar(verb(b,380,240)).add(tgt)}
   else{b.orbA+=dt*.08;fa.set(Math.cos(b.orbA)*300,0,Math.sin(b.orbA)*300).add(b.home)}
   const d=b.p.distanceTo(fa);shipFly(b,fa,dt,Math.min(230,d*.4+20),0);
 }
 const bossSer=b=>JSON.stringify({p:r3(b.p),q:r4(b.q),s:r1(b.speed||0)});
 function hitBoss(b,pt,dmg){
-  if(b.dead)return;
+  if(b.dead)return;if(b.sw){swarmHit(b,pt,dmg);return}if(b.swarm){for(const s of b.ships)swarmHit(s,pt,dmg);return}
   burst(pt,0xffffff,6,70,1.6);burst(pt,0xff4a2a,5,60,1.4);sfx.shipHit();shake=Math.min(.6,shake+.05);
   b.hp=Math.max(0,b.hp-dmg);const me=stOn()?net.name:'you';b.hitters[me]=(b.hitters[me]||0)+dmg;
   if(stOn()&&b.patrol){pbHitQ.set(b.pid,(pbHitQ.get(b.pid)||0)+dmg);return}
@@ -2428,6 +2521,7 @@ function hitBoss(b,pt,dmg){
 function bossDown(b){ // the flagship blows apart; your share of the bounty
   b.dead=true;b.hp=0;
   if(b.mesh){for(let i=0;i<4;i++)burst(b.p.clone().add(new V3(rnd(-25,25),rnd(-10,10),rnd(-30,30))),[0xffffff,0xff4a2a,0xffb347,MATS[b.tier].c][i],50,200,5);sfx.boom(3,b.p);if(b.p.distanceTo(pos)<3000)shake=1}
+  if(b.swarm){b.hps.fill(0);for(const s of b.ships)if(!s.dead)swarmPop(s)}
   freeMerchantMesh(b);b.mk.style.display='none';
   if(b.patrol){if(stOn()){bossPay(b);return}credits+=b.bounty;refreshUI();sfx.coin();fleetToast(b.name+' destroyed \u00b7 bounty '+b.bounty+' cr \u00b7 another may take its place in a day');pbMarkDead(b);return}
   if(!stOn()||b.id==null){credits+=b.bounty;refreshUI();sfx.coin();fleetToast(b.name+' destroyed \u00b7 bounty '+b.bounty+' cr');removeBoss(b);return}
@@ -2435,13 +2529,13 @@ function bossDown(b){ // the flagship blows apart; your share of the bounty
 }
 function bossPay(b){ // online: an equal share for every pilot who hit it, collected once
   const names=Object.keys(b.hitters),mine=names.includes(net.name);
-  if(!mine){if(!b.told&&b.p.distanceTo(pos)<20000)fleetToast(b.name+' was destroyed by '+names.join(', '));b.told=true;return}
+  if(!mine){if(!b.told&&b.p.distanceTo(pos)<20000)fleetToast(b.name+verb(b,' was',' were')+' destroyed by '+names.join(', '));b.told=true;return}
   if(b.paid.includes(net.name)||bossPaidLocal(b))return;
   const share=Math.round(b.bounty/Math.max(1,names.length));
-  bossMarkPaid(b);credits+=share;refreshUI();sfx.coin();stCall(b.patrol?'pbosspaid':'bosspaid',[b.patrol?b.pid:b.id]).catch(()=>{});
+  bossMarkPaid(b);credits+=share;refreshUI();sfx.coin();bossCall(b,'paid').catch(()=>{});
   fleetToast(b.name+' destroyed \u00b7 bounty '+b.bounty+' cr split '+names.length+' way'+(names.length>1?'s':'')+' \u00b7 +'+share+' cr');
 }
-function removeBoss(b){const i=bosses.indexOf(b);if(i>=0)bosses.splice(i,1);freeMerchantMesh(b);b.mk.remove()}
+function removeBoss(b){const i=bosses.indexOf(b);if(i>=0)bosses.splice(i,1);if(b.swarm)b.ships.forEach(freeMerchantMesh);freeMerchantMesh(b);b.mk.remove()}
 function updateBosses(dt){
   bossTry(dt);pbStep(dt);
   let near=null,nd=4500;
@@ -2451,7 +2545,9 @@ function updateBosses(dt){
     if(b.ctl)(b.patrol?pbSim:bossSim)(b,dt);
     else if(b.np){b.p.lerp(b.np,1-Math.exp(-dt*3));b.q.slerp(b.nq,1-Math.exp(-dt*3));b.speed=b.ns||0}
     const dpl=b.p.distanceTo(pos);if(dpl<nd){nd=dpl;near=b}
-    if(dpl<1300&&!(dying>0)&&!landed&&(!b.patrol||(b.ag===pbMe()&&!pbSafe(pos)))){ // broadside volleys at you (a patrol boss only while it hunts you)
+    const canFire=dpl<1300&&!(dying>0)&&!landed&&(!b.patrol||(b.ag===pbMe()&&!pbSafe(pos)));
+    if(b.swarm){swarmStep(b,dt,canFire);marker(b.mk,b.p,'SWARM \u00b7 '+b.name+' \u00b7 '+fmt(dpl),dpl,30000);continue}
+    if(canFire){ // broadside volleys at you (a patrol boss only while it hunts you)
       b.fireT-=dt;
       if(b.fireT<=0){
         b.fireT=1.8;sfx.turret(b.p);sfx.turret(b.p);
@@ -2470,9 +2566,9 @@ function updateBosses(dt){
     shipTag(b,b.p,54,dpl,6000,b.name+' \u00b7 pirate boss');
   }
   if(near){
-    const n=Object.keys(near.hitters).length,pct=Math.max(0,near.hp/near.hp0*100);
+    const n=Object.keys(near.hitters).length,left=near.swarm?near.hps.filter(x=>x>0).length:0,pct=Math.max(0,near.hp/near.hp0*100);
     bossBar.style.display='block';
-    bossBar.innerHTML='<b style="color:#ff6a4a">'+near.name.toUpperCase()+'</b> \u00b7 <span style="color:'+hexc(MATS[near.tier].c)+'">'+MATS[near.tier].n+' tier</span> \u00b7 '+fmt(nd)+
+    bossBar.innerHTML='<b style="color:#ff6a4a">'+near.name.toUpperCase()+'</b> \u00b7 <span style="color:'+hexc(MATS[near.tier].c)+'">'+MATS[near.tier].n+' tier</span> \u00b7 '+(near.swarm?left+' of '+SWARM_N+' ships left \u00b7 ':'')+fmt(nd)+
       '<div style="height:8px;margin:6px 0;background:rgba(255,80,60,.18);border-radius:4px;overflow:hidden"><div style="height:100%;width:'+pct.toFixed(1)+'%;background:#ff5a3a"></div></div>'+
       (near.patrol?'<div style="font-size:12.5px;margin-bottom:3px;color:'+(near.ag===pbMe()?'#ff6a4a">HUNTING YOU \u00b7 reach a planet or space station':'var(--dim)">Patrolling \u00b7 stay '+PB_AGGRO+' m away and leave it be')+'</div>':'')+
       '<span style="font-size:12px;color:var(--dim)">Bounty <b style="color:#fff">'+near.bounty+' cr</b>'+(stOn()?' split equally \u00b7 '+n+' pilot'+(n===1?'':'s')+' on the list':'')+'</span>';
@@ -2531,6 +2627,12 @@ function pbDefs(sys){
     const g=1+Math.floor(rng()*pl.length),R=g<pl.length?(pl[g-1].r+pl[g].r)/2:pl[pl.length-1].r+700; // between two planets' orbits, or past the last
     L.push({n:i,tier,R,h:(rng()<.5?-1:1)*(700+rng()*300),a0:rng()*6.2832,w:PB_SPEED/R*(rng()<.5?-1:1),id:sys.key+'~'+i});
   }
+  const rs=mulberry(hstr(sys.key+'~swarm')); // almost half the systems have a swarm too: half of those fly beside one of the bosses, the rest have a loop of their own
+  if(rs()<.45){
+    let r=rs()*100,tier=4;const w=[30,25,20,15,10];for(let k=0;k<5;k++){r-=w[k];if(r<=0){tier=k;break}}
+    const pal=rs()<.5?L[Math.floor(rs()*L.length)]:null,g=1+Math.floor(rs()*pl.length),R=pal?pal.R:g<pl.length?(pl[g-1].r+pl[g].r)/2:pl[pl.length-1].r+700;
+    L.push({n:'s0',swarm:true,tier,R,h:pal?pal.h+60:(rs()<.5?-1:1)*(700+rs()*300),a0:pal?pal.a0+260/R:rs()*6.2832,w:pal?pal.w:PB_SPEED/R*(rs()<.5?-1:1),id:sys.key+'~s0',pal:pal&&pal.id});
+  }
   return L;
 }
 function pbPoint(b,out){const d=b.pdef,a=d.a0+d.w*srvNow();return out.set(Math.cos(a)*d.R,d.h,Math.sin(a)*d.R).applyQuaternion(b.sys.pq).add(b.sys.center)} // on its loop right now (the shared clock)
@@ -2541,14 +2643,14 @@ function pbSafe(p){ // planets and space stations are safe ground
   return false;
 }
 function pbMake(sys,d,dead){
-  const b=makeBoss(d.tier,pbPoint({pdef:d,sys},new V3()),null);
+  const b=(d.swarm?makeSwarm:makeBoss)(d.tier,pbPoint({pdef:d,sys},new V3()),null);
   Object.assign(b,{patrol:true,pid:d.id,pdef:d,sys,ctl:!stOn(),prov:{},forgive:{},ag:'',born:0});
-  if(dead){b.dead=true;b.hp=0;b.mk.style.display='none'}
+  if(dead){b.dead=true;b.hp=0;if(b.swarm)b.hps.fill(0);b.mk.style.display='none'}
   return b;
 }
 function pbRevive(b){
-  Object.assign(b,{dead:false,hp:b.hp0,hitters:{},paid:[],forgive:{},ag:'',told:false});b.mk.style.display='';pbPoint(b,b.p);
-  if(b.sys===nearSys)fleetToast(b.name+' is patrolling '+b.sys.name+' again');
+  Object.assign(b,{dead:false,hp:b.hp0,hitters:{},paid:[],forgive:{},ag:'',told:false});if(b.swarm)b.hps.fill(swarmHp(b.tier));b.mk.style.display='';pbPoint(b,b.p);
+  if(b.sys===nearSys)fleetToast(b.name+verb(b,' is',' are')+' patrolling '+b.sys.name+' again');
 }
 function pbStep(dt){
   pbT-=dt;if(pbT>0)return;pbT=1;
@@ -2564,16 +2666,16 @@ function pbStep(dt){
       const b=bosses.find(x=>x.pid===sy.key+'~'+pick);if(b)pbRevive(b);
     }
   }
-  if(nearSys!==pbLastSys){pbLastSys=nearSys;const n=nearSys?bosses.filter(b=>b.patrol&&b.sys===nearSys&&!b.dead).length:0;
-    if(n)fleetToast(n+' pirate boss'+(n>1?'es patrol ':' patrols ')+nearSys.name+' \u00b7 keep your distance \u00b7 planets and space stations are safe')}
+  if(nearSys!==pbLastSys){pbLastSys=nearSys;const L=nearSys?bosses.filter(b=>b.patrol&&b.sys===nearSys&&!b.dead):[],sw=L.some(b=>b.swarm),n=L.length-(sw?1:0);
+    if(L.length)fleetToast([n?n+' pirate boss'+(n>1?'es':''):'',sw?'a pirate swarm':''].filter(Boolean).join(' and ').replace(/^a/,'A')+(L.length>1?' patrol ':' patrols ')+nearSys.name+' \u00b7 keep your distance \u00b7 planets and space stations are safe')}
 }
 function pbSim(b,dt){ // flight, run by one player (online the nearest one): follow the loop, or hunt whoever came too close or shot it
-  const home=pbPoint(b,pbV),c=[];
+  const home=pbPoint(b,pbV),c=[],pal=bosses.find(x=>!x.dead&&x.pdef&&(x.pid===b.pdef.pal||x.pdef.pal===b.pid)); // a swarm and the boss it flies beside hunt together
   if(!(dying>0)&&!landed&&!carrySt)c.push([pbMe(),pos]);
   if(stOn())for(const r of net.remotes.values())if(r.has&&r.g.visible)c.push([r.n,r.g.position]);
   let tgt=null,bd=1e9;
   for(const [n,p] of c){
-    const prov=(b.hitters[n]||0)>(b.forgive[n]||0)+.01,d=p.distanceTo(b.p);
+    const prov=(b.hitters[n]||0)>(b.forgive[n]||0)+.01||!!pal&&pal.ag===n,d=p.distanceTo(b.p);
     if(p.distanceTo(home)>PB_LEASH){b.forgive[n]=b.hitters[n]||0;continue} // led too far from its loop: it gives up
     if(!(prov||d<PB_AGGRO||(n===b.ag&&d<PB_LEASH)))continue;
     if(pbSafe(p)){b.forgive[n]=b.hitters[n]||0;continue} // safe ground: it forgets you
@@ -2581,39 +2683,40 @@ function pbSim(b,dt){ // flight, run by one player (online the nearest one): fol
     if(d<bd){bd=d;tgt=[n,p]}
   }
   const was=b.ag;b.ag=tgt?tgt[0]:'';
-  if(b.ag&&b.ag!==was&&b.ag===pbMe())fleetToast(b.name+' is hunting you \u00b7 reach a planet or a space station to shake it off');
-  if(tgt){b.orbA+=dt*.3;fa.set(Math.cos(b.orbA)*380,120,Math.sin(b.orbA)*380).add(tgt[1]);const d=b.p.distanceTo(fa);shipFly(b,fa,dt,Math.min(240,d*.5+40),0)}
+  if(b.ag&&b.ag!==was&&b.ag===pbMe())fleetToast(b.name+verb(b,' is',' are')+' hunting you \u00b7 reach a planet or a space station to shake it off');
+  if(tgt){b.orbA+=dt*.3;fa.set(Math.cos(b.orbA),.3,Math.sin(b.orbA)).multiplyScalar(verb(b,380,240)).add(tgt[1]);const d=b.p.distanceTo(fa);shipFly(b,fa,dt,Math.min(240,d*.5+40),0)}
   else{const d=b.p.distanceTo(home);shipFly(b,home,dt,Math.min(260,d*.3+PB_SPEED),40)}
 }
 async function stPBoss(){ // online: hulls, kills and returns come from the database; the nearest player flies each one
   if(net.busy.pb||!stOn())return;net.busy.pb=true;
   try{
+    await swarmFlush(true);
     if(pbHitQ.size){const d=[];for(const [id,dmg] of pbHitQ)for(let left=Math.round(dmg*10)/10;left>0&&d.length<10;left-=400)d.push([id,Math.min(400,Math.round(left*10)/10)]);pbHitQ.clear();await stCall('pbosshits',[JSON.stringify(d)]).catch(()=>{})}
     const now=performance.now(),ks=[];
-    for(const sy of loaded){const D=pbDefs(sy);if(!D.length)continue;ks.push(sy.key);
-      if(!(sy.pbAsk>now)){sy.pbAsk=now+20000;stCall('pbossensure',[sy.key,JSON.stringify(D.map(d=>[d.n,d.tier])),pbDay(sy)]).catch(()=>{})}}
+    for(const sy of loaded){const D=pbDefs(sy);if(!D.length)continue;const sw=D.find(d=>d.swarm);ks.push("SELECT * FROM pboss WHERE sys = '"+sy.key+"'");if(sw)ks.push("SELECT * FROM swarm WHERE sys = '"+sy.key+"'");
+      if(!(sy.pbAsk>now)){sy.pbAsk=now+20000;stCall('pbossensure',[sy.key,JSON.stringify(D.filter(d=>!d.swarm).map(d=>[d.n,d.tier])),pbDay(sy)]).catch(()=>{});if(sw)stCall('swarmensure',[sy.key,sw.tier,pbDay(sy)]).catch(()=>{})}}
     if(!ks.length)return;
-    const res=await stSql(ks.map(k=>"SELECT * FROM pboss WHERE sys = '"+k+"'").join(';'));
+    const res=await stSql(ks.join(';'));
     for(const x of res)applyPBoss(rowsOf(x));
-    for(const b of bosses)if(b.patrol&&b.ctl&&!b.dead)stCall('pbosssync',[b.pid,JSON.stringify({p:r3(b.p),q:r4(b.q),s:r1(b.speed||0),ag:b.ag})]).catch(()=>{});
+    for(const b of bosses)if(b.patrol&&b.ctl&&!b.dead)bossCall(b,'sync',JSON.stringify({p:r3(b.p),q:r4(b.q),s:r1(b.speed||0),ag:b.ag})).catch(()=>{});
   }catch(e){}finally{net.busy.pb=false}
 }
 function applyPBoss(rows){
   for(const r of rows){
     const b=bosses.find(x=>x.pid===r.id);if(!b)continue;
     let d={};try{d=JSON.parse(r.data)||{}}catch(e){}
-    b.hp0=r.hp0;b.bounty=r.bounty;
+    b.bounty=r.bounty;
     if(!r.dead&&b.dead&&b.seen)pbRevive(b);else if(!r.dead&&b.dead){b.dead=false;b.mk.style.display=''}
     b.hitters=(()=>{try{return JSON.parse(r.hitters)||{}}catch(e){return{}}})();b.paid=(()=>{try{return JSON.parse(r.paid)||[]}catch(e){return[]}})();b.born=r.born;
-    b.hp=Math.max(0,r.hp-(pbHitQ.get(r.id)||0));
+    bossHull(b,r);
     b.ctl=r.ctrl===net.name&&!r.dead;
     if(!b.ctl&&!r.dead){
       if(ok3(d.p)){netTarget(b,r,d);b.ns=+d.s||0}else{b.np=pbPoint(b,b.np||new V3());if(!b.nq)b.nq=b.q.clone()}
       b.ag=typeof d.ag==='string'?d.ag:'';
       const stale=!r.ctrl||srvMs()-r.ts>5000;
-      if((stale||b.p.distanceTo(pos)<2500)&&!(b.claimT>time)){b.claimT=time+3;stCall('pbossclaim',[r.id]).catch(()=>{})}
+      if((stale||b.p.distanceTo(pos)<2500)&&!(b.claimT>time)){b.claimT=time+3;bossCall(b,'claim').catch(()=>{})}
     }
-    if(r.dead&&!b.dead){if(b.seen)bossDown(b);else{b.dead=true;b.hp=0;b.told=true;b.mk.style.display='none';bossPay(b)}} // fell before you came: no news
+    if(r.dead&&!b.dead){if(b.seen)bossDown(b);else{b.dead=true;b.hp=0;if(b.swarm)for(const s of b.ships)s.dead=true;b.told=true;b.mk.style.display='none';bossPay(b)}} // fell before you came: no news
     else if(r.dead)bossPay(b);
     b.seen=true;
   }
@@ -2623,9 +2726,10 @@ function applyPBoss(rows){
 async function stBoss(){
   if(net.busy.boss||!stOn())return;net.busy.boss=true;
   try{
+    await swarmFlush(false);
     if(bossHitQ.size){const d=[];for(const [id,dmg] of bossHitQ)for(let left=Math.round(dmg*10)/10;left>0&&d.length<10;left-=400)d.push([id,Math.min(400,Math.round(left*10)/10)]);bossHitQ.clear();await stCall('bosshits',[JSON.stringify(d)]).catch(()=>{})}
-    const res=await stSql('SELECT * FROM boss');applyBosses(rowsOf(res[0]));
-    for(const b of bosses)if(b.ctl&&!b.dead&&b.id!=null)stCall('bosssync',[b.id,bossSer(b)]).catch(()=>{});
+    const res=await stSql("SELECT * FROM boss;SELECT * FROM swarm WHERE sys = ''");applyBosses(rowsOf(res[0]).concat(rowsOf(res[1])));
+    for(const b of bosses)if(b.ctl&&!b.dead&&b.id!=null)bossCall(b,'sync',bossSer(b)).catch(()=>{});
   }catch(e){}finally{net.busy.boss=false}
 }
 function applyBosses(rows){
@@ -2637,16 +2741,16 @@ function applyBosses(rows){
     let b=bosses.find(x=>x.id===r.id);
     if(!b){
       if(r.dead&&!(net.name in hitters))continue; // an old wreck you had no part in
-      b=makeBoss(Math.min(4,r.tier|0),new V3(r.x,r.y,r.z),r.id);b.ctl=false;if(ok3(d.p))b.p.fromArray(d.p);
+      b=(r.hps!=null?makeSwarm:makeBoss)(Math.min(4,r.tier|0),new V3(r.x,r.y,r.z),r.id);b.ctl=false;if(ok3(d.p))b.p.fromArray(d.p);
       if(!r.dead)bossAnnounce(b);
     }
-    b.born=r.born;b.hp0=r.hp0;b.bounty=r.bounty;b.hitters=hitters;b.paid=paid;
-    b.hp=Math.max(0,r.hp-(bossHitQ.get(r.id)||0));
+    b.born=r.born;b.bounty=r.bounty;b.hitters=hitters;b.paid=paid;
+    bossHull(b,r);
     b.ctl=r.ctrl===net.name&&!r.dead;
     if(!b.ctl&&!r.dead){
       netTarget(b,r,d);b.ns=+d.s||0;
       const stale=srvMs()-r.ts>5000;
-      if((stale||b.p.distanceTo(pos)<2500)&&!(b.claimT>time)){b.claimT=time+3;stCall('bossclaim',[b.id]).catch(()=>{})}
+      if((stale||b.p.distanceTo(pos)<2500)&&!(b.claimT>time)){b.claimT=time+3;bossCall(b,'claim').catch(()=>{})}
     }
     if(r.dead&&!b.dead)bossDown(b);
     else if(r.dead)bossPay(b);
@@ -3110,7 +3214,7 @@ function updateHud3(dt,i,fwd){
   }
   if(hudMode===0||hudMode===2){
     for(const b of bots){if(b.dead)continue;const d=b.g.position.distanceTo(pos);if(d<cd){cd=d;best=b;kind='ship'}}
-    for(const m of merchants.concat(pirates,bosses)){if(m.dead||!m.mesh)continue;const d=m.p.distanceTo(pos);if(d<cd){cd=d;best=m;kind='ship'}}
+    for(const m of merchants.concat(pirates,bossShips())){if(m.dead||!m.mesh)continue;const d=m.p.distanceTo(pos);if(d<cd){cd=d;best=m;kind='ship'}}
     for(const sy of loaded)if(sy.mq){const d=sy.mq.g.position.distanceTo(pos);if(d<cd){cd=d;best={name:sy.mq.m.name,col:sy.mq.m.col,merchant:true,job:true,p:sy.mq.g.position};kind='ship'}} // a merchant with a job
     if(wrRun){const w=wrState().w,d=wrRun.g.position.distanceTo(pos);if(d<cd){cd=d;best={name:w?w.name:'stranded ship',col:0x8a6a4a,wreck:true,w,p:wrRun.g.position};kind='ship'}} // a stranded ship
   }
@@ -3119,7 +3223,7 @@ function updateHud3(dt,i,fwd){
   const key=best?kind+(best.name||best.n)+(kind==='planet'&&plKnown(best)?'+':''):''; // a planet redraws once surveyed
   if(key!==conKey){
     conKey=key;if(conObj){conHold.remove(conObj);freeModel(conObj);conObj=null}
-    if(best){conObj=kind==='post'?miniStationModel(best.col):kind==='planet'?miniPlanetModel(best):kind==='sun'?miniSunModel(best):kind==='pilot'?miniPilotModel(best):best.wreck?miniWreckModel(best.w||{id:1}):best.boss?miniShipModel(buildBossMesh,best):best.pirate?miniShipModel(buildPirateMesh,best):best.merchant?miniMerchantModel(best.col):miniBotModel(best.col);conHold.add(conObj)}
+    if(best){conObj=kind==='post'?miniStationModel(best.col):kind==='planet'?miniPlanetModel(best):kind==='sun'?miniSunModel(best):kind==='pilot'?miniPilotModel(best):best.wreck?miniWreckModel(best.w||{id:1}):best.boss?miniShipModel(best.sw?buildSwarmMesh:buildBossMesh,best):best.pirate?miniShipModel(buildPirateMesh,best):best.merchant?miniMerchantModel(best.col):miniBotModel(best.col);conHold.add(conObj)}
   }
   if(conObj)conObj.rotation.y+=dt*.9;
   hudTxtT-=dt;
@@ -3131,7 +3235,7 @@ function updateHud3(dt,i,fwd){
       else if(kind==='sun')conl.innerHTML='SUN \u00b7 '+best.name+'<br>'+ds+' to the surface';
       else if(kind==='pilot')conl.innerHTML=(hudMode===3?'FRIEND':'PILOT')+' \u00b7 '+best.n+'<br>'+ds+(hudMode===3?' \u00b7 '+sysName(best.g.position):'');
       else if(kind==='planet')conl.innerHTML='PLANET \u00b7 '+best.name+'<br>'+(plKnown(best)?'<b style="color:'+hexc(MATS[best.res].c)+'">'+MATS[best.res].n+' ore</b>':'<b style="color:var(--dim)">Unknown ore \u00b7 land to survey</b>')+' \u00b7 '+ds;
-      else if(best.boss)conl.innerHTML='<b style="color:#ff6a4a">PIRATE BOSS</b> \u00b7 '+best.name+'<br>'+ds+' \u00b7 hull '+Math.round(best.hp/best.hp0*100)+'%';
+      else if(best.boss)conl.innerHTML='<b style="color:#ff6a4a">'+(best.sw?'PIRATE SWARM':'PIRATE BOSS')+'</b> \u00b7 '+best.name+'<br>'+ds+' \u00b7 hull '+Math.round((best.sw?best.sw.hps[best.i]/swarmHp(best.tier):best.hp/best.hp0)*100)+'%';
       else if(best.pirate)conl.innerHTML='<b style="color:#ff6a4a">PIRATE</b> \u00b7 '+best.name+'<br>'+ds+' \u00b7 hull '+Math.round(best.hp/best.hp0*100)+'%';
       else if(best.wreck)conl.innerHTML='<b style="color:#ffa040">STRANDED SHIP</b> \u00b7 '+best.name+'<br>'+ds+' \u00b7 '+(!best.w?'jumping to warp':best.w.ph==='fix'?'under repair':best.w.ph==='distress'?'distress call':'waiting for its mechanic');
       else if(best.job)conl.innerHTML='MERCHANT \u00b7 '+best.name+'<br>'+ds+' \u00b7 waiting by the station';
@@ -4533,7 +4637,7 @@ const rkNoseMat=MATS.map(m=>new THREE.MeshBasicMaterial({color:m.c})),rkFinMat=n
 function rocketTargets(){ // everything a rocket may chase: [object, position, radius, kind]
   const l=[];
   for(const pr of pirates)if(pr.mesh&&pr.hp>0)l.push([pr,pr.p,pr.rad,'pirate']);
-  for(const b of bosses)if(!b.dead&&b.mesh)l.push([b,b.p,b.rad,'boss']);
+  for(const b of bossShips())if(b.mesh)l.push([b,b.p,b.rad,'boss']);
   for(const b of bots)if(!b.dead)l.push([b,b.g.position,6,'bot']);
   return l;
 }
@@ -4712,6 +4816,7 @@ function update(dt,i){
     if(aim)m.quaternion.setFromUnitVectors(new V3(0,0,-1),sdir);else m.quaternion.copy(q);
     m.userData={v:sdir.clone().multiplyScalar(260).add(vel),life:1.8,dm:GUN_DMG[gt]};m.add(new THREE.Mesh(bGlowGeo,bGlowT[gt]));scene.add(m);bullets.push(m);
   }
+  const bsL=bullets.length?bossShips():[];
   for(let n=bullets.length-1;n>=0;n--){
     const b=bullets[n],u=b.userData;sp0.copy(b.position);b.position.addScaledVector(u.v,dt);u.life-=dt;ssg.copy(b.position).sub(sp0);const sl=ssg.lengthSq();
     let hit=false;
@@ -4738,8 +4843,8 @@ function update(dt,i){
       ssw.copy(pr.p).sub(sp0);const t5=sl>0?clamp(ssw.dot(ssg)/sl,0,1):0;
       if(ssw.addScaledVector(ssg,-t5).length()<pr.rad){hit=true;hitPirate(pr,b.position,true,BOT_HIT*u.dm);break}
     }
-    if(!hit)for(const bs of bosses){
-      if(bs.dead||!bs.mesh)continue;
+    if(!hit)for(const bs of bsL){
+      if(!bs.mesh)continue;
       ssw.copy(bs.p).sub(sp0);const t6=sl>0?clamp(ssw.dot(ssg)/sl,0,1):0;
       if(ssw.addScaledVector(ssg,-t6).length()<bs.rad){hit=true;hitBoss(bs,b.position,BOT_HIT*u.dm);break}
     }

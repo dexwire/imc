@@ -164,10 +164,33 @@ const pboss = table(
   }
 );
 
+// Swarms: five small raiders that fight as one boss and share one bounty, paid when the last of them falls. Those with a sys patrol
+// that system (id "x,y,z~s0"); those with sys '' turned up in deep space (id "r<ms>"). One player simulates the whole swarm.
+const swarm = table(
+  { name: 'swarm', public: true },
+  {
+    id: t.string().primaryKey(),
+    sys: t.string(),
+    tier: t.u32(),
+    x: t.f64(), y: t.f64(), z: t.f64(), // where a deep space one appeared
+    hps: t.string(), // JSON [hull of each ship]
+    hp0: t.f64(), // all hulls together, undamaged
+    bounty: t.f64(),
+    dead: t.bool(),
+    deadAt: t.f64(),
+    born: t.f64(),
+    ctrl: t.string(),
+    ts: t.f64(),
+    data: t.string(), // JSON {p,q,s,ag} written by the controller
+    hitters: t.string(),
+    paid: t.string(),
+  }
+);
+
 // When each player's current session began (server ms): set at sign-in, and again when they come back after a minute away.
 const sess = table({ name: 'sess', public: true }, { nick: t.string().primaryKey(), since: t.f64() });
 
-const spacetimedb = schema({ player, drill, depot, fleet, shiphp, invites, rock, npc, boss, pboss, sess });
+const spacetimedb = schema({ player, drill, depot, fleet, shiphp, invites, rock, npc, boss, pboss, swarm, sess });
 export default spacetimedb;
 
 const nowMs = (ctx: { timestamp: { microsSinceUnixEpoch: bigint } }) => Number(ctx.timestamp.microsSinceUnixEpoch / 1000n);
@@ -195,6 +218,7 @@ export const register = spacetimedb.reducer({ name: t.string() }, (ctx, { name }
 
 type PlayerRow = Infer<typeof player.rowType>;
 type PbossRow = Infer<typeof pboss.rowType>;
+type SwarmRow = Infer<typeof swarm.rowType>;
 const me = (ctx: { sender: { toHexString(): string }; db: any }) => {
   const p = ctx.db.player.owner.find(ctx.sender.toHexString());
   if (!p) throw new SenderError('Sign in first');
@@ -620,15 +644,27 @@ export const pbossensure = spacetimedb.reducer({ sys: t.string(), list: t.string
     const hp0 = bossHp(tier);
     ctx.db.pboss.insert({ id, sys: a.sys, tier, hp: hp0, hp0, bounty: bossBounty(tier), dead: false, deadAt: 0, born: 0, ctrl: '', ts: 0, data: '', hitters: '{}', paid: '[]' });
   }
-  let last = 0, pick: PbossRow | null = null;
-  for (const b of ctx.db.pboss.iter()) {
-    if (b.sys !== a.sys) continue;
-    last = Math.max(last, b.born);
-    if (b.dead && now - b.deadAt >= day && (!pick || b.deadAt < pick.deadAt)) pick = b;
-  }
-  if (pick && now - last >= day)
-    ctx.db.pboss.id.update({ ...pick, hp: pick.hp0, bounty: bossBounty(pick.tier), dead: false, deadAt: 0, born: now, ctrl: '', ts: 0, data: '', hitters: '{}', paid: '[]' });
+  bringBack(ctx, a.sys, now, day);
 });
+
+// At most one of a system's patrols, boss or swarm, returns each day: the one that has been gone longest.
+function bringBack(ctx: { db: any }, sys: string, now: number, day: number) {
+  let last = 0, boss: PbossRow | null = null, sw: SwarmRow | null = null;
+  for (const b of ctx.db.pboss.iter() as Iterable<PbossRow>) {
+    if (b.sys !== sys) continue;
+    last = Math.max(last, b.born);
+    if (b.dead && now - b.deadAt >= day && (!boss || b.deadAt < boss.deadAt)) boss = b;
+  }
+  for (const b of ctx.db.swarm.iter() as Iterable<SwarmRow>) {
+    if (b.sys !== sys) continue;
+    last = Math.max(last, b.born);
+    if (b.dead && now - b.deadAt >= day && (!sw || b.deadAt < sw.deadAt)) sw = b;
+  }
+  if (now - last < day) return;
+  const fresh = { dead: false, deadAt: 0, born: now, ctrl: '', ts: 0, data: '', hitters: '{}', paid: '[]' };
+  if (sw && (!boss || sw.deadAt < boss.deadAt)) ctx.db.swarm.id.update({ ...sw, ...fresh, ...swarmHull(sw.tier), bounty: swarmBounty(sw.tier) });
+  else if (boss) ctx.db.pboss.id.update({ ...boss, ...fresh, hp: boss.hp0, bounty: bossBounty(boss.tier) });
+}
 
 export const pbosssync = spacetimedb.reducer({ id: t.string(), data: t.string() }, (ctx, { id, data }) => {
   const p = me(ctx);
@@ -683,4 +719,97 @@ export const pbosspaid = spacetimedb.reducer({ id: t.string() }, (ctx, { id }) =
   if (!b || !b.dead || !(p.nick in parseObj(b.hitters))) return;
   const paid = parseList(b.paid);
   if (!paid.includes(p.nick)) { paid.push(p.nick); ctx.db.pboss.id.update({ ...b, paid: JSON.stringify(paid) }); }
+});
+
+// ---- swarms ----
+const SWARM_N = 5, SWARM_MAX = 2;
+const swarmHp = (tier: number) => 260 + 120 * tier; // each ship (same numbers in the game)
+const swarmBounty = (tier: number) => [5000, 10000, 18000, 33000, 60000][tier]; // for the whole swarm
+const swarmHull = (tier: number) => ({ hps: JSON.stringify(Array(SWARM_N).fill(swarmHp(tier))), hp0: SWARM_N * swarmHp(tier) });
+const swarmNew = (tier: number) => ({ tier, ...swarmHull(tier), bounty: swarmBounty(tier), dead: false, deadAt: 0, hitters: '{}', paid: '[]' });
+
+// Make sure a system's patrolling swarm exists (the game picks its tier from the system's seed), then bring one patrol back if it is time.
+export const swarmensure = spacetimedb.reducer({ sys: t.string(), tier: t.u32(), day: t.f64() }, (ctx, a) => {
+  me(ctx);
+  if (!SYS_RE.test(a.sys) || a.sys === '0,0,0' || a.tier > 4 || !fin(a.day)) throw new SenderError('Bad swarm');
+  const id = a.sys + '~s0';
+  if (!ctx.db.swarm.id.find(id)) ctx.db.swarm.insert({ id, sys: a.sys, x: 0, y: 0, z: 0, ...swarmNew(a.tier), born: 0, ctrl: '', ts: 0, data: '' });
+  bringBack(ctx, a.sys, nowMs(ctx), Math.min(6 * 3600_000, Math.max(5 * 60_000, a.day)));
+});
+
+// One turns up in deep space, alone or beside a boss: kept rare like the bosses.
+export const swarmspawn = spacetimedb.reducer(
+  { tier: t.u32(), x: t.f64(), y: t.f64(), z: t.f64(), data: t.string() },
+  (ctx, a) => {
+    const p = me(ctx);
+    if (a.tier > 4 || !fin(a.x, a.y, a.z) || a.data.length > 400) throw new SenderError('Bad swarm');
+    const now = nowMs(ctx), gone: string[] = [];
+    let alive = 0, last = 0;
+    for (const b of ctx.db.swarm.iter()) {
+      if (b.sys) continue;
+      if (b.dead ? now - b.deadAt > BOSS_KEEP : now - b.born > BOSS_LIFE) { gone.push(b.id); continue; }
+      last = Math.max(last, b.born);
+      if (!b.dead) { alive++; if (Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) < 20_000) return; }
+    }
+    for (const id of gone) ctx.db.swarm.id.delete(id);
+    if (alive >= SWARM_MAX || now - last < BOSS_GAP) return;
+    ctx.db.swarm.insert({ id: 'r' + Math.floor(now), sys: '', x: a.x, y: a.y, z: a.z, ...swarmNew(a.tier), born: now, ctrl: p.nick, ts: now, data: a.data });
+  }
+);
+
+export const swarmsync = spacetimedb.reducer({ id: t.string(), data: t.string() }, (ctx, { id, data }) => {
+  const p = me(ctx);
+  const b = ctx.db.swarm.id.find(id);
+  if (!b || b.ctrl !== p.nick || b.dead || data.length > 400) return;
+  ctx.db.swarm.id.update({ ...b, data, ts: nowMs(ctx) });
+});
+
+// Take over its flight when nobody is running it, its pilot went offline, or the asker is clearly nearer.
+export const swarmclaim = spacetimedb.reducer({ id: t.string() }, (ctx, { id }) => {
+  const p = me(ctx);
+  const b = ctx.db.swarm.id.find(id);
+  if (!b || b.dead || b.ctrl === p.nick) return;
+  const now = nowMs(ctx);
+  let grant = !b.ctrl || now - b.ts > 5_000;
+  if (!grant) {
+    const c = ctx.db.player.nick.find(b.ctrl);
+    if (!c || now - c.seen > 12_000) grant = true;
+    else {
+      let at: number[] | null = null;
+      try { const d = JSON.parse(b.data); if (Array.isArray(d.p) && d.p.length === 3 && fin(d.p[0], d.p[1], d.p[2])) at = d.p; } catch { at = null; }
+      if (at) { const dist = (q: PlayerRow) => Math.hypot(q.px - at![0], q.py - at![1], q.pz - at![2]); grant = dist(p) + 1500 < dist(c); }
+    }
+  }
+  if (grant) ctx.db.swarm.id.update({ ...b, ctrl: p.nick, ts: now });
+});
+
+// Shots that hit its ships: JSON [[id, ship, dmg], ...]. Everyone who hits any of them is on the bounty list.
+export const swarmhits = spacetimedb.reducer({ data: t.string() }, (ctx, { data }) => {
+  const p = me(ctx);
+  if (data.length > 2000) throw new SenderError('Too much at once');
+  let list: unknown;
+  try { list = JSON.parse(data); } catch { throw new SenderError('Bad hits'); }
+  if (!Array.isArray(list)) throw new SenderError('Bad hits');
+  const now = nowMs(ctx);
+  for (const h of list.slice(0, 20)) {
+    if (!Array.isArray(h)) continue;
+    const [id, n, dmg] = h;
+    if (typeof id !== 'string' || typeof n !== 'number' || n < 0 || n >= SWARM_N || n % 1 || !fin(dmg) || dmg <= 0 || dmg > 400) continue;
+    const b = ctx.db.swarm.id.find(id);
+    if (!b || b.dead) continue;
+    const hps = JSON.parse(b.hps) as number[];
+    if (!(hps[n] > 0)) continue;
+    hps[n] = Math.max(0, Math.round((hps[n] - dmg) * 10) / 10);
+    const hitters = parseObj(b.hitters), dead = hps.every(x => x <= 0);
+    hitters[p.nick] = (Number(hitters[p.nick]) || 0) + dmg;
+    ctx.db.swarm.id.update({ ...b, hps: JSON.stringify(hps), hitters: JSON.stringify(hitters), dead, deadAt: dead ? now : 0 });
+  }
+});
+
+export const swarmpaid = spacetimedb.reducer({ id: t.string() }, (ctx, { id }) => {
+  const p = me(ctx);
+  const b = ctx.db.swarm.id.find(id);
+  if (!b || !b.dead || !(p.nick in parseObj(b.hitters))) return;
+  const paid = parseList(b.paid);
+  if (!paid.includes(p.nick)) { paid.push(p.nick); ctx.db.swarm.id.update({ ...b, paid: JSON.stringify(paid) }); }
 });
