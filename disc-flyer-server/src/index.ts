@@ -507,7 +507,7 @@ export const npchold = spacetimedb.reducer({ id: t.string() }, (ctx, { id }) => 
 // ---- Pirate bosses ----
 const BOSS_GAP = 3 * 60_000, BOSS_LIFE = 15 * 60_000, BOSS_KEEP = 30 * 60_000, BOSS_MAX = 3;
 const bossHp = (tier: number) => 1200 + 600 * tier;
-const bossBounty = (tier: number) => 3000 + 3000 * tier;
+const bossBounty = (tier: number) => [4000, 8000, 15000, 28000, 50000][tier]; // about what that tier's guns and rockets cost (same list in the game)
 const parseObj = (s: string): Record<string, number> => { try { const o = JSON.parse(s); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch { return {}; } };
 const parseList = (s: string): string[] => { try { const o = JSON.parse(s); return Array.isArray(o) ? o.filter(x => typeof x === 'string') : []; } catch { return []; } };
 function bossTidy(ctx: { db: any }, now: number) { // old wrecks and bosses nobody beat in time are cleared away
@@ -612,7 +612,11 @@ export const pbossensure = spacetimedb.reducer({ sys: t.string(), list: t.string
     const [n, tier] = e;
     if (typeof n !== 'number' || typeof tier !== 'number' || n < 0 || n > 4 || n % 1 || tier < 0 || tier > 4 || tier % 1) continue;
     const id = a.sys + '~' + n;
-    if (ctx.db.pboss.id.find(id)) continue;
+    const old = ctx.db.pboss.id.find(id);
+    if (old) { // made before bounties changed: a living one gets today's bounty
+      if (!old.dead && old.bounty !== bossBounty(old.tier)) ctx.db.pboss.id.update({ ...old, bounty: bossBounty(old.tier) });
+      continue;
+    }
     const hp0 = bossHp(tier);
     ctx.db.pboss.insert({ id, sys: a.sys, tier, hp: hp0, hp0, bounty: bossBounty(tier), dead: false, deadAt: 0, born: 0, ctrl: '', ts: 0, data: '', hitters: '{}', paid: '[]' });
   }
@@ -623,7 +627,7 @@ export const pbossensure = spacetimedb.reducer({ sys: t.string(), list: t.string
     if (b.dead && now - b.deadAt >= day && (!pick || b.deadAt < pick.deadAt)) pick = b;
   }
   if (pick && now - last >= day)
-    ctx.db.pboss.id.update({ ...pick, hp: pick.hp0, dead: false, deadAt: 0, born: now, ctrl: '', ts: 0, data: '', hitters: '{}', paid: '[]' });
+    ctx.db.pboss.id.update({ ...pick, hp: pick.hp0, bounty: bossBounty(pick.tier), dead: false, deadAt: 0, born: now, ctrl: '', ts: 0, data: '', hitters: '{}', paid: '[]' });
 });
 
 export const pbosssync = spacetimedb.reducer({ id: t.string(), data: t.string() }, (ctx, { id, data }) => {
