@@ -1,7 +1,7 @@
 // Disc Flyer service worker: once the game has been opened, it starts and plays offline too.
 // The game page is fetched fresh whenever there is a connection (so updates arrive straight away) and the cached copy
 // is used without one. three.js and the icons come from the cache. The online database is never cached.
-const CACHE = 'discflyer-v3';
+const CACHE = 'discflyer-v4';
 const THREE_URL = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png',
   './icons/maskable-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png'];
@@ -45,7 +45,7 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (req.mode === 'navigate' || (url.origin === location.origin && /\/(index\.html)?$/.test(url.pathname))) { e.respondWith(pageFirst(req)); return; }
+  if (url.origin === location.origin && /\/(index\.html)?$/.test(url.pathname)) { e.respondWith(pageFirst(req)); return; }
   if (url.href === THREE_URL || (url.origin === location.origin && /\.(png|webmanifest)$/.test(url.pathname))) { e.respondWith(cacheFirst(req)); return; }
-  // everything else (the SpacetimeDB database) goes straight to the network
+  // everything else (other pages such as art-test.html, which must never be saved as the game, and the SpacetimeDB database) goes straight to the network
 });
