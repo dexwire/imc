@@ -524,7 +524,7 @@ export const bossspawn = spacetimedb.reducer(
     const p = me(ctx);
     if (a.tier > 4 || !fin(a.x, a.y, a.z) || a.data.length > 400) throw new SenderError('Bad boss');
     const now = nowMs(ctx);
-      bossTidy(ctx, now);
+    bossTidy(ctx, now);
     let alive = 0, last = 0;
     for (const b of ctx.db.boss.iter()) {
       last = Math.max(last, b.born);
