@@ -1,7 +1,7 @@
 // Disc Flyer service worker: once the game has been opened, it starts and plays offline too.
 // The game page is fetched fresh whenever there is a connection (so updates arrive straight away) and the cached copy
 // is used without one. three.js and the icons come from the cache. The online database is never cached.
-const CACHE = 'discflyer-v2';
+const CACHE = 'discflyer-v3';
 const THREE_URL = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png',
   './icons/maskable-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png'];
