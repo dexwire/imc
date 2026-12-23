@@ -270,6 +270,8 @@ const sfx={
   view(){hiss({lp:500,lp2:150,d:.08,vol:.07,wet:.1});tone({f:150,f2:95,d:.1,vol:.06})},
   drill(){tone({f:62,f2:40,d:.32,vol:.24});tone({f:80,f2:160,a:.05,d:.6,vol:.05,type:'sawtooth',lp:320,at:.15})},
   collect(){[220,277,330].forEach((f,k)=>tone({f,d:.22,vol:.055,type:'triangle',at:k*.07,wet:.4}))},
+  beep(go){tone({f:go?330:165,d:go?.7:.28,vol:.08,type:'triangle',wet:.4});if(go)tone({f:165,d:.8,vol:.08,wet:.4})},
+  ring(){tone({f:196,d:.35,vol:.06,type:'triangle',wet:.5});tone({f:294,d:.45,vol:.04,type:'triangle',at:.06,wet:.5})},
   chime(){if(lim('chime',1)){tone({f:262,d:.3,vol:.045,type:'triangle',wet:.5});tone({f:392,d:.45,vol:.03,type:'triangle',at:.1,wet:.5})}},
   boost(){hiss({lp:140,lp2:1100,a:.25,d:.9,vol:.14,wet:.4});tone({f:52,f2:104,a:.3,d:1,vol:.12,wet:.3})},
   death(){hiss({lp:900,lp2:50,a:.02,d:3,vol:.55,wet:.6});tone({f:52,f2:20,a:.02,d:3.2,vol:.5,wet:.5});tone({f:104,f2:30,d:1.2,vol:.2,type:'triangle',lp:350})},
@@ -380,7 +382,7 @@ function renderInv(){
     '<div class="row"><i style="background:#'+m.c.toString(16).padStart(6,'0')+'"></i><span>'+m.n+'</span><div class="bar"><div style="width:'+(inv[k]/mx*100)+'%;background:#'+m.c.toString(16).padStart(6,'0')+'"></div></div><b>'+inv[k]+'</b></div>').join('')+
     (tgtLine?'<div class="foot"><span>'+tgtLine+'</span></div>':'')+
     '<div class="foot"><span>Cargo <b'+(total>=CAP?' class="dn"':'')+'>'+total+' / '+CAP+'</b></span><span>Credits <b>'+credits+'</b></span><span>Deposits mined <b>'+spheresMined+'</b></span></div>'+
-    '<div class="foot"><span>Level <b>'+playerLevel()+'</b></span><span>Net worth <b>'+netWorth()+' cr</b></span><span>Alien rides <b>'+alState().done+'</b></span><span>Merchant jobs <b>'+mqState().done+'</b></span><span>Ships rescued <b>'+wrState().done+'</b></span></div>'+
+    '<div class="foot"><span>Level <b>'+playerLevel()+'</b></span><span>Net worth <b>'+netWorth()+' cr</b></span><span>Alien rides <b>'+alState().done+'</b></span><span>Merchant jobs <b>'+mqState().done+'</b></span><span>Ships rescued <b>'+wrState().done+'</b></span><span>Races won <b>'+rcState().done+'</b></span></div>'+
     '<div class="foot"><span>Drills '+MATS.map((m,k)=>'<b style="color:'+hexc(m.c)+'">'+m.n+' '+drillInv[k]+'</b>').join(' \u00b7 ')+'</span></div>'+
     '<div class="foot"><span>Laser '+MATS.filter((m,k)=>laserOwned[k]).map(m=>'<b style="color:'+hexc(m.c)+'">'+m.n+'</b>').join(' \u00b7 ')+'</span></div>'+
     '<div class="foot"><span>Guns <b style="color:'+hexc(MATS[topGun()].c)+'">'+MATS[topGun()].n+'</b></span><span>Rockets '+(topRocket()<0?'<b style="color:var(--dim)">none</b>':'<b style="color:'+hexc(MATS[topRocket()].c)+'">'+MATS[topRocket()].n+'</b>')+'</span></div>'+
@@ -556,12 +558,12 @@ const BASE=[4,7,18,32,65];
 const C=30000,C_OLD=20000,LOAD=10500,UNLOAD=12500; // grid spacing of solar systems (was 12000, then 15000, then 20000: saved positions are moved with their system)
 const stations=[],spheres=[],systems=new Map(),loaded=[],merchants=[];
 // Lumpy, pitted rocks: a faceted icosphere pushed around by noise, with deep craters (dark inside, lighter rims) so they read like swiss cheese
+const RKA=20,RKB=40;
 function makeRock(seed){
   const rng=mulberry(seed),g=new THREE.IcosahedronGeometry(.5,7),pa=g.attributes.position,n=pa.count,col=new Float32Array(n*3);
   const craters=[];for(let i=0;i<22;i++)craters.push({c:new V3(rng()*2-1,rng()*2-1,rng()*2-1).normalize(),r:.16+rng()*.3,d:.12+rng()*.14});
   const ph=[rng()*6,rng()*6,rng()*6,rng()*6],v=new V3();
-  for(let i=0;i<n;i++){
-    v.fromBufferAttribute(pa,i).normalize();
+  const shape=v=>{ // [radius, shade] in a direction
     let h=.09*Math.sin(v.x*3.1+ph[0])*Math.sin(v.y*2.7+ph[1])*Math.cos(v.z*3.4+ph[2])+.05*Math.sin(v.x*7.3+ph[3])*Math.sin(v.y*6.1+ph[0])*Math.sin(v.z*8.2+ph[1])+.018*Math.sin(v.x*17+ph[2])*Math.sin(v.y*15+ph[3])*Math.sin(v.z*19+ph[0]);
     let shade=.9;
     for(const c of craters){
@@ -569,8 +571,11 @@ function makeRock(seed){
       if(th<c.r){const f=1-th/c.r,b=f*f*(3-2*f);h-=c.d*b;shade=Math.min(shade,.9-.6*b)}
       else if(th<c.r*1.3){const t=1-(th-c.r)/(c.r*.3);h+=c.d*.3*t*t;shade=Math.max(shade,1)}
     }
-    v.multiplyScalar(Math.max(.34,.5*(1+h)));pa.setXYZ(i,v.x,v.y,v.z);col[i*3]=col[i*3+1]=col[i*3+2]=shade;
-  }
+    return [Math.max(.34,.5*(1+h)),shade];
+  };
+  for(let i=0;i<n;i++){const [r,shade]=shape(v.fromBufferAttribute(pa,i).normalize());v.multiplyScalar(r);pa.setXYZ(i,v.x,v.y,v.z);col[i*3]=col[i*3+1]=col[i*3+2]=shade}
+  const rad=g.userData.rad=new Float32Array(RKA*RKB); // the same shape as a small table, so ships touch the real surface
+  for(let a=0;a<RKA;a++)for(let b=0;b<RKB;b++)rad[a*RKB+b]=shape(v.setFromSphericalCoords(1,(a+.5)/RKA*Math.PI,(b+.5)/RKB*2*Math.PI-Math.PI))[0];
   g.setAttribute('color',new THREE.BufferAttribute(col,3));g.computeVertexNormals();
   // smooth shading: the faces don't share vertices, so average the normals of every copy of each corner
   const nm=g.attributes.normal,acc=new Map(),key=i=>Math.round(pa.getX(i)*1e4)+','+Math.round(pa.getY(i)*1e4)+','+Math.round(pa.getZ(i)*1e4);
@@ -1197,7 +1202,7 @@ const INFO=()=>`<h3>Controls</h3><p>Change keys and buttons in Paused \u2192 Con
 <h3>Install as an app</h3><p>Disc Flyer is a web app you can install: use <b>Install app</b> on the sign-in screen (or your browser's install option; on iPhone and iPad, Share \u2192 Add to Home Screen). It then opens full screen from its own icon, and once opened it also starts without a connection for offline play.</p>
 <h3>Tutorial</h3><p>A short tutorial runs on your first flight: fly, mine, sell, buy a drill and place it. Restart or skip it from <b>Tutorial</b> in the pause menu.</p>
 <h3>Sound</h3><p>Engine, weapons, mining, landings, trading and explosions all have sound. It starts after your first key press, click or tap. Pick <b>Sound</b> in the pause menu to choose High, Medium, Low or Off.</p>
-<h3>Mining and trading</h3><p>Aim at a sphere and hold the laser to mine it. You start with an iron-only laser: buy an upgrade for each other ore on the Lasers tab, right after Sell (the tab goes away once you own them all). The beam shows the colour of the ore it is cutting, or your most valuable ore when it is not on a rock. Bullets only chip rocks and give no ore. Cargo holds 120 units. Fly into a space station (within about 300 units) and open trade to sell ore. The game keeps running while you trade, so stay close: drift more than about 500 units from the station and the panel closes. Your home station pays a flat base price for every ore; stations in other systems pay more for some ores and less for others, so haul ore to where it pays best. Gold and the costlier laser upgrades unlock as your mining grows: the gold laser needs an iron drill and iron freighter, crystal needs copper ones, void needs gold ones.</p>
+<h3>Mining and trading</h3><p>Asteroids are solid: hit one and you bounce off, losing speed but no hull. Aim at a sphere and hold the laser to mine it. You start with an iron-only laser: buy an upgrade for each other ore on the Lasers tab, right after Sell (the tab goes away once you own them all). The beam shows the colour of the ore it is cutting, or your most valuable ore when it is not on a rock. Bullets only chip rocks and give no ore. Cargo holds 120 units. Fly into a space station (within about 300 units) and open trade to sell ore. The game keeps running while you trade, so stay close: drift more than about 500 units from the station and the panel closes. Your home station pays a flat base price for every ore; stations in other systems pay more for some ores and less for others, so haul ore to where it pays best. Gold and the costlier laser upgrades unlock as your mining grows: the gold laser needs an iron drill and iron freighter, crystal needs copper ones, void needs gold ones.</p>
 <h3>Solar systems</h3><p>Each sun has planets on their own orbits, all within a band around one shared plane. Planets can have up to four moons depending on their size, and moons orbit their planet. Orbit lines show for the nearest system only. Asteroid belts, debris fields and rock rings are rich in different ores.</p>
 <h3>Gravity</h3><p>Suns pull harder the closer you get, so thrust away before you fall in. Planets pull gently inside the orbit of their outermost moon.</p>
 <h3>Landing</h3><p>Hover level above a planet or moon and slow below about 90 u/s and the landing magnet pulls you down. Once landed you can spin and shoot but not move. Gas or up lifts off. Hitting a surface any other way, or a sun, bounces you off.</p>
@@ -1214,6 +1219,7 @@ const INFO=()=>`<h3>Controls</h3><p>Change keys and buttons in Paused \u2192 Con
 <h3>Side quests: alien rides</h3><p>One alien waits somewhere on one planet of every solar system and wants a ride to a planet in a nearby system. Nothing points the way to it: you have to come across it while exploring planets. Land beside it and press <b>${lbl('trade')}</b> to take it aboard; you can carry one at a time. Its planet shows as a green ring on the star map and a marker on screen. Land anywhere on that planet to drop it off and get paid; it waves goodbye and is gone once you lift off. The fare grows with your level (one for each laser upgrade and each ore you run freighters and haulers of) and your net worth (credits plus the value of your cargo, drills, lasers and ships), and a little with the distance. A new alien turns up in a system a few minutes after you take its last one. Quests are your own: other players have their own aliens.</p>
 <h3>Side quests: merchant jobs</h3><p>Now and then a merchant ship waits beside a system's space station. Nothing points the way to it: you come across it. Pull up within about 170 m and its offer shows: press <b>${lbl('trade')}</b> to take the job. A green marker (and a green ring on the star map) leads you to a green asteroid in a nearby system. Any mining laser can cut it, but it takes about 50 seconds of steady cutting, far longer than a normal rock, and the green ore does not take up cargo space. Then the marker leads back to the merchant: fly alongside and you are paid on the spot, well above an alien ride and more as your level and net worth grow. You can work for one merchant at a time; the one you work for waits for you, and after the job it moves on.</p>
 <h3>Side quests: stranded ships</h3><p>Now and then, while you cruise between the solar systems, a big damaged ship sends out a distress call, and an orange marker shows where it drifts. Land on the small pad on its back (come in slow and level, as on a planet) and press <b>${lbl('trade')}</b> to take the job: its alien mechanic waits on a planet of a nearby system, and the marker leads you there. Land beside the mechanic to take them aboard, then land on the ship's pad again. The mechanic patches the warp drive, you are paid well (more than a merchant job, and more as your level and net worth grow), and the ship jumps away to warp, so clear the pad. If you fly far away before taking the job, someone else answers the call.</p>
+<h3>Side quests: ring races</h3><p>Now and then, out between the solar systems, a racing ship waits at the start gate of a ring course, shown by a pink marker. Fly up beside it and press <b>${lbl('trade')}</b> to race. You both line up, and after the countdown it is first through every ring in order: the next ring glows gold and the marker points at it. Solid asteroids crowd the course, but the racer always knows a clear line. You will need hyperdrive on the straights, and nerve in the bends. If you miss a ring, go back for it. Win and you are paid; every win brings a faster rival, from iron to void, and a bigger purse. Lose and it costs nothing: your rival will race you again, back the other way.</p>
 <h3>Escort fighters</h3><p>The Fighters tab sells escort fighters, one line per ore. A fighter guards a hauler of its own ore (iron fighters guard iron haulers), so you need that hauler first, and you can own one fighter per hauler. It flies beside its hauler, docks with it, and attacks pirates that come near, usually driving them off (you get half the bounty for any it shoots down). Pirates sometimes turn on the fighter instead.</p>
 <h3>Damage and repairs</h3><p>Pirate fire wears down a hauler's or fighter's hull. Light damage is patched up for free while it is docked. Below ${Math.round(HULL_RET*100)}% hull it breaks off, flies back to its space station and waits there. Repair it at any space station on the <b>Repairs</b> tab (after Fighters): pick the ship and press <b>A</b> / <b>Space</b> or <b>X</b> / <b>Enter</b>. A repair costs half of what you paid for that ship.</p>
 <h3>Saving</h3><p>Your progress is always saved. Online, the database keeps it. Offline, it is kept in this browser: choose <b>Play offline</b> to carry on where you stopped. Quitting from the pause menu saves first.</p>
@@ -2486,7 +2492,7 @@ function buildSwarmMesh(s){ // a wasp of a raider: helmet head with two red eyes
 }
 function bossTry(dt){ // now and then, while you cruise between the systems, a boss shows up ahead of you
   bossTryT-=dt;if(bossTryT>0)return;bossTryT=BOSS_TRY;
-  if(dying>0||landed||!deepSpaceAt(pos)||Math.random()>BOSS_CHANCE)return;
+  if(dying>0||landed||rcRun||!deepSpaceAt(pos)||Math.random()>BOSS_CHANCE)return; // not in the middle of a race course
   if(bosses.some(b=>!b.dead&&!b.patrol&&b.p.distanceTo(pos)<20000))return;
   const at=pos.clone().addScaledVector(new V3(0,0,-1).applyQuaternion(q),1800).add(new V3(rnd(-300,300),rnd(-200,200),rnd(-300,300)));
   if(!deepSpaceAt(at))return;
@@ -2868,7 +2874,7 @@ function landInteract(){
   const d2={k,pos:ppos,quat,t0:time};pl.drills.push(d2);attachDrill(pl,d2);
   sfx.drill();burst(landed.mesh.localToWorld(ppos.clone()),MATS[k].c,18,50,1.1);note('Placed '+MATS[k].n+' drill');refreshUI();
 }
-function interact(){if(tradeOpen){closeTrade();return}if(landed){landInteract();return}if(!dockSt&&mqInteract())return;openTrade()}
+function interact(){if(tradeOpen){closeTrade();return}if(landed){landInteract();return}if(!dockSt&&(rcInteract()||mqInteract()))return;openTrade()}
 
 // ---- Planet / moon contact: magnet landing when level and slow, otherwise bounce ----
 const HIT=2.3,LAND_H=1,MAGNET=16;
@@ -2934,8 +2940,34 @@ function landedStep(dt,i,r){
     burst(pos,0xcfc8bd,10,30,.8);landed=null;sfx.liftoff();
   }
 }
+// ---- Asteroids are solid: the belts', the quest's green one and the race course's. Each frame picks the few within reach, and
+// every step of the flight is checked against their real, cratered surface ----
+const rockNear=[],rkN=new V3(),rkL=new V3(),rkQ=new Q();
+function rocksInReach(dt){
+  rockNear.length=0;if(landed||carrySt||dying>0)return;const reach=HIT+6+(vel.length()+bump.length())*dt;
+  const add=c=>{const r=c.scale.x*.62+reach;if(c.position.distanceToSquared(pos)<r*r)rockNear.push(c)};
+  for(const c of spheres)add(c);if(mqRock)add(mqRock);if(rcRun)for(const c of rcRun.rocks)add(c);
+}
+function rockRad(c,n){ // how far the surface is from the rock's middle, in the direction n
+  const l=rkL.copy(n).applyQuaternion(rkQ.copy(c.quaternion).invert()),t=c.geometry.userData.rad;
+  const a=Math.min(RKA-1,Math.floor(Math.acos(clamp(l.y,-1,1))/Math.PI*RKA)),b=Math.min(RKB-1,Math.floor((Math.atan2(l.x,l.z)/(2*Math.PI)+.5)*RKB));
+  return t[a*RKB+b]*c.scale.x;
+}
+function rockPass(){
+  for(const c of rockNear){
+    if(c.userData.removed)continue;
+    const d=rkN.copy(pos).sub(c.position).length();if(d>c.scale.x*.62+HIT)continue;
+    if(d>1e-3)rkN.divideScalar(d);else rkN.set(0,1,0);
+    const r=rockRad(c,rkN)+HIT;if(d>=r)continue;
+    pos.copy(c.position).addScaledVector(rkN,r);
+    const imp=-vel.dot(rkN),bn=bump.dot(rkN);if(bn<0)bump.addScaledVector(rkN,-bn);
+    if(imp<=0)continue;
+    vel.addScaledVector(rkN,imp*(imp>10?1.35:1)).multiplyScalar(1-Math.min(.45,imp/700)); // thrown back, and the scrape costs speed
+    if(imp>10){sfx.bounce(imp);shake=Math.max(shake,Math.min(.6,imp/220));burst(rkL.copy(pos).addScaledVector(rkN,-HIT),0xa79f94,Math.min(26,6+Math.floor(imp/12)),20+imp*.25,1.1)}
+  }
+}
 function contactPass(dt,upv){
-  landHint='';wrContact(dt,upv);if(landed)return;
+  landHint='';rockPass();wrContact(dt,upv);if(landed)return;
   eachBody((mesh,rad,name,noLand)=>{
     if(landed||dying>0)return;
     const ud=mesh.userData,bp=mesh.position,bv=ud.bv;
@@ -3217,13 +3249,14 @@ function updateHud3(dt,i,fwd){
     for(const m of merchants.concat(pirates,bossShips())){if(m.dead||!m.mesh)continue;const d=m.p.distanceTo(pos);if(d<cd){cd=d;best=m;kind='ship'}}
     for(const sy of loaded)if(sy.mq){const d=sy.mq.g.position.distanceTo(pos);if(d<cd){cd=d;best={name:sy.mq.m.name,col:sy.mq.m.col,merchant:true,job:true,p:sy.mq.g.position};kind='ship'}} // a merchant with a job
     if(wrRun){const w=wrState().w,d=wrRun.g.position.distanceTo(pos);if(d<cd){cd=d;best={name:w?w.name:'stranded ship',col:0x8a6a4a,wreck:true,w,p:wrRun.g.position};kind='ship'}} // a stranded ship
+    if(rcRun&&rcRun.g){const d=rcRun.p.distanceTo(pos);if(d<cd){cd=d;best=rcRun.ship;kind='ship'}} // the racer
   }
   const bpos=b=>kind==='planet'?b.mesh.position:kind==='sun'?b.center:b.p||b.g.position,bcol=b=>kind==='sun'?b.sunC:b.col;
   if(best){dir2.copy(bpos(best)).sub(pos).normalize();cmpCon.position.copy(dir2);cmpCon.material.color.setHex(bcol(best));const bl=Math.sin(time*9);cmpCon.visible=bl>0;cmpCon.scale.setScalar(1+.3*bl);if(kind==='post'&&best===bs)cmpSt.visible=false}else cmpCon.visible=false;
   const key=best?kind+(best.name||best.n)+(kind==='planet'&&plKnown(best)?'+':''):''; // a planet redraws once surveyed
   if(key!==conKey){
     conKey=key;if(conObj){conHold.remove(conObj);freeModel(conObj);conObj=null}
-    if(best){conObj=kind==='post'?miniStationModel(best.col):kind==='planet'?miniPlanetModel(best):kind==='sun'?miniSunModel(best):kind==='pilot'?miniPilotModel(best):best.wreck?miniWreckModel(best.w||{id:1}):best.boss?miniShipModel(best.sw?buildSwarmMesh:buildBossMesh,best):best.pirate?miniShipModel(buildPirateMesh,best):best.merchant?miniMerchantModel(best.col):miniBotModel(best.col);conHold.add(conObj)}
+    if(best){conObj=kind==='post'?miniStationModel(best.col):kind==='planet'?miniPlanetModel(best):kind==='sun'?miniSunModel(best):kind==='pilot'?miniPilotModel(best):best.racer?miniShipModel(buildRacerMesh,best):best.wreck?miniWreckModel(best.w||{id:1}):best.boss?miniShipModel(best.sw?buildSwarmMesh:buildBossMesh,best):best.pirate?miniShipModel(buildPirateMesh,best):best.merchant?miniMerchantModel(best.col):miniBotModel(best.col);conHold.add(conObj)}
   }
   if(conObj)conObj.rotation.y+=dt*.9;
   hudTxtT-=dt;
@@ -3237,6 +3270,7 @@ function updateHud3(dt,i,fwd){
       else if(kind==='planet')conl.innerHTML='PLANET \u00b7 '+best.name+'<br>'+(plKnown(best)?'<b style="color:'+hexc(MATS[best.res].c)+'">'+MATS[best.res].n+' ore</b>':'<b style="color:var(--dim)">Unknown ore \u00b7 land to survey</b>')+' \u00b7 '+ds;
       else if(best.boss)conl.innerHTML='<b style="color:#ff6a4a">'+(best.sw?'PIRATE SWARM':'PIRATE BOSS')+'</b> \u00b7 '+best.name+'<br>'+ds+' \u00b7 hull '+Math.round((best.sw?best.sw.hps[best.i]/swarmHp(best.tier):best.hp/best.hp0)*100)+'%';
       else if(best.pirate)conl.innerHTML='<b style="color:#ff6a4a">PIRATE</b> \u00b7 '+best.name+'<br>'+ds+' \u00b7 hull '+Math.round(best.hp/best.hp0*100)+'%';
+      else if(best.racer)conl.innerHTML='<b style="color:'+hexc(RC_COL)+'">RACER</b> \u00b7 '+best.name+'<br>'+ds+' \u00b7 '+(rcBusy()?'racing you':rcRun.ph==='over'?'heading home':'waiting for a challenger');
       else if(best.wreck)conl.innerHTML='<b style="color:#ffa040">STRANDED SHIP</b> \u00b7 '+best.name+'<br>'+ds+' \u00b7 '+(!best.w?'jumping to warp':best.w.ph==='fix'?'under repair':best.w.ph==='distress'?'distress call':'waiting for its mechanic');
       else if(best.job)conl.innerHTML='MERCHANT \u00b7 '+best.name+'<br>'+ds+' \u00b7 waiting by the station';
       else conl.innerHTML=(best.merchant?'MERCHANT':'MINER')+' \u00b7 '+best.name+'<br>'+ds+' \u00b7 '+(best.merchant?(best.state==='dock'?'docked':'sailing'):best.state==='mine'?'mining':best.state==='sell'?'trading':'cruising');
@@ -3437,7 +3471,7 @@ function updateAliens(){
 // each player has their own (nothing is shared with the server). ----
 const MQ_T=50,MQ_SLOT=20*60*1000,MQ_CHANCE=.3,MQ_COOL=25*60*1000,MQ_NEAR=170,MQ_S=34,MQ_GREEN=0x3dff6a;
 const MQ_NAMES=['Vessa','Orrin','Tal','Mireq','Dace','Kolva','Sabeth','Juno','Raik','Pell','Ysolde','Brann'],MQ_SHIPS=['Lantern','Fair Wind','Kestrel','Old Promise','Saffron','Quiet Star','Gilded Gull','Far Reach'];
-let mqS=null,mqKey='',mqRock=null,mqNearSys=null,mqSaveT=0,mqSparkT=0,mqOfferC=null;const mqMk=mkMarker(MQ_GREEN,true,'mka'),mqW=new V3(),mqN=new V3();
+let mqS=null,mqKey='',mqRock=null,mqNearSys=null,mqSaveT=0,mqSparkT=0,mqOfferC=null;const mqMk=mkMarker(MQ_GREEN,true,'mka'),mqW=new V3();
 function mqState(){ // kept per player name (offline: 'solo')
   const k='discflyer.mq.'+(stOn()&&net.name?net.name:'solo');
   if(k!==mqKey){
@@ -3534,8 +3568,6 @@ function updateMq(){
     if(!mqRock)mqRock=mqRockMesh();
     mqRockPos(J,mqRock.position);mqRock.rotation.set(.4,time*.05,.2);mqRock.scale.setScalar(MQ_S*(1-.4*(+J.cut||0)));
     mqRock.material.emissiveIntensity=1+.5*Math.sin(time*2.4);
-    const rad=mqRock.scale.x*.55+3,d=pos.distanceTo(mqRock.position); // solid: push the ship back out
-    if(d<rad&&d>0){mqN.copy(pos).sub(mqRock.position).normalize();pos.copy(mqRock.position).addScaledVector(mqN,rad);const vn=vel.dot(mqN);if(vn<0)vel.addScaledVector(mqN,-vn)}
   }else mqFreeRock();
   if(J){ // always shows the way: to the rock, then back to the merchant
     const sy=sysByKey(J.have?J.from:J.to),wp=J.have?(sy.mq?sy.mq.g.position:sy.center):(mqRock?mqRock.position:sy.center),d=wp.distanceTo(pos);
@@ -3573,7 +3605,7 @@ function wrMechAt(p,r){ // the mechanic: on a planet of one of the two nearest s
 const wrPay=w=>{const sy=sysByKey(w.mech.sys);return Math.round((2500+800*playerLevel()+questWorth()*.12)*clamp(2*sy.center.distanceTo(new V3(...w.p))/C,.8,1.8)/10)*10};
 function wrTry(dt){ // now and then, between the systems, a distress call ahead of you
   wrTryT-=dt;if(wrTryT>0)return;wrTryT=WR_TRY;
-  const S=wrState();if(S.w||Date.now()<S.next||dying>0||landed||!deepSpaceAt(pos)||Math.random()>WR_CHANCE)return;
+  const S=wrState();if(S.w||Date.now()<S.next||dying>0||landed||rcRun||!deepSpaceAt(pos)||Math.random()>WR_CHANCE)return;
   const at=pos.clone().addScaledVector(new V3(0,0,-1).applyQuaternion(q),2600).add(new V3(rnd(-500,500),rnd(-300,300),rnd(-500,500)));
   if(!deepSpaceAt(at))return;
   const seed=Math.floor(Math.random()*1e9),r=mulberry(seed),mech=wrMechAt(at,r);if(!mech)return;
@@ -3716,6 +3748,190 @@ function updateWrecks(dt){
     const d=mp.distanceTo(pos);marker(wrMk,mp,txt+' \u00b7 '+fmt(d),d,1e9);
   }else wrMk.style.display='none';
 }
+// ---- Side quest four: ring races. Now and then, between the systems, a racing ship waits at the start gate of a course of
+// rings threaded through a field of solid asteroids. Trade key beside it starts the race: first through every ring, in order,
+// wins. Every win brings a faster rival and a bigger purse; after a loss the rival races you back the other way. ----
+const RC_TRY=25,RC_CHANCE=.2,RC_GAP=15*60*1000,RC_LOSE=25000,RC_OFF=5000,RC_NEAR=260,RC_COL=0xff6ad5,RC_N=14,RC_R=55,RC_DIV=30;
+const RC_SPD=[185,230,275,320,365],RC_GRID=40,RC_LANE=20,RC_COUNT=4.2; // rival speeds by tier, start line, seconds on the grid
+const RC_SHIPS=['Quickstep','Silver Dart','Hot Comet','Lightfoot','Needle','Last Word','Afterglow','Sidewinder'];
+let rcS=null,rcKey='',rcTryT=RC_TRY,rcRun=null,rcHint='',rcParts=null;
+const rcMk=mkMarker(RC_COL,true,'mka'),rcA=new V3(),rcB=new V3(),rcM4=new THREE.Matrix4(),rcQ=new Q();
+const rcBar=document.createElement('div');rcBar.className='hud';rcBar.style.cssText=bossBar.style.cssText;rcBar.style.width='340px';document.body.appendChild(rcBar);
+const rcBig=document.createElement('div');rcBig.style.cssText='position:fixed;left:50%;top:41%;transform:translate(-50%,-50%);font-size:min(84px,15vw);white-space:nowrap;font-weight:700;color:#fff;text-shadow:0 0 24px '+hexc(RC_COL)+';z-index:12;pointer-events:none;display:none';document.body.appendChild(rcBig);
+const rcBusy=()=>!!rcRun&&(rcRun.ph==='count'||rcRun.ph==='race');
+const shotRocks=()=>rcRun?spheres.concat(rcRun.rocks):spheres;
+function rcState(){ // kept per player name (offline: 'solo')
+  const k='discflyer.race.'+(stOn()&&net.name?net.name:'solo');
+  if(k!==rcKey){
+    rcKey=k;rcS=null;rcFree();try{rcS=JSON.parse(lsGet(k)||'null')}catch(e){}
+    if(!rcS||typeof rcS!=='object')rcS={};rcS.done=+rcS.done||0;rcS.next=+rcS.next||0;
+    const w=rcS.w;if(w&&(typeof w!=='object'||!Array.isArray(w.p)||w.p.length!==3||![...w.p,w.id,w.yaw].every(Number.isFinite)||!(w.k>=0&&w.k<5)))rcS.w=null;
+  }
+  return rcS;
+}
+function rcSave(){lsSet(rcKey,JSON.stringify(rcS))}
+const rcPay=k=>Math.round((1200+500*playerLevel()+questWorth()*.06)*(1+.15*k)/10)*10;
+function rcPoints(w){ // the gates, start to finish: a winding line that never dives too steeply
+  const r=mulberry(w.id),P=[new V3(...w.p)];let yaw=w.yaw,pit=(r()*2-1)*.3;
+  for(let n=0;n<RC_N;n++){
+    P.push(P[n].clone().add(new V3(-Math.sin(yaw)*Math.cos(pit),Math.sin(pit),-Math.cos(yaw)*Math.cos(pit)).multiplyScalar(900+r()*250)));
+    yaw+=(r()<.5?-1:1)*(.2+r()*.45);pit=clamp(pit+(r()*2-1)*.5,-.65,.65);
+  }
+  return P;
+}
+function rcTry(dt){ // now and then, between the systems, a racer looking for company ahead of you
+  rcTryT-=dt;if(rcTryT>0)return;rcTryT=RC_TRY;
+  const S=rcState();if(S.w||rcRun||Date.now()<S.next||dying>0||landed||!deepSpaceAt(pos)||Math.random()>RC_CHANCE)return;
+  const wr=wrState().w,clear=p=>deepSpaceAt(p)&&!(wr&&p.distanceTo(rcA.set(...wr.p))<4000)&&!bosses.some(b=>!b.dead&&b.p.distanceTo(p)<5000);
+  const f=new V3(0,0,-1).applyQuaternion(q),at=pos.clone().addScaledVector(f,2200).add(new V3(rnd(-400,400),rnd(-250,250),rnd(-400,400)));
+  for(let n=0;n<16;n++){ // the first course that stays clear of the systems and of itself
+    const id=Math.floor(Math.random()*1e9),w={id,p:r3(at),yaw:+(Math.atan2(-f.x,-f.z)+(n?rnd(-Math.PI,Math.PI):rnd(-.6,.6))).toFixed(3)},P=rcPoints(w);
+    if(!P.every(clear)||P.some((a,i)=>P.some((b,j)=>j>i+1&&a.distanceTo(b)<800)))continue;
+    w.k=Math.min(4,S.done);w.name='the '+RC_SHIPS[id%RC_SHIPS.length];w.pilot=MQ_NAMES[id%MQ_NAMES.length];w.rev=false;S.w=w;rcSave();
+    fleetToast('A racer is looking for a challenger: '+w.pilot+' in '+w.name+' \u00b7 '+fmt(at.distanceTo(pos))+' ahead \u00b7 fly up beside them');return;
+  }
+}
+function buildRacerMesh(s){ // a racing ship: needle nose, low bubble canopy, two long engine booms on swept struts, a tall split tail wing and ore-coloured stripes. Faster tiers grow canards, a third engine and more fins
+  const g=new THREE.Group(),T=s.tier,M=shipMats(MATS[T].c,9),K=shipKit(),P=kp(g),key='racer'+T;
+  M.hull.color.setHex(0xe9edf2);M.cm.emissiveIntensity=.22;M.glow.color.setHex(RC_COL);M.fm.color.setHex(RC_COL);
+  if(JOINED.has(key))return shipFinish(s,joinedShip(key,M),M);
+  P(K.pod,M.hull,[2.8,2.2,26],[0,0,-3]);seamPod(P,K,M.seam,2.8,2.2,26,-3,[.3,.52,.74]);P(K.cone,M.cm,[.55,.45,4.6],[0,0,-17]); // needle
+  P(K.box,M.cm,[.6,.12,11],[0,1.04,.6]);P(K.dome,M.glass,[.85,.85,3],[0,.8,-7]);P(K.box,M.seam,[.1,.08,3.2],[0,1.62,-7]); // stripe and canopy
+  for(const sx of [-1,1]){
+    P(K.box,M.dark,[.8,.9,4],[sx*1.45,-.1,-1]);P(K.box,M.glow,[.5,.5,.12],[sx*1.45,-.1,-3.05]); // intakes
+    P(K.wingT,M.hull,[sx*.85,1,1],[sx*1,0,1.4],[0,sx*-.3,sx*-.12]); // struts
+    P(K.pod,M.dark,[2,2,17],[sx*5.9,-.7,2.6]);seamPod(P,K,M.cm,2,2,17,2.6,[.22,.5]);P(K.cone,M.cm,[.42,.42,2.8],[sx*5.9,-.7,-6.8]); // booms
+    P(K.bell,M.seam,[2,2,1.8],[sx*5.9,-.7,11.4]);P(K.disc,M.glow,[.78,.78,1],[sx*5.9,-.7,10.9]);
+    P(K.finF,M.cm,[1,1.25,1.15],[sx*5.9,.1,7],[0,0,sx*-.12]);P(K.sph,sx<0?M.red:M.grn,[.26,.26,.26],[sx*6.4,3.6,9]);
+    P(K.wingT,M.dark,[sx*.98,.8,.55],[0,3.4,8.8]); // tail wing between the fins
+    P(K.box,M.cm,[2.6,.1,.4],[sx*3,3.62,8]);
+    if(T>=1)P(K.wingT,M.cm,[sx*.45,.7,.5],[sx*.9,.1,-10.4],[0,sx*-.35,0]); // canards
+    if(T>=3)P(K.finF,M.hull,[.9,.8,1],[sx*5.9,-1.4,6.4],[0,0,Math.PI+sx*.2]);
+    if(T>=4)for(let n=0;n<3;n++)P(K.ring,M.glow,[1.12,1.12,1.6],[sx*5.9,-.7,-2+n*3]); // charge coils
+  }
+  P(K.bell,M.seam,[1.9,1.6,1.6],[0,0,10]);P(K.disc,M.glow,[T>=2?.75:.5,T>=2?.62:.42,1],[0,0,9.5]);
+  if(T>=2)P(K.finF,M.hull,[1,.9,1.2],[0,.8,4.4]);
+  g.scale.setScalar(1.15);return shipFinish(s,joinShip(key,g,M),M);
+}
+function rcKit(){ // the gate's metal frame (one shape for all gates), its light and the light's colours
+  if(rcParts)return rcParts;const g=new THREE.Group(),P=kp(g),m=new THREE.MeshStandardMaterial({color:0x8d98a6,metalness:.6,roughness:.4}),box=new THREE.BoxGeometry(1,1,1);
+  P(new THREE.TorusGeometry(RC_R+2.6,2,8,56),m,[1,1,1],[0,0,0]);
+  for(let n=0;n<12;n++){const a=n/12*Math.PI*2,c=Math.cos(a),s=Math.sin(a),big=n%3===0;P(box,m,big?[9,8,12]:[5,5,7],[c*(RC_R+4.5),s*(RC_R+4.5),0],[0,0,a]);if(big)P(box,m,[10,1.6,4],[c*(RC_R+12),s*(RC_R+12),0],[0,0,a])}
+  const col=(c,o)=>new THREE.MeshBasicMaterial({color:c,fog:false,transparent:o<1,opacity:o});
+  return rcParts={frame:joinParts(g).get(m),metal:m,light:new THREE.TorusGeometry(RC_R-.4,1.5,8,64),next:col(0xffd23a,1),after:col(RC_COL,.95),far:col(0x5a86c8,.55),done:col(0x3f8f6a,.45),
+    rock:Object.assign(sphereMats[0].clone(),{color:new THREE.Color(0xb3a698)})};
+}
+function rcPose(R,s,lane,pp,qq){ // where a ship is s along the course (behind the start gate below 0), lane to the right
+  const u=clamp(s/R.len,0,1),t=R.curve.getTangentAt(u,rcA);R.curve.getPointAt(u,pp);
+  const over=s<0?s:s>R.len?s-R.len:0;pp.addScaledVector(t,over);
+  rcM4.lookAt(rcB.set(0,0,0),t,UPV);qq.setFromRotationMatrix(rcM4);pp.addScaledVector(rcB.set(1,0,0).applyQuaternion(qq),lane);
+}
+function rcBuild(w){
+  const K=rcKit(),P=rcPoints(w);if(w.rev)P.reverse();
+  const curve=new THREE.CatmullRomCurve3(P,false,'centripetal');curve.arcLengthDivisions=RC_N*RC_DIV;const L=curve.getLengths(),at=P.map((p,i)=>L[i*RC_DIV]);
+  const R={P,curve,at,len:L[L.length-1],N:P.map((p,i)=>curve.getTangent(i/RC_N)),lights:[],objs:[],rocks:[],ph:'wait',n:0,s:-RC_GRID,v:0,t:0,bank:0,prev:pos.clone(),p:new V3(),q:new Q(),back:null};
+  const o=new THREE.Object3D(),frames=new THREE.InstancedMesh(K.frame,K.metal,P.length);frames.frustumCulled=false;
+  P.forEach((p,i)=>{
+    o.position.copy(p);o.quaternion.setFromUnitVectors(rcA.set(0,0,1),R.N[i]);o.scale.setScalar(1);o.updateMatrix();frames.setMatrixAt(i,o.matrix);
+    const l=new THREE.Mesh(K.light,K.far);l.position.copy(p);l.quaternion.copy(o.quaternion);R.lights.push(l);R.objs.push(l);
+  });
+  R.objs.push(frames);
+  // the asteroids: crowded round the racing line, never on it and never blocking a gate
+  const r=mulberry(w.id+99),line=[];for(let i=0;i<=RC_N*24;i++)line.push(curve.getPoint(i/(RC_N*24)));
+  for(let i=0;i<RC_N*(5+w.k);i++)for(let tr=0;tr<6;tr++){
+    const t=(i%RC_N+.12+r()*.76)/RC_N,s=24+r()*r()*90,rad=s*.6,d=new V3(r()*2-1,r()*2-1,r()*2-1).cross(curve.getTangent(w.rev?1-t:t)).multiplyScalar(w.rev?-1:1);if(d.lengthSq()<.01)continue;
+    const c=curve.getPoint(w.rev?1-t:t).addScaledVector(d.normalize(),rad+20+r()*r()*150);
+    if(line.some(p=>p.distanceTo(c)<rad+18)||P.some(p=>p.distanceTo(c)<rad+RC_R+14))continue;
+    const k=new THREE.Object3D();k.position.copy(c);k.scale.setScalar(s);k.rotation.set(r()*6,r()*6,r()*6);k.geometry=ROCKGEO[R.rocks.length%3];k.userData={solid:true,k:0,hp:1,sp:(r()*2-1)*.25};R.rocks.push(k);break;
+  }
+  R.inst=[0,1,2].map(j=>{const own=R.rocks.filter((k,i)=>i%3===j),m=new THREE.InstancedMesh(ROCKGEO[j],K.rock,own.length);m.frustumCulled=false;m.userData.own=own;R.objs.push(m);return m});
+  for(const x of R.objs)scene.add(x);
+  R.ship={racer:true,tier:w.k,col:MATS[w.k].c,name:w.name,p:R.p};R.g=buildRacerMesh(R.ship);R.ship.el.remove();
+  rcPose(R,R.s,-RC_LANE,R.p,R.q);rcRun=R;rcLights();return R;
+}
+function rcLights(){const R=rcRun,K=rcKit();R.lights.forEach((l,i)=>{l.material=R.ph==='over'||(R.ph==='race'&&i<R.n)?K.done:i===R.n?K.next:i===R.n+1?K.after:K.far})}
+function rcDropShip(R){if(!R.g)return;scene.remove(R.g);R.ship.flame.geometry.dispose();R.ship.mats.forEach(m=>m.dispose());R.g=null}
+function rcFree(){
+  const R=rcRun;rcMk.style.display=rcBar.style.display=rcBig.style.display='none';rcHint='';if(!R)return;
+  for(const x of R.objs){scene.remove(x);if(x.isInstancedMesh)x.dispose()}rcDropShip(R);rcRun=null;
+}
+function rcAimT(o,fwd){ // how far along the aim line the laser meets a rock of the course, or -1
+  let best=-1;if(rcRun)for(const c of rcRun.rocks){const d=rcA.copy(c.position).sub(o),t=d.dot(fwd),rad=c.scale.x*.5;if(t<0||t-rad>LR)continue;if(d.addScaledVector(fwd,-t).length()<rad){const x=Math.max(3,t-rad*.85);if(best<0||x<best)best=x}}
+  return best;
+}
+function rcInteract(){ // trade key beside the waiting racer
+  const R=rcRun,w=rcState().w;if(!R||!w||R.ph!=='wait'||R.p.distanceTo(pos)>RC_NEAR)return false;
+  R.ph='count';R.t=RC_COUNT;R.back=null;R.from=pos.clone();R.fromQ=q.clone();R.slot=new V3();R.slotQ=new Q();rcPose(R,-RC_GRID,RC_LANE,R.slot,R.slotQ);R.beep=4;R.n=0;rcLights();return true;
+}
+function rcGrid(dt){ // lines you up beside the rival and holds you there for the countdown
+  const R=rcRun;if(!R||R.ph!=='count')return false;
+  if(dying>0||landed){R.ph='wait';rcBig.style.display='none';return false}
+  R.t-=dt;const k=clamp((RC_COUNT-R.t)/1.1,0,1),e=k*k*(3-2*k);
+  pos.lerpVectors(R.from,R.slot,e);q.copy(R.fromQ).slerp(R.slotQ,e);vel.set(0,0,0);bump.set(0,0,0);angV.set(0,0,0);R.prev.copy(pos);
+  const n=Math.ceil(R.t);if(n<=3&&n<R.beep){R.beep=n;sfx.beep(n<=0);rcBig.textContent=n>0?n:'GO!';rcBig.style.display='block'}
+  if(R.t>0)return true;
+  R.ph='race';R.t=0;R.v=0;rcLights();return false;
+}
+function rcReset(rev,glide){ // back to the start line, or to the finish for the race the other way
+  const S=rcState(),w=S.w,old=rcRun,p=old.p.clone(),qq=old.q.clone();rcFree();if(rev)w.rev=!w.rev;rcSave();
+  const R=rcBuild(w);if(glide)R.back={p,q:qq,t:0};else burst(p,RC_COL,24,120,3);
+}
+function rcFrame(dt){
+  rcTry(dt);rcHint='';const S=rcState(),w=S.w;let R=rcRun;
+  if(!R){if(!w)return;R=rcBuild(w)}
+  if(!w&&R.ph!=='over'){rcFree();return}
+  const dist=R.p.distanceTo(pos);
+  if(R.ph==='wait'&&dist>RC_LOSE){S.w=null;S.next=Date.now()+RC_GAP/3;rcSave();rcFree();return} // left behind: the racer moves on
+  if(dist<9000)for(const m of R.inst){m.userData.own.forEach((k,i)=>{k.rotateY(k.userData.sp*dt);k.updateMatrix();m.setMatrixAt(i,k.matrix)});m.instanceMatrix.needsUpdate=true}
+  rcKit().next.color.setHSL(.13,1,.55+.16*Math.sin(time*7));
+  // the rival: eases off in the bends, and a little when you are far behind
+  const prog=R.ph==='race'?R.at[R.n]-Math.min(R.P[R.n].distanceTo(pos),R.at[R.n]-(R.n?R.at[R.n-1]:0)+400):0,gap=prog-R.s;
+  if(R.ph!=='wait'&&R.ph!=='count'){
+    const u=x=>R.curve.getTangentAt(clamp(x/R.len,0,1),new V3()),a=u(R.s),b=u(R.s+130),bend=a.angleTo(b),on=R.ph==='race';
+    const want=(on?RC_SPD[S.w.k]*(1-Math.min(.35,bend*.9))*(gap<-1500?.85:1):R.ph==='lost'?40:900);
+    R.v+=clamp(want-R.v,-260*dt,150*dt);R.s+=R.v*dt;
+    R.bank+=(clamp(a.cross(b).y*3,-1,1)-R.bank)*Math.min(1,dt*4);
+  }else R.bank*=Math.exp(-dt*4);
+  const x=clamp((R.s+RC_GRID)/420,0,1);if(R.g){
+    rcPose(R,R.s,-RC_LANE*(1-x*x*(3-2*x)),R.p,R.q);
+    if(R.back){R.back.t+=dt;const k=clamp(R.back.t/4,0,1),e=k*k*(3-2*k);R.p.lerpVectors(R.back.p,rcB.copy(R.p),e);R.q.copy(rcQ.copy(R.back.q).slerp(rcQ.clone().copy(R.q),e));if(k>=1)R.back=null}
+    R.g.position.copy(R.p);R.g.quaternion.copy(R.q);R.g.rotateZ(R.bank);
+    const th=clamp(R.v/300,0,1.4)+(R.ph==='count'&&R.t<2?.25+.1*Math.sin(time*40):0);R.ship.flame.visible=th>.02;R.ship.flame.position.z=14;R.ship.flame.scale.set(.42,.42,.05+th);
+  }
+  if(R.ph==='race'){
+    R.t+=dt;if(R.t>1)rcBig.style.display='none';
+    if(dying>0||R.P[R.n].distanceTo(pos)>RC_OFF){fleetToast('Race called off \u00b7 '+w.pilot+' is back at the start gate');rcReset(false);return}
+    const P=R.P[R.n],d0=rcA.copy(R.prev).sub(P).dot(R.N[R.n]),d1=rcB.copy(pos).sub(P).dot(R.N[R.n]);
+    if(d0*d1<=0&&d0!==d1&&rcA.copy(R.prev).lerp(pos,d0/(d0-d1)).distanceTo(P)<RC_R){ // through the ring
+      R.n++;sfx.ring();burst(P,0xffd23a,18,90,2);
+      if(R.n>RC_N){rcWin(R,S);R.prev.copy(pos);return}
+      rcLights();
+    }else R.miss=d1>70;
+    if(d1<=70)R.miss=false;
+    if(R.s>=R.len){R.ph='lost';R.t=0;rcBig.style.display='none';fleetToast(w.pilot+' wins this one \u00b7 beat them on the way back: they will wait at this end of the course');rcBar.style.display='none'}
+  }else if(R.ph==='lost'){R.t+=dt;if(R.t>2.5){rcReset(true,true);return}}
+  else if(R.ph==='over'){
+    R.t+=dt;if(R.t>1.2)rcBig.style.display='none';
+    if(R.g&&R.t>6){burst(R.p,0xffffff,24,160,5);rcDropShip(R)}
+    if(!R.g&&R.P.every(p=>p.distanceTo(pos)>5000)){rcFree();return}
+  }
+  R.prev.copy(pos);
+  if(R.ph==='wait'&&dist<RC_NEAR&&!R.back)rcHint=w.pilot+': '+RC_N+' rings, first to finish wins \u00b7 '+lbl('trade')+': race for '+rcPay(w.k)+' cr';
+  const race=R.ph==='race';rcBar.style.display=race?'block':'none';
+  if(race){
+    const m=Math.floor(R.t/60),ahead=gap>=0;
+    rcBar.innerHTML='<b style="color:'+hexc(RC_COL)+'">RING '+Math.max(1,R.n)+' OF '+RC_N+'</b> \u00b7 '+m+':'+(R.t%60).toFixed(1).padStart(4,'0')+
+      '<div style="margin-top:4px;color:'+(ahead?'#6dffb0':'#ff8a6a')+'">'+(R.miss?'You missed the ring \u00b7 turn back':ahead?'You lead '+w.pilot+' by '+fmt(gap):w.pilot+' leads by '+fmt(-gap))+'</div>';
+    marker(rcMk,R.P[R.n],(R.n===RC_N?'Finish':R.n?'Ring '+R.n:'Start')+' \u00b7 '+fmt(R.P[R.n].distanceTo(pos)),0,1);
+  }else if(R.ph==='wait')marker(rcMk,R.p,'Racer \u00b7 '+w.name+' \u00b7 '+fmt(dist),0,1);
+  else rcMk.style.display='none';
+}
+function rcWin(R,S){
+  const w=S.w,pay=rcPay(w.k);credits+=pay;S.done++;S.next=Date.now()+RC_GAP;S.w=null;rcSave();sfx.coin();refreshUI();
+  R.ph='over';R.t=0;R.n=RC_N;rcLights();rcMk.style.display=rcBar.style.display='none';rcBig.textContent='YOU WIN';rcBig.style.display='block';
+  for(const c of [0xffd23a,RC_COL,0x6dffb0])burst(R.P[RC_N],c,30,170,4);
+  fleetToast('You beat '+w.pilot+' \u00b7 +'+pay+' cr \u00b7 races won: '+S.done+(S.done<5?' \u00b7 the next rival will be faster':''));
+}
 // ---- Fleet view list (your freighters and haulers in the system you are in, drills in your hold) and friends view list ----
 const fmtDur=ms=>{const m=Math.max(0,Math.floor(ms/60000));return m<60?m+' min':Math.floor(m/60)+' h '+(m%60)+' min'};
 function sysName(p){ // the solar system a point is in (or near)
@@ -3742,7 +3958,7 @@ function fleetLines(){
   const sy=nearSys,here=sy&&sy.center.distanceTo(pos)<sysCore(sy),rows=[];exploreCheck();
   let dom=0;for(const x of new Set(fleet.map(s=>s.post.sys)))if(x&&sysDom(x).done)dom++;
   rows.push(['Stations discovered',String(stSeen.size),'#5cf2ff'],['Systems explored',String(sysExpl.size),'#6dffb0'],['Systems dominated',String(dom),'#ffd36a']);
-  if(!(sy&&here))rows.push(['Ships fixed',String(wrState().done),'#ffa040'],['Aliens transported',String(alState().done),'#7dff6a'],['Merchants aided',String(mqState().done),'#3dff6a']); // out between the systems
+  if(!(sy&&here))rows.push(['Ships fixed',String(wrState().done),'#ffa040'],['Aliens transported',String(alState().done),'#7dff6a'],['Merchants aided',String(mqState().done),'#3dff6a'],['Races won',String(rcState().done),hexc(RC_COL)]); // out between the systems
   else{
     const d=sysDom(sy);
     rows.push([sy.name.split('-')[0]+' \u00b7 planets landed',plLanded(sy)+' / '+sy.planets.length,'#c8d6e5'],
@@ -3837,8 +4053,8 @@ function drawFpScreens(){
   const tot=cargo();
   if(hudMode>=2){const S=fpScreens.cargo,g=S.g,L=hudMode===2?fleetLines():friendLines();fpPanel(g,480,480,L.title);
     const fit=(t,sz,w)=>{g.font=sz+'px Trebuchet MS,sans-serif';while(t.length>4&&g.measureText(t).width>w)t=t.slice(0,-2);return t}; // trim to the screen width
-    const N=L.compact?6:4,dy=L.compact?54:76,f1=L.compact?23:26,f2=L.compact?19:21; // the progress list packs six rows
-    L.rows.slice(0,N).forEach((r,k)=>{const y=(L.compact?88:96)+k*dy;fpText(g,r[0],28,y,f1,r[2]||'#e6f3ff',0,true);fpText(g,fit(r[1],f2,424),28,y+(L.compact?25:30),f2,'#8aa8c4')});
+    const one=L.compact&&L.rows.length>6,N=one?7:L.compact?6:4,dy=one?47:L.compact?54:76,f1=L.compact?23:26,f2=L.compact?19:21; // the progress list packs six rows, or seven with the number on the same line
+    L.rows.slice(0,N).forEach((r,k)=>{const y=(L.compact?88:96)+k*dy;if(one){fpText(g,r[0],28,y+6,26,r[2]||'#e6f3ff',0,true);fpText(g,r[1],452,y+6,28,'#e6f3ff','right',true);return}fpText(g,r[0],28,y,f1,r[2]||'#e6f3ff',0,true);fpText(g,fit(r[1],f2,424),28,y+(L.compact?25:30),f2,'#8aa8c4')});
     if(L.rows.length>N)fpText(g,'+ '+(L.rows.length-N)+' more',452,400,20,'#8aa8c4','right');
     if(!L.rows.length)fpText(g,L.none,240,200,24,'#8aa8c4','center');
     if(L.foot)fpText(g,L.foot,28,446,21,'#8aa8c4');S.tex.needsUpdate=true}
@@ -4674,19 +4890,21 @@ function rocketStep(dt,want,muzzle,fwd){
     let hit=null;
     for(const c of rocketTargets())if(near(c[1],c[2]+2)){hit=c;break}
     if(!hit)for(const mm of merchants)if(!mm.dead&&mm.mesh&&near(mm.p,mm.rad+1)){hit=[mm,mm.p,mm.rad,'merchant'];break}
-    let rock=null;if(!hit)for(const c of spheres)if(near(c.position,c.scale.x*.5+1.5)){rock=c;break}
+    let rock=null;if(!hit)for(const c of shotRocks())if(near(c.position,c.scale.x*.5+1.5)){rock=c;break}
     if(hit||rock||u.life<=0){
       const dmg=RK_DMG[u.k];
       if(hit)rocketHitObj(hit[0],hit[3],r.position,dmg);
-      else if(rock){const dd=dmg*.6;rockHit(rock,dd);rock.userData.hp-=dd;if(rock.userData.hp<=0)breakCube(rock,false)}
+      else if(rock&&!rock.userData.solid){const dd=dmg*.6;rockHit(rock,dd);rock.userData.hp-=dd;if(rock.userData.hp<=0)breakCube(rock,false)}
       rocketBoom(r,r.position,!!(hit||rock));scene.remove(r);rockets.splice(n,1);
     }
   }
 }
-function update(dt,i){
+function update(dt,i){flightStep(dt,i);rcFrame(dt)}
+function flightStep(dt,i){
   time+=dt;animateSuns();
   // combat view with a rocket launcher: the laser button fires rockets instead of the mining laser
   const rkMode=hudMode===0&&topRocket()>=0,rkWant=rkMode&&!!i.laser;if(rkMode&&i.laser)i=Object.assign({},i,{laser:false});
+  if(rcGrid(dt))i=Object.assign({},i,{boost:0,lx:0,ly:0,gas:0,back:0,up:0,down:0,roll:0});
   updateWorld(dt);trackBodies(dt);deathStep(dt);
   // ride along with the space station you float in: done before flight and camera, so the ship never lags its post by a frame
   if(carrySt&&!stations.includes(carrySt))carrySt=null;
@@ -4709,6 +4927,7 @@ function update(dt,i){
   speed=vel.length();
   const pushT=clamp((tvLen-speed)/60,-1,1)*(accelerating?1:.8);
   camPush+=(pushT-camPush)*Math.min(1,dt*2.5);
+  rocksInReach(dt);
   {const nS=Math.max(1,Math.ceil((speed+bump.length())*dt/6)); // substeps so fast flight can't tunnel through a moon
   for(let s=0;s<nS&&!landed;s++){pos.addScaledVector(vel,dt/nS).addScaledVector(bump,dt/nS);contactPass(dt/nS,upv)}
   bump.multiplyScalar(Math.exp(-dt*2.2));noMag-=dt}
@@ -4757,12 +4976,13 @@ function update(dt,i){
   let mqT=mqAimT(aimO,fwd);if(mqT>=0&&mqT<(tgt?tt-tgt.scale.x*.5:1e9))tgt=null;else mqT=-1; // the quest's green asteroid
   const muzzle=fpAimOn?aimO.clone().add(new V3(0,-.42,-1.5).applyQuaternion(q)):pos.clone().add(new V3(0,-.5,-2.6).applyQuaternion(q)); // cockpit: rises from just behind the dashboard
 
+  const rcT=rcAimT(aimO,fwd);if(rcT>=0&&rcT<(tgt?tt-tgt.scale.x*.5:mqT>=0?mqT:1e9))tgt=null; // a race course rock stops the beam
   rocketStep(dt,rkWant,muzzle,fwd);
 
   // mining laser
   laserState=i.laser?(mqT>=0||tgt&&laserOwned[tgt.userData.k]&&cargo()<CAP?2:1):0;
   if(i.laser){
-    const end=tgt?aimO.clone().addScaledVector(fwd,Math.max(3,tt-tgt.scale.x*.5)):mqT>=0?aimO.clone().addScaledVector(fwd,mqT):muzzle.clone().addScaledVector(fwd,120);
+    const end=tgt?aimO.clone().addScaledVector(fwd,Math.max(3,tt-tgt.scale.x*.5)):mqT>=0?aimO.clone().addScaledVector(fwd,mqT):rcT>=0?aimO.clone().addScaledVector(fwd,rcT):muzzle.clone().addScaledVector(fwd,120);
     const len=end.distanceTo(muzzle),w=(1+.4*Math.sin(time*50))*(fpAimOn?.4:1); // thinner from the cockpit, where it starts close to your eyes
     beam.visible=true;beam.position.copy(muzzle).add(end).multiplyScalar(.5);beam.lookAt(end);
     beam.scale.set(w,w,len);
@@ -4816,14 +5036,14 @@ function update(dt,i){
     if(aim)m.quaternion.setFromUnitVectors(new V3(0,0,-1),sdir);else m.quaternion.copy(q);
     m.userData={v:sdir.clone().multiplyScalar(260).add(vel),life:1.8,dm:GUN_DMG[gt]};m.add(new THREE.Mesh(bGlowGeo,bGlowT[gt]));scene.add(m);bullets.push(m);
   }
-  const bsL=bullets.length?bossShips():[];
+  const bsL=bullets.length?bossShips():[],rkL2=bullets.length?shotRocks():[];
   for(let n=bullets.length-1;n>=0;n--){
     const b=bullets[n],u=b.userData;sp0.copy(b.position);b.position.addScaledVector(u.v,dt);u.life-=dt;ssg.copy(b.position).sub(sp0);const sl=ssg.lengthSq();
     let hit=false;
-    for(const c of spheres){
+    for(const c of rkL2){
       ssw.copy(c.position).sub(sp0);const st2=sl>0?clamp(ssw.dot(ssg)/sl,0,1):0;
       if(ssw.addScaledVector(ssg,-st2).length()<c.scale.x*.5+2){ // swept test so fast bullets can't skip small rocks
-        hit=true;rockHit(c,3*u.dm);c.userData.hp-=3*u.dm;
+        hit=true;if(!c.userData.solid){rockHit(c,3*u.dm);c.userData.hp-=3*u.dm}
         if(c.userData.hp<=0)breakCube(c,false);else{sfx.rockHit();burst(b.position,0xffffff,7,55,1.3);burst(b.position,MATS[c.userData.k].c,5,45,1.1);shake=Math.min(.6,shake+.06)}
         break;
       }
@@ -4885,7 +5105,7 @@ function update(dt,i){
   }
   dg.attributes.position.needsUpdate=true;
   updateHud3(dt,i,fwd);
-  landToastT-=dt;const lm=landed?(landToastT>0?landNote:landedMsg()):carrySt?'Floating with '+carrySt.name+' · thrust to fly off':landHint;
+  landToastT-=dt;const lm=landed?(landToastT>0?landNote:landedMsg()):carrySt?'Floating with '+carrySt.name+' · thrust to fly off':landHint||rcHint;
   landEl.style.display=lm?'block':'none';if(lm)landEl.textContent=lm;
 }
 
