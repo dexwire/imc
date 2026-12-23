@@ -3642,6 +3642,9 @@ function wrMechAt(p,r){ // the mechanic: on a planet of one of the two nearest s
   const sy=cand[Math.floor(r()*Math.min(2,cand.length))],dir=[r()*2-1,r()*2-1,r()*2-1];if(Math.hypot(...dir)<.2)dir[1]=1;
   return {sys:sy.key,pi:Math.floor(r()*sy.planets.length),dir,name:wrName(r)};
 }
+function leftBehind(o,far,dt){ // you really flew off: playing (not on the sign-in screen, before your ship is back where it was) and far away for a while
+  o.farT=far&&(soloOn||stOn())&&!wherePend?(o.farT||0)+dt:0;return o.farT>8;
+}
 const wrPay=w=>{const sy=sysByKey(w.mech.sys);return Math.round((2500+800*playerLevel()+questWorth()*.12)*clamp(2*sy.center.distanceTo(new V3(...w.p))/C,.8,1.8)/10)*10};
 function wrTry(dt){ // now and then, between the systems, a distress call ahead of you
   wrTryT-=dt;if(wrTryT>0)return;wrTryT=WR_TRY;
@@ -3746,7 +3749,7 @@ function updateWrecks(dt){
   if(!w){if(wrRun&&wrRun.warpT<=0)wrFree();if(!wrRun){wrMk.style.display='none';return}}
   if(w&&!wrRun)wrBuild(w);
   const R=wrRun,g=R.g,wp=g.position,dist=wp.distanceTo(pos);
-  if(w&&w.ph==='distress'&&dist>WR_LOSE){S.w=null;S.next=Date.now()+WR_GAP/3;wrSave();wrFree();wrMk.style.display='none';return} // left behind: someone else answers the call
+  if(leftBehind(R,w&&w.ph==='distress'&&dist>WR_LOSE,dt)){S.w=null;S.next=Date.now()+WR_GAP/3;wrSave();wrFree();wrMk.style.display='none';return} // left behind: someone else answers the call
   for(const o of R.deb){o.rotation.x+=o.userData.sp[0]*dt;o.rotation.y+=o.userData.sp[1]*dt}
   R.beacon.visible=!!w&&w.ph!=='fix'&&time%1.2<.45;
   const broken=!w||w.ph!=='fix'?(R.warpT>0?0:1):clamp(1-R.fixT/WR_FIX,0,1);
@@ -3921,7 +3924,7 @@ function rcFrame(dt){
   if(!R){if(!w)return;R=rcBuild(w)}
   if(!w&&R.ph!=='over'){rcFree();return}
   const dist=R.p.distanceTo(pos);
-  if(R.ph==='wait'&&dist>RC_LOSE){S.w=null;S.next=Date.now()+RC_GAP/3;rcSave();rcFree();return} // left behind: the racer moves on
+  if(leftBehind(R,R.ph==='wait'&&dist>RC_LOSE,dt)){S.w=null;S.next=Date.now()+RC_GAP/3;rcSave();rcFree();return} // left behind: the racer moves on
   if(dist<9000)for(const m of R.inst){m.userData.own.forEach((k,i)=>{k.rotateY(k.userData.sp*dt);k.updateMatrix();m.setMatrixAt(i,k.matrix)});m.instanceMatrix.needsUpdate=true}
   rcKit().next.color.setHSL(.13,1,.55+.16*Math.sin(time*7));
   // the rival: eases off in the bends, and a little when you are far behind
