@@ -1202,7 +1202,7 @@ const INFO=()=>`<h3>Controls</h3><p>Change keys and buttons in Paused \u2192 Con
 <h3>Install as an app</h3><p>Disc Flyer is a web app you can install: use <b>Install app</b> on the sign-in screen (or your browser's install option; on iPhone and iPad, Share \u2192 Add to Home Screen). It then opens full screen from its own icon, and once opened it also starts without a connection for offline play.</p>
 <h3>Tutorial</h3><p>A short tutorial runs on your first flight: fly, mine, sell, buy a drill and place it. Restart or skip it from <b>Tutorial</b> in the pause menu.</p>
 <h3>Sound</h3><p>Engine, weapons, mining, landings, trading and explosions all have sound. It starts after your first key press, click or tap. Pick <b>Sound</b> in the pause menu to choose High, Medium, Low or Off.</p>
-<h3>Mining and trading</h3><p>Asteroids are solid: hit one and you bounce off, losing speed but no hull. Aim at a sphere and hold the laser to mine it. You start with an iron-only laser: buy an upgrade for each other ore on the Lasers tab, right after Sell (the tab goes away once you own them all). The beam shows the colour of the ore it is cutting, or your most valuable ore when it is not on a rock. Bullets only chip rocks and give no ore. Cargo holds 120 units. Fly into a space station (within about 300 units) and open trade to sell ore. The game keeps running while you trade, so stay close: drift more than about 500 units from the station and the panel closes. Your home station pays a flat base price for every ore; stations in other systems pay more for some ores and less for others, so haul ore to where it pays best. Gold and the costlier laser upgrades unlock as your mining grows: the gold laser needs an iron drill and iron freighter, crystal needs copper ones, void needs gold ones.</p>
+<h3>Mining and trading</h3><p>Asteroids are solid: hit one and you bounce off, losing speed but no hull. Other ships steer round them, and bump into the ones they can\u2019t avoid. Aim at a sphere and hold the laser to mine it. You start with an iron-only laser: buy an upgrade for each other ore on the Lasers tab, right after Sell (the tab goes away once you own them all). The beam shows the colour of the ore it is cutting, or your most valuable ore when it is not on a rock. Bullets only chip rocks and give no ore. Cargo holds 120 units. Fly into a space station (within about 300 units) and open trade to sell ore. The game keeps running while you trade, so stay close: drift more than about 500 units from the station and the panel closes. Your home station pays a flat base price for every ore; stations in other systems pay more for some ores and less for others, so haul ore to where it pays best. Gold and the costlier laser upgrades unlock as your mining grows: the gold laser needs an iron drill and iron freighter, crystal needs copper ones, void needs gold ones.</p>
 <h3>Solar systems</h3><p>Each sun has planets on their own orbits, all within a band around one shared plane. Planets can have up to four moons depending on their size, and moons orbit their planet. Orbit lines show for the nearest system only. Asteroid belts, debris fields and rock rings are rich in different ores.</p>
 <h3>Gravity</h3><p>Suns pull harder the closer you get, so thrust away before you fall in. Planets pull gently inside the orbit of their outermost moon.</p>
 <h3>Landing</h3><p>Hover level above a planet or moon and slow below about 90 u/s and the landing magnet pulls you down. Once landed you can spin and shoot but not move. Gas or up lifts off. Hitting a surface any other way, or a sun, bounces you off.</p>
@@ -1459,6 +1459,7 @@ function updateBots(dt){
     }
     // stay out of suns, planets and moons
     eachBody((m,rad)=>{bcc.copy(gp).sub(m.position);const d=bcc.length();if(d>1e-3&&d<rad+8)gp.copy(m.position).addScaledVector(bcc,(rad+8)/d)});
+    if(!b.docked)rockDodge(b,gp,b.g.quaternion,'bot',dt,b.state==='mine'&&b.target?{skip:b.target}:null);
     botTag(b);
   }
 }
@@ -1478,6 +1479,7 @@ function botRemote(b,dt){
   else b.np.addScaledVector(bdp.set(0,0,-1).applyQuaternion(b.nq),(+d.s||0)*dt); // glide on between updates
   const k=1-Math.exp(-dt*6);gp.lerp(b.np,k);b.g.quaternion.slerp(b.nq,k);
   b.state=d.st;b.cargo=+d.c||0;b.speed=+d.s||0;b.docked=!!d.dk;
+  if(!b.docked)rockDodge(b,gp,b.g.quaternion,'bot',dt,d.tg&&b.sys.rockById?{skip:b.sys.rockById.get(d.tg)}:null);
   if(d.b&&d.tg&&b.sys.rockById){ // mining beam onto the rock it is working
     const c=b.sys.rockById.get(d.tg);
     if(c&&c.position.distanceTo(gp)<200){
@@ -1540,6 +1542,7 @@ function bayAround(s,c,out,t){ // coming from the wrong side of the post: swing 
   bq3.addScaledVector(out,-a);if(bq3.lengthSq()<1)bq3.set(out.y,out.z,out.x).cross(out);
   t.copy(c).addScaledVector(out,BAY_OUT).addScaledVector(bq3.normalize(),ST_S*40);return true;
 }
+const inBay=s=>!!(s.bayIn||s.exitBay||s.state==='sell'||s.state==='trade');
 function bayHold(s,post,dt){stationPos(post.sys,post.k,bq1);s.p.copy(bq1).add(s.bay.pos);(s.ride||(s.ride=new V3())).copy(bq1);s.speed=0;s.q.slerp(s.bay.q,Math.min(1,dt*2.5))} // settles into the cradle
 function bayLeave(s,post){s.exitBay=s.bay;s.exitPost=post;s.backOut=true;bayFree(s)}
 function bayExit(s,dt){ // just undocked: back out through the entrance before heading off
@@ -1825,6 +1828,7 @@ function updateMerchants(dt){
     marker(m.mk,m.p,m.name+' · '+fmt(dpl),dpl,14000);
     if(!m.mesh)continue;
     if(sim)eachBody((bd,rad)=>{bcc.copy(m.p).sub(bd.position);const d=bcc.length();if(d>1e-3&&d<rad+40)m.p.copy(bd.position).addScaledVector(bcc,(rad+40)/d)});
+    rockDodge(m,m.p,m.q,'merchant',dt);
     m.mesh.position.copy(m.p);m.mesh.quaternion.copy(m.q);
     const fs=clamp(m.speed/250,0,1.4),fz=.1+fs*1.3;m.flame.scale.set(1,1,fz);m.flame.position.z=22.5+7*fz;m.flame.material.opacity=.15+fs*.5;
     const pr=m.p.clone().add(new V3(0,24,0)).project(camera);
@@ -1987,6 +1991,7 @@ function updateFleet(dt){
     if(dpl<6000&&!s.mesh){s.mesh=buildFreighterMesh(s);s.mesh.scale.setScalar(.55)}else if(dpl>8000&&s.mesh)freeMerchantMesh(s);
     marker(s.mk,s.p,s.name+' \u00b7 '+fmt(dpl),dpl,14000);
     if(!s.mesh)continue;
+    if(!skipPush&&!inBay(s))rockDodge(s,s.p,s.q,'freighter',dt);
     if(!skipPush)eachBody((bd,rad)=>{bcc.copy(s.p).sub(bd.position);const d=bcc.length();if(d>1e-3&&d<rad+20)s.p.copy(bd.position).addScaledVector(bcc,(rad+20)/d)});
     s.mesh.position.copy(s.p);s.mesh.quaternion.copy(s.q);
     const fs=clamp(s.speed/360,0,1.4),fz=.1+fs*1.3;s.flame.scale.set(1,1,fz);s.flame.position.z=22.5+7*fz;s.flame.material.opacity=.15+fs*.5;
@@ -2082,6 +2087,7 @@ function updateHaulers(dt){
     if(dpl<7000&&!h.mesh){h.mesh=buildHaulerMesh(h);h.mesh.scale.setScalar(1.5)}else if(dpl>9000&&h.mesh)freeMerchantMesh(h);
     marker(h.mk,h.p,h.name+' \u00b7 '+fmt(dpl),dpl,14000);
     if(!h.mesh)continue;
+    if(!inBay(h))rockDodge(h,h.p,h.q,'hauler',dt);
     eachBody((bd,rad)=>{bcc.copy(h.p).sub(bd.position);const d=bcc.length();if(d>1e-3&&d<rad+60)h.p.copy(bd.position).addScaledVector(bcc,(rad+60)/d)});
     h.mesh.position.copy(h.p);h.mesh.quaternion.copy(h.q);
     const fs=clamp(h.speed/520,0,1.4),fz=.1+fs*1.3;h.flame.scale.set(1,1,fz);h.flame.position.z=22.5+7*fz;h.flame.material.opacity=.15+fs*.5;
@@ -2244,6 +2250,7 @@ function updatePirates(dt){
     if(dpl<6000&&!pr.mesh)pr.mesh=buildPirateMesh(pr);else if(dpl>8000&&pr.mesh)freeMerchantMesh(pr);
     marker(pr.mk,pr.p,'Pirate \u00b7 '+pr.name+' \u00b7 '+fmt(dpl),dpl,9000);
     if(!pr.mesh)continue;
+    rockDodge(pr,pr.p,pr.q,'pirate',dt);
     pr.mesh.position.copy(pr.p);pr.mesh.quaternion.copy(pr.q);
     const fz=.1+clamp(pr.speed/700,0,1.4)*1.3;pr.flame.scale.set(.5,.5,fz);pr.flame.position.z=8+3.5*fz;pr.flame.material.opacity=.2+fz*.3;
     shipTag(pr,pr.p,12,dpl,3000,pr.name+' \u00b7 pirate \u00b7 hull '+Math.round(pr.hp/pr.hp0*100)+'%');
@@ -2324,6 +2331,7 @@ function updateFighters(dt){
     if(dpl<6000&&!f.mesh)f.mesh=buildFighterMesh(f);else if(dpl>8000&&f.mesh)freeMerchantMesh(f);
     marker(f.mk,f.p,f.name+' \u00b7 '+fmt(dpl),dpl,14000);
     if(!f.mesh)continue;
+    rockDodge(f,f.p,f.q,'fighter',dt);
     f.mesh.position.copy(f.p);f.mesh.quaternion.copy(f.q);
     const fz=.1+clamp(f.speed/700,0,1.4)*1.3;f.flame.scale.set(.45,.45,fz);f.flame.position.z=8+3*fz;f.flame.material.opacity=.2+fz*.3;
     shipTag(f,f.p,10,dpl,4000,f.name+' \u00b7 '+fightStatus(f)+' \u00b7 hull '+hullPct(f));
@@ -2459,6 +2467,7 @@ function swarmStep(b,dt,canFire){
     }
     if(dpl<6000&&!s.mesh)s.mesh=buildSwarmMesh(s);else if(dpl>8000&&s.mesh)freeMerchantMesh(s);
     if(!s.mesh)continue;
+    rockDodge(s,s.p,s.q,'swarm',dt,{sc});
     s.mesh.position.copy(s.p);s.mesh.quaternion.copy(s.q);
     const fz=.2+clamp(s.speed/200,0,1.3)*.6;s.flame.scale.set(.42,.42,fz);s.flame.position.z=14+7*fz;s.flame.material.opacity=.25+fz*.3;
     shipTag(s,s.p,10*sc,dpl,1500,s.name+' \u00b7 hull '+Math.round(b.hps[i]/swarmHp(b.tier)*100)+'%');
@@ -2567,6 +2576,7 @@ function updateBosses(dt){
     if(dpl<9000&&!b.mesh)b.mesh=buildBossMesh(b);else if(dpl>11000&&b.mesh)freeMerchantMesh(b);
     marker(b.mk,b.p,'BOSS \u00b7 '+b.name+' \u00b7 '+fmt(dpl),dpl,30000);
     if(!b.mesh)continue;
+    rockDodge(b,b.p,b.q,'boss',dt);
     b.mesh.position.copy(b.p);b.mesh.quaternion.copy(b.q);
     const fz=.2+clamp(b.speed/230,0,1.4)*1.2;b.flame.scale.set(2.2,2.2,fz*2);b.flame.position.z=34+12*fz;b.flame.material.opacity=.25+fz*.3;
     shipTag(b,b.p,54,dpl,6000,b.name+' \u00b7 pirate boss');
@@ -2953,6 +2963,36 @@ function rockRad(c,n){ // how far the surface is from the rock's middle, in the 
   const a=Math.min(RKA-1,Math.floor(Math.acos(clamp(l.y,-1,1))/Math.PI*RKA)),b=Math.min(RKB-1,Math.floor((Math.atan2(l.x,l.z)/(2*Math.PI)+.5)*RKB));
   return t[a*RKB+b]*c.scale.x;
 }
+// Every other ship: it swings round the rocks in its way, and one it still meets stops it at the hull. HULLS: half the
+// width and half the length of each kind; the hull is tested along its whole length, not just round its middle
+const HULLS={bot:[3.4,3.4],merchant:[9,25],freighter:[5,15],hauler:[20,42],fighter:[9,14],pirate:[11,18],boss:[32,68],swarm:[10,14]};
+const rdF=new V3(),rdV=new V3(),rdL=new V3(),rdS=new V3(),rdQ=new Q();let rockAll=[];
+function rockDodge(s,p,q,kind,dt,o){ // o.skip: the rock a miner is working, o.sc: size of this one
+  if(p.distanceToSquared(pos)>8.1e7||!rockAll.length)return;
+  const sc=o&&o.sc||1,hw=HULLS[kind][0]*sc,hl=HULLS[kind][1]*sc,sp=Math.max(0,s.speed||0),seg=hl-hw,ahead=sp*1.4;
+  rdF.set(0,0,-1).applyQuaternion(q);rdL.set(0,0,0);let hit=null,imp=0;const close=[];
+  for(const c of rockAll){
+    const R=c.scale.x*.6,far=R+hl+hw+ahead;if(c.userData.removed||c.position.distanceToSquared(p)>far*far)continue;
+    close.push(c);rdV.copy(c.position).sub(p);const t=rdV.dot(rdF);
+    if(sp>8&&t>0&&!(o&&o.skip===c)){ // in the way? slide off the line, sooner the closer it is
+      rdS.copy(rdF).multiplyScalar(t).sub(rdV);let sd=rdS.length();const clear=R+hw+6,gap=t-R-hl;
+      if(sd<clear&&gap<ahead){if(sd<.5){rdS.crossVectors(rdF,Math.abs(rdF.y)>.95?X:UPV);sd=rdS.length()}rdL.addScaledVector(rdS,Math.min(sp*.8,(clear-sd)/Math.max(.25,gap/sp))/sd)}
+    }
+  }
+  const l=rdL.length();if(l>.01&&dt>0){
+    if(l>sp*.8)rdL.multiplyScalar(sp*.8/l);p.addScaledVector(rdL,dt);
+    rdS.copy(rdF).multiplyScalar(sp).add(rdL).normalize();q.premultiply(rdQ.identity().slerp(rkQ.setFromUnitVectors(rdF,rdS),1-Math.exp(-dt*3))); // and the nose follows
+  }
+  rdF.set(0,0,-1).applyQuaternion(q);
+  for(const c of close){ // then the hull itself: from the rock to the nearest point of the ship's length
+    const R=c.scale.x*.6,t=rdV.copy(c.position).sub(p).dot(rdF);
+    const n=rkN.copy(p).addScaledVector(rdF,clamp(t,-seg,seg)).sub(c.position),d=n.length();if(d>R+hw)continue;
+    if(d>1e-3)n.divideScalar(d);else n.set(0,1,0);
+    const r=rockRad(c,n)+hw;if(d<r){p.addScaledVector(n,r-d);const v=-rdF.dot(n)*sp;if(v>imp){imp=v;hit=(hit||rkHit).copy(p).addScaledVector(rdF,clamp(t,-seg,seg)).addScaledVector(n,-hw)}}
+  }
+  if(hit&&imp>25){s.speed*=.6;const dl=hit.distanceTo(pos);if(dl<2500&&!(s.rkT>time)){s.rkT=time+.4;burst(hit,0xa79f94,Math.min(22,6+Math.floor(imp/12)),20+imp*.2,1.4);if(dl<350)sfx.bounce(imp*(1-dl/350))}}
+}
+const rkHit=new V3();
 function rockPass(){
   for(const c of rockNear){
     if(c.userData.removed)continue;
@@ -5095,6 +5135,7 @@ function flightStep(dt,i){
   if(tradeOpen&&(curSt.merchant?(curSt.dead||curSt.p.distanceTo(pos)>130):(!stations.includes(curSt)||curSt.g.position.distanceTo(pos)>70*ST_S)))closeTrade(); // drifted away from the post
   if(dockSt&&!tradeOpen){dockEl.style.display='block';dockEl.textContent=(dockSt.merchant?'Merchant ':'')+dockSt.name+' · '+lbl('trade')+' to trade'}else dockEl.style.display='none';
 
+  rockAll=shotRocks();
   updateBots(dt);updateMerchants(dt);updateFleet(dt);updateHaulers(dt);updateFighters(dt);updatePirates(dt);updateBosses(dt);netTick(dt,i.fire&&!gunLock);
   for(const sys of loaded)for(const p of sys.planets)for(const d of p.drills)if(d.orb){const f=drillStored(d)/DRILL_CAP;d.orb.scale.setScalar(.4+.72*f);if(f<1&&d.mesh)d.mesh.userData.bit.rotation.y=time*5;d.orb.visible=f<1||Math.sin(time*8)>0}
 
