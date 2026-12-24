@@ -51,7 +51,7 @@ const fleet = table(
   {
     id: t.u32().primaryKey().autoInc(),
     owner: t.string(),
-    kind: t.string(), // 'f' freighter, 'h' hauler, 'e' escort fighter
+    kind: t.string(), // 'm' asteroid miner, 'f' freighter, 'h' hauler, 'e' escort fighter
     k: t.u32(),
     sys: t.string(),
     post: t.u32(),
@@ -95,13 +95,13 @@ const rock = table(
   }
 );
 
-// AI miners and merchant convoys. The online player nearest to one simulates it and writes `data`;
+// Merchant convoys. The online player nearest to one simulates it and writes `data`;
 // everyone else draws it from here. Hits, kills, stock and trading pauses are kept by the server.
 const npc = table(
   { name: 'npc', public: true },
   {
-    id: t.string().primaryKey(), // miners "x,y,z~b~planet", merchants "x,y,z~m"
-    kind: t.string(), // 'b' miner or 'm' merchant
+    id: t.string().primaryKey(), // "x,y,z~m"
+    kind: t.string(), // 'm' merchant
     at: t.string(), // key of the solar system grid cell it is in now
     ctrl: t.string(), // name of the player simulating it
     ts: t.f64(), // server ms of the last state write
@@ -190,7 +190,32 @@ const swarm = table(
 // When each player's current session began (server ms): set at sign-in, and again when they come back after a minute away.
 const sess = table({ name: 'sess', public: true }, { nick: t.string().primaryKey(), since: t.f64() });
 
-const spacetimedb = schema({ player, drill, depot, fleet, shiphp, invites, rock, npc, boss, pboss, swarm, sess });
+// Bounty contracts: now and then a big carrier waits in deep space and pays for clearing every boss (and the swarm) of one solar
+// system. Whoever takes it, and everyone who hits one of its targets after that, shares the reward equally when the last one falls.
+const contract = table(
+  { name: 'contract', public: true },
+  {
+    id: t.u32().primaryKey().autoInc(),
+    sys: t.string(), // the solar system to clear
+    sname: t.string(),
+    ship: t.string(), // the carrier's name
+    x: t.f64(), y: t.f64(), z: t.f64(), // where the carrier waits
+    reward: t.f64(),
+    total: t.u32(), // targets at the start
+    left: t.string(), // JSON [ids of the pirates still to destroy]
+    born: t.f64(), // server ms
+    by: t.string(), // who took it ('' while it is on offer)
+    takenAt: t.f64(),
+    crew: t.string(), // JSON [names that share the reward]
+    doneAt: t.f64(), // 0 until the last target falls
+    paid: t.string(), // JSON [names that collected their share]
+  }
+);
+
+// Prestige: how many times a player has started over (0 iron to 4 void), and the systems they had dominated in earlier lives.
+const prestige = table({ name: 'prestige', public: true }, { nick: t.string().primaryKey(), lvl: t.u32(), dom: t.u32() });
+
+const spacetimedb = schema({ player, drill, depot, fleet, shiphp, invites, rock, npc, boss, pboss, swarm, sess, contract, prestige });
 export default spacetimedb;
 
 const nowMs = (ctx: { timestamp: { microsSinceUnixEpoch: bigint } }) => Number(ctx.timestamp.microsSinceUnixEpoch / 1000n);
@@ -286,7 +311,8 @@ export const answerinvite = spacetimedb.reducer({ id: t.u32(), accept: t.bool() 
   ctx.db.invites.id.update({ ...i, status: accept ? 'accepted' : 'declined' });
 });
 
-// Mining drills live in the world: anyone sees them, only the owner can collect.
+// Mining drills live in the world: only the owner can collect.
+const MAX_DRILLS = 5; // per player and planet: enough to fill a freighter every trip
 export const placedrill = spacetimedb.reducer(
   {
     sys: t.string(), planet: t.u32(), k: t.u32(),
@@ -300,7 +326,7 @@ export const placedrill = spacetimedb.reducer(
     // The limit is per player and per planet: other players' drills never use up yours.
     let mineHere = 0;
     for (const d of ctx.db.drill.iter()) if (d.sys === a.sys && d.planet === a.planet && d.owner === p.nick) mineHere++;
-    if (mineHere >= 8) throw new SenderError('You already have 8 drills on this planet');
+    if (mineHere >= MAX_DRILLS) throw new SenderError('You already have ' + MAX_DRILLS + ' drills on this planet');
     // each ore's drills unlock with a freighter of the ore before it (iron drills are always allowed)
     if (a.k > 0 && !ownsFleet(ctx, p.nick, f => f.kind === 'f' && f.k === a.k - 1)) throw new SenderError('You need a freighter of the ore before this one first');
     ctx.db.drill.insert({
@@ -342,15 +368,19 @@ function ownsFleet(ctx: { db: any }, nick: string, ok: (f: FleetRow) => boolean)
   return false;
 }
 
-// Freighters, haulers and escort fighters you own. They are remembered here and run while their owner is online.
+// Miners, freighters, haulers and escort fighters you own. They are remembered here and run while their owner is online.
+// Miner: one of each ore per solar system; those above iron unlock with a freighter of the ore before.
 // Freighter: one per planet, and only where you have a drill of its ore. Hauler: one of each ore per solar system,
 // once you have a freighter of that ore there. Fighter: one for each hauler of its ore.
 export const buyfleet = spacetimedb.reducer(
   { kind: t.string(), k: t.u32(), sys: t.string(), post: t.u32(), planet: t.u32() },
   (ctx, { kind, k, sys, post, planet }) => {
     const p = me(ctx);
-    if (!['f', 'h', 'e'].includes(kind) || k > 4 || post > 3 || planet > 12 || sys.length > 40) throw new SenderError('Bad ship');
-    if (kind === 'f') {
+    if (!['m', 'f', 'h', 'e'].includes(kind) || k > 4 || post > 3 || planet > 12 || sys.length > 40) throw new SenderError('Bad ship');
+    if (kind === 'm') {
+      if (k > 0 && !ownsFleet(ctx, p.nick, f => f.kind === 'f' && f.k === k - 1)) throw new SenderError('You need a freighter of the ore before this one first');
+      if (ownsFleet(ctx, p.nick, f => f.kind === 'm' && f.k === k && f.sys === sys)) throw new SenderError('One miner of each ore per solar system');
+    } else if (kind === 'f') {
       let drillHere = false;
       for (const d of ctx.db.drill.iter()) if (d.owner === p.nick && d.sys === sys && d.planet === planet && d.k === k) { drillHere = true; break; }
       if (!drillHere) throw new SenderError('Place a drill of that ore on the planet first');
@@ -404,8 +434,8 @@ export const rockhits = spacetimedb.reducer({ data: t.string() }, (ctx, { data }
   }
 });
 
-// ---- Shared AI miners and merchants ----
-const NPC_ID = /^-?\d{1,3},-?\d{1,3},-?\d{1,3}~(b~\d{1,2}|m)$/;
+// ---- Shared merchants ----
+const NPC_ID = /^-?\d{1,3},-?\d{1,3},-?\d{1,3}~m$/;
 const KEY = /^-?\d{1,4},-?\d{1,4},-?\d{1,4}$/;
 
 // Create the ones a system should have, if nobody has yet. Existing ones are left alone (a merchant may be elsewhere),
@@ -418,6 +448,9 @@ export const npcspawn = spacetimedb.reducer({ data: t.string() }, (ctx, { data }
   const list = JSON.parse(data);
   if (!Array.isArray(list)) throw new SenderError('Bad spawn');
   const now = nowMs(ctx);
+  const old: string[] = []; // the AI miners of earlier versions are gone from the game: players buy their own now
+  for (const r of ctx.db.npc.iter()) if (r.kind === 'b') old.push(r.id);
+  for (const id of old) ctx.db.npc.id.delete(id);
   for (const n of list.slice(0, 40)) {
     if (!Array.isArray(n)) continue;
     const [id, at, d, hp0, stock] = n;
@@ -429,7 +462,7 @@ export const npcspawn = spacetimedb.reducer({ data: t.string() }, (ctx, { data }
       if (now - old.ts > 60_000) ctx.db.npc.id.update({ ...old, ...fresh });
       continue;
     }
-    ctx.db.npc.insert({ id, kind: id.includes('~m') ? 'm' : 'b', killer: '', kills: 0, ...fresh });
+    ctx.db.npc.insert({ id, kind: 'm', killer: '', kills: 0, ...fresh });
   }
 });
 
@@ -448,7 +481,7 @@ export const npcsync = spacetimedb.reducer({ data: t.string() }, (ctx, { data })
     const row = ctx.db.npc.id.find(id);
     if (!row || row.ctrl !== p.nick) continue; // only the player running it may move it; others ask with npcclaim
     const next = { ...row, ts: now, at, data: d };
-    if (revive && row.dead && now - row.deadAt >= (row.kind === 'm' ? 55_000 : 3_500)) {
+    if (revive && row.dead && now - row.deadAt >= 55_000) {
       next.dead = false; next.hp = row.hp0; next.alert = 0; next.hold = 0;
     }
     if (typeof stock === 'string' && stock.length <= 200) next.stock = stock;
@@ -500,8 +533,7 @@ export const npchits = spacetimedb.reducer({ data: t.string() }, (ctx, { data })
     const row = ctx.db.npc.id.find(id);
     if (!row || row.dead) continue;
     const hp = row.hp - dmg;
-    const next = { ...row, hp };
-    if (row.kind === 'm') { next.alert = now + 14_000; next.hold = 0; }
+    const next = { ...row, hp, alert: now + 14_000, hold: 0 };
     if (hp <= 0) { next.hp = 0; next.dead = true; next.deadAt = now; next.killer = p.nick; next.kills = row.kills + 1; }
     ctx.db.npc.id.update(next);
   }
@@ -710,6 +742,7 @@ export const pbosshits = spacetimedb.reducer({ data: t.string() }, (ctx, { data 
     hitters[p.nick] = (Number(hitters[p.nick]) || 0) + dmg;
     const hp = b.hp - dmg;
     ctx.db.pboss.id.update({ ...b, hp: Math.max(0, hp), hitters: JSON.stringify(hitters), dead: hp <= 0, deadAt: hp <= 0 ? now : 0 });
+    contractHit(ctx, b.sys, id, p.nick, hp <= 0, now);
   }
 });
 
@@ -803,6 +836,7 @@ export const swarmhits = spacetimedb.reducer({ data: t.string() }, (ctx, { data 
     const hitters = parseObj(b.hitters), dead = hps.every(x => x <= 0);
     hitters[p.nick] = (Number(hitters[p.nick]) || 0) + dmg;
     ctx.db.swarm.id.update({ ...b, hps: JSON.stringify(hps), hitters: JSON.stringify(hitters), dead, deadAt: dead ? now : 0 });
+    if (b.sys) contractHit(ctx, b.sys, id, p.nick, dead, now);
   }
 });
 
@@ -812,4 +846,106 @@ export const swarmpaid = spacetimedb.reducer({ id: t.string() }, (ctx, { id }) =
   if (!b || !b.dead || !(p.nick in parseObj(b.hitters))) return;
   const paid = parseList(b.paid);
   if (!paid.includes(p.nick)) { paid.push(p.nick); ctx.db.swarm.id.update({ ...b, paid: JSON.stringify(paid) }); }
+});
+
+// ---- bounty contracts ----
+const CT_OPEN = 20 * 60_000, CT_LIFE = 3 * 3600_000, CT_KEEP = 24 * 3600_000, CT_GAP = 4 * 60_000, CT_MAX = 3;
+type ContractRow = Infer<typeof contract.rowType>;
+const ctReward = (bounties: number) => Math.max(8000, Math.round(bounties * 0.75 / 500) * 500); // on top of each pirate's own bounty (same rule in the game)
+const targetDead = (ctx: { db: any }, id: string) => !!(id.endsWith('~s0') ? ctx.db.swarm.id.find(id) : ctx.db.pboss.id.find(id))?.dead;
+function contractTidy(ctx: { db: any }, now: number) {
+  const gone: number[] = [];
+  for (const c of ctx.db.contract.iter() as Iterable<ContractRow>)
+    if (c.doneAt ? now - c.doneAt > CT_KEEP : c.by ? now - c.takenAt > CT_LIFE : now - c.born > CT_OPEN) gone.push(c.id);
+  for (const id of gone) ctx.db.contract.id.delete(id);
+}
+// Someone hit one of a system's pirates: with a contract on that system they share its reward, and a kill counts toward it.
+function contractHit(ctx: { db: any }, sys: string, id: string, nick: string, dead: boolean, now: number) {
+  for (const c of Array.from(ctx.db.contract.iter() as Iterable<ContractRow>)) {
+    if (c.sys !== sys || !c.by || c.doneAt) continue;
+    const left = parseList(c.left), crew = parseList(c.crew);
+    if (!left.includes(id)) continue;
+    if (crew.includes(nick) && !dead) continue;
+    if (!crew.includes(nick)) crew.push(nick);
+    const rest = dead ? left.filter(x => x !== id) : left;
+    ctx.db.contract.id.update({ ...c, crew: JSON.stringify(crew), left: JSON.stringify(rest), doneAt: rest.length ? 0 : now });
+  }
+}
+
+// A player out between the systems asks for a carrier to appear. The game picks the system and sends its pirates, JSON [[n, tier], ...]
+// with n 0-4 or 's0'. Kept rare; every target must be alive, and a system has one contract at a time.
+export const contractspawn = spacetimedb.reducer(
+  { sys: t.string(), sname: t.string(), ship: t.string(), x: t.f64(), y: t.f64(), z: t.f64(), list: t.string() },
+  (ctx, a) => {
+    me(ctx);
+    if (!SYS_RE.test(a.sys) || a.sys === '0,0,0' || a.sname.length > 30 || a.ship.length > 40 || !fin(a.x, a.y, a.z) || a.list.length > 200) throw new SenderError('Bad contract');
+    let list: unknown;
+    try { list = JSON.parse(a.list); } catch { throw new SenderError('Bad contract'); }
+    if (!Array.isArray(list)) throw new SenderError('Bad contract');
+    const now = nowMs(ctx), ids: string[] = [];
+    contractTidy(ctx, now);
+    let open = 0, last = 0;
+    for (const c of ctx.db.contract.iter()) {
+      last = Math.max(last, c.born);
+      if (c.sys === a.sys && !c.doneAt) return;
+      if (!c.by) { open++; if (Math.hypot(c.x - a.x, c.y - a.y, c.z - a.z) < 30_000) return; }
+    }
+    if (open >= CT_MAX || now - last < CT_GAP) return;
+    let sum = 0;
+    for (const e of list.slice(0, 6)) {
+      if (!Array.isArray(e)) continue;
+      const [n, tier] = e;
+      if (!(n === 's0' || (typeof n === 'number' && n >= 0 && n <= 4 && n % 1 === 0)) || typeof tier !== 'number' || tier < 0 || tier > 4 || tier % 1) continue;
+      const id = a.sys + '~' + n;
+      if (ids.includes(id)) continue;
+      if (targetDead(ctx, id)) return;
+      ids.push(id); sum += n === 's0' ? swarmBounty(tier) : bossBounty(tier);
+    }
+    if (!ids.length) return;
+    ctx.db.contract.insert({
+      id: 0, sys: a.sys, sname: a.sname, ship: a.ship, x: a.x, y: a.y, z: a.z, reward: ctReward(sum), total: ids.length, left: JSON.stringify(ids),
+      born: now, by: '', takenAt: 0, crew: '[]', doneAt: 0, paid: '[]',
+    });
+  }
+);
+
+// Take the contract. One at a time per player; targets that fell while it was on offer are already struck off.
+export const contracttake = spacetimedb.reducer({ id: t.u32() }, (ctx, { id }) => {
+  const p = me(ctx), now = nowMs(ctx);
+  contractTidy(ctx, now);
+  const c = ctx.db.contract.id.find(id);
+  if (!c || c.doneAt) throw new SenderError('That contract is gone');
+  if (c.by) throw new SenderError(c.by + ' already took it: hit any of its targets to share the reward');
+  for (const o of ctx.db.contract.iter()) if (o.by === p.nick && !o.doneAt) throw new SenderError('Finish your other contract first');
+  const left = parseList(c.left).filter(x => !targetDead(ctx, x));
+  if (!left.length) { ctx.db.contract.id.delete(id); throw new SenderError('Someone has just cleared that system'); }
+  ctx.db.contract.id.update({ ...c, by: p.nick, takenAt: now, left: JSON.stringify(left), crew: JSON.stringify([p.nick]) });
+});
+
+export const contractpaid = spacetimedb.reducer({ id: t.u32() }, (ctx, { id }) => {
+  const p = me(ctx);
+  const c = ctx.db.contract.id.find(id);
+  if (!c || !c.doneAt || !parseList(c.crew).includes(p.nick)) return;
+  const paid = parseList(c.paid);
+  if (!paid.includes(p.nick)) { paid.push(p.nick); ctx.db.contract.id.update({ ...c, paid: JSON.stringify(paid) }); }
+});
+
+// ---- prestige ----
+const PRESTIGE_COST = [100_000, 300_000, 900_000, 2_500_000]; // iron to copper, copper to gold, gold to crystal, crystal to void (same list in the game)
+// Start over one rank higher: credits, cargo, upgrades, drills and the whole fleet go; dom, the systems dominated in this life, is
+// added to the total that is kept. All in one step, so nothing is ever half reset.
+export const doprestige = spacetimedb.reducer({ lvl: t.u32(), dom: t.u32() }, (ctx, { lvl, dom }) => {
+  const p = me(ctx);
+  const row = ctx.db.prestige.nick.find(p.nick), now = row ? row.lvl : 0;
+  if (now !== lvl) throw new SenderError('Already done');
+  if (now >= PRESTIGE_COST.length) throw new SenderError('You are at the highest rank');
+  if (p.credits < PRESTIGE_COST[now]) throw new SenderError('Not enough credits');
+  const drills: number[] = [], ships: number[] = [];
+  for (const d of ctx.db.drill.iter()) if (d.owner === p.nick) drills.push(d.id);
+  for (const id of drills) ctx.db.drill.id.delete(id);
+  for (const f of ctx.db.fleet.iter()) if (f.owner === p.nick) ships.push(f.id);
+  for (const id of ships) { ctx.db.fleet.id.delete(id); ctx.db.shiphp.id.delete(id); }
+  ctx.db.player.owner.update({ ...p, credits: 0, inv: ZERO5, drills: ZERO5, lasers: 1, seen: nowMs(ctx) });
+  const next = { nick: p.nick, lvl: now + 1, dom: (row ? row.dom : 0) + Math.min(dom, 1000) };
+  if (row) ctx.db.prestige.nick.update(next); else ctx.db.prestige.insert(next);
 });
