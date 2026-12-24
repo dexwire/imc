@@ -1223,6 +1223,7 @@ const INFO=()=>`<h3>Controls</h3><p>Change keys and buttons in Paused \u2192 Con
 <h3>Escort fighters</h3><p>The Fighters tab sells escort fighters, one line per ore. A fighter guards a hauler of its own ore (iron fighters guard iron haulers), so you need that hauler first, and you can own one fighter per hauler. It flies beside its hauler, docks with it, and attacks pirates that come near, usually driving them off (you get half the bounty for any it shoots down). Pirates sometimes turn on the fighter instead.</p>
 <h3>Damage and repairs</h3><p>Pirate fire wears down a hauler's or fighter's hull. Light damage is patched up for free while it is docked. Below ${Math.round(HULL_RET*100)}% hull it breaks off, flies back to its space station and waits there. Repair it at any space station on the <b>Repairs</b> tab (after Fighters): pick the ship and press <b>A</b> / <b>Space</b> or <b>X</b> / <b>Enter</b>. A repair costs half of what you paid for that ship.</p>
 <h3>Saving</h3><p>Your progress is always saved. Online, the database keeps it. Offline, it is kept in this browser: choose <b>Play offline</b> to carry on where you stopped. Quitting from the pause menu saves first.</p>
+<h3>Updates</h3><p>When there is a new version, the game loads it by itself: right away when you open it, or while you play once you dock or land (within a minute at most). Your progress is saved first.</p>
 <h3>Online world</h3><p>Sign in with just a name, no password. Everyone who signs in is automatically your friend. The world lives in a SpacetimeDB database, so it keeps going when you leave: your credits, cargo, upgrades and last position are saved and you resume where you stopped. Drills you place stay on their planets and keep producing (only you can collect them), and space station inventories are shared. Press <b>${lbl('friends')}</b> or click the Friends button to see who is online and send an invite; accepting puts you beside the sender. Everyone online is visible in the same sky. Asteroids, AI miners and merchant convoys are shared too: a rock one player breaks is gone for everyone, and whoever lands the final shot on a miner or convoy gets the loot. The player nearest to a miner or convoy pilots it for everyone, so they only move while someone is nearby. Freighters and haulers only work while their owner is online.</p>
 <h3>Suns</h3><p>Suns pull hard as you get close, and touching one destroys your ship. You watch the explosion, then respawn next to the nearest space station with an empty hold and 30% fewer credits (never more than 25,000). Your drills and freighters are not affected.</p>`;
 function pItems(){
@@ -4982,10 +4983,42 @@ $id('lskip').onclick=()=>{loginEl.style.display='none';if(!soloOn){soloOn=true;i
 lname.addEventListener('keydown',e=>{if(e.key==='Enter')stSignIn(lname.value)});
 addEventListener('click',e=>{if(e.target&&e.target.tagName==='BUTTON'&&e.target.blur)e.target.blur()},true); // so Space (gas) never "presses" a focused button
 addEventListener('pagehide',saveAll);
+// ---- Updates: the page compares itself with the one on the server when it starts, when you come back to it and every two minutes.
+// A newer one is loaded straight away at the start; while you play you get a warning, and it waits up to a minute for you to dock or land ----
+const upd={own:[...document.querySelectorAll('style,script:not([src])')].map(e=>e.textContent),t0:performance.now(),last:-1e9,busy:false,due:0,told:false,seen:''};
+const UPD_KEY='discflyer.update',ssGet=k=>{try{return sessionStorage.getItem(k)}catch(e){return null}},ssSet=(k,v)=>{try{sessionStorage.setItem(k,v);return true}catch(e){return false}};
+async function updCheck(quick){ // quick: nobody is in the middle of anything, so load it at once
+  if(upd.busy||upd.due||!/^https?:$/.test(location.protocol)||performance.now()-upd.last<5000)return;
+  upd.busy=true;upd.last=performance.now();
+  try{
+    const r=await fetch(location.pathname,{cache:'no-cache'}),t=r.ok?(await r.text()).replace(/\r\n?/g,'\n'):'';
+    if(!t.includes('<title>Disc Flyer</title>')||!t.trimEnd().endsWith('</html>')||upd.own.every(x=>t.includes(x)))return; // no answer, something else, or already the newest
+    let h=0;for(let i=0;i<t.length;i++)h=(h*31+t.charCodeAt(i))|0;
+    const [ph,n]=(ssGet(UPD_KEY)||'').split(':'),k=ph===String(h)?+n||0:0;if(k>=2)return; // reloading twice didn't bring it: don't go round in circles
+    upd.seen=h+':'+(k+1);const now=performance.now();upd.due=quick||document.hidden||loginEl.style.display!=='none'?now:now+60000;
+    if(upd.due<=now)updLoad();
+  }catch(e){}finally{upd.busy=false}
+}
+function updLoad(){
+  if(upd.told==='go'||!ssSet(UPD_KEY,upd.seen))return;upd.told='go';
+  if(soloOn)ssSet('discflyer.resume','1'); // an offline game carries on by itself
+  saveAll();setTimeout(()=>location.reload(),300);
+}
+setInterval(()=>{
+  if(!upd.due){if(performance.now()-upd.last>120000)updCheck();return}
+  const now=performance.now(),safe=landed||carrySt||paused||dying>0;
+  if(!upd.told){upd.told=true;if(safe)upd.due=now+6000;fleetToast(safe?'New version of the game \u00b7 loading it in a few seconds':'New version of the game \u00b7 loading it when you dock or land, or in a minute')}
+  else if(safe)upd.due=Math.min(upd.due,now+3000);
+  if(now>=upd.due||document.hidden)updLoad();
+},1000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)updCheck(true)});
+addEventListener('pageshow',e=>{if(e.persisted)updCheck(true)});
+updCheck(true);
 lname.value=lsGet('discflyer.name')||'';
 if(lsGet('discflyer.st.token')&&lname.value&&!lsGet('discflyer.signedout'))setTimeout(()=>stSignIn(lname.value,true),0); // quietly sign back in on this browser
 else setTimeout(()=>lname.focus(),50);
 netUI();
+if(ssGet('discflyer.resume')){try{sessionStorage.removeItem('discflyer.resume')}catch(e){}if(loginEl.style.display!=='none'&&!net.name)setTimeout(()=>$id('lskip').click(),0)}
 
 // ---- rockets: fired from the combat view, they lock on to the enemy closest to your nose and chase it ----
 const rockets=[];let rocketCd=0,rkPuffT=0;
