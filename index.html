@@ -1236,6 +1236,7 @@ const INFO=()=>`<h3>Controls</h3><p>Change keys and buttons in Paused \u2192 Con
 <h3>Side quests: merchant jobs</h3><p>Now and then a merchant ship waits beside a system's space station. Nothing points the way to it: you come across it. Pull up within about 170 m and its offer shows: press <b>${lbl('trade')}</b> to take the job. A green marker (and a green ring on the star map) leads you to a green asteroid in a nearby system. Any mining laser can cut it, but it takes about 50 seconds of steady cutting, far longer than a normal rock, and the green ore does not take up cargo space. Then the marker leads back to the merchant: fly alongside and you are paid on the spot, well above an alien ride and more as your level and net worth grow. You can work for one merchant at a time; the one you work for waits for you, and after the job it turns, flies off and jumps to warp.</p>
 <h3>Side quests: stranded ships</h3><p>Now and then, while you cruise between the solar systems, a big damaged ship sends out a distress call, and an orange marker shows where it drifts. A column of green light stands on the small landing pad on its back, wider the higher you are. It is a docking beam: just fly into it from any side, without hyperdrive, and it slows you, levels you and sets you down on the pad. Then press <b>${lbl('trade')}</b> to take the job: its alien mechanic waits on a planet of a nearby system, and the marker leads you there. Land beside the mechanic to take them aboard, then land on the ship's pad again. The mechanic patches the warp drive, you are paid well (more than a merchant job, and more as your level and net worth grow), and the ship jumps away to warp, so clear the pad. If you fly far away before taking the job, someone else answers the call.</p>
 <h3>Side quests: ring races</h3><p>Now and then, out between the solar systems, a racing ship waits at the start gate of a ring course, shown by a pink marker. Fly up beside it and press <b>${lbl('trade')}</b> to race. You both line up, and after the countdown it is first through every ring in order: the next ring glows gold and the marker points at it. Solid asteroids crowd the course, but the racer always knows a clear line. You will need hyperdrive on the straights, and nerve in the bends. If you miss a ring, go back for it. Win and you are paid; every win brings a faster rival, from iron to void, and a bigger purse. Lose and it costs nothing: your rival will race you again, back the other way.</p>
+<h3>Side quests: the party barge</h3><p>Now and then, just outside a solar system, you hear music: a barge full of dancing aliens that is short of guests. Fly up beside it and press <b>${lbl('trade')}</b> to start the clock. One guest waits on every planet of that system, under a yellow beam: fly low over a planet, as fast as you like, and they hop aboard (once per planet). You have ${PT_PICK} seconds to pick up as many as you can, then ${PT_BACK} seconds to get back to the barge; bring them back early if you want to play it safe. The more guests you bring, the wilder the lights and the music, and the better the pay, which also grows with your level and net worth. Come back too late and you get nothing. The party goes on for as long as you watch it. Look away, though, and it is gone.</p>
 <h3>Bounty contracts</h3><p>Now and then a huge armoured bounty carrier waits out between the solar systems, shown by a red marker. Fly alongside and press <b>${lbl('trade')}</b> to take its contract: clear every patrol boss and swarm of one nearby system. A red marker and a red ring on the star map lead you there, then to the nearest one still flying. The reward comes on top of each pirate\u2019s own bounty and is paid when the last one falls. Online it is made for friends: once one of you takes it, everyone who hits any of its targets is in, and the reward is split equally. You have three hours; the carrier leaves after 20 minutes if nobody signs.</p>
 <h3>Escort fighters</h3><p>The Fighters tab sells escort fighters, one line per ore. A fighter guards a hauler of its own ore (iron fighters guard iron haulers), so you need that hauler first, and you can own one fighter per hauler. It flies beside its hauler, docks with it, and attacks pirates that come near, usually driving them off (you get half the bounty for any it shoots down). Pirates sometimes turn on the fighter instead.</p>
 <h3>Damage and repairs</h3><p>Pirate fire wears down a hauler's or fighter's hull. Light damage is patched up for free while it is docked. Below ${Math.round(HULL_RET*100)}% hull it breaks off, flies back to its space station and waits there. Repair it at any space station on the <b>Repairs</b> tab (after Fighters): pick the ship and press <b>A</b> / <b>Space</b> or <b>X</b> / <b>Enter</b>. A repair costs half of what you paid for that ship.</p>
@@ -2459,7 +2460,7 @@ function buildSwarmMesh(s){ // a wasp of a raider: helmet head with two red eyes
 }
 function bossTry(dt){ // now and then, while you cruise between the systems, a boss shows up ahead of you
   bossTryT-=dt;if(bossTryT>0)return;bossTryT=BOSS_TRY;
-  if(dying>0||landed||rcRun||!deepSpaceAt(pos)||Math.random()>BOSS_CHANCE)return; // not in the middle of a race course
+  if(dying>0||landed||rcRun||ptRun||!deepSpaceAt(pos)||Math.random()>BOSS_CHANCE)return; // not in the middle of a race course
   if(bosses.some(b=>!b.dead&&!b.patrol&&b.p.distanceTo(pos)<20000))return;
   const at=pos.clone().addScaledVector(new V3(0,0,-1).applyQuaternion(q),1800).add(new V3(rnd(-300,300),rnd(-200,200),rnd(-300,300)));
   if(!deepSpaceAt(at))return;
@@ -2873,7 +2874,7 @@ function landInteract(){
   }
   if(got)sfx.collect();note(got?'Collected '+got+' '+MATS[k].n.toLowerCase()+' from your drills':'Your drills are still empty');
 }
-function interact(){if(tradeOpen){closeTrade();return}if(landed){landInteract();return}if(!dockSt&&(rcInteract()||mqInteract()||ctInteract()))return;openTrade()}
+function interact(){if(tradeOpen){closeTrade();return}if(landed){landInteract();return}if(!dockSt&&(rcInteract()||mqInteract()||ctInteract()||ptInteract()))return;openTrade()}
 
 // ---- Planet / moon contact: magnet landing when level and slow, otherwise bounce ----
 const HIT=2.3,LAND_H=1,MAGNET=16;
@@ -3237,7 +3238,7 @@ function miniSunModel(sys){ // the sun itself: its own churning surface shader a
   glow(3.4,col.clone().lerp(white,.3),.85);glow(5.5,col,.35);
   g.scale.setScalar(.62);return g;
 }
-function freeModel(o){o.traverse(n=>{if(n.userData.og)n.geometry.dispose();if(n.userData.om){if(n.material.map)n.material.map.dispose();n.material.dispose()}if(n.userData.omk)n.material.dispose()})} // omk: its texture is shared
+function freeModel(o){o.traverse(n=>{if(n.isInstancedMesh)n.dispose();if(n.userData.og)n.geometry.dispose();if(n.userData.om){if(n.material.map)n.material.map.dispose();n.material.dispose()}if(n.userData.omk)n.material.dispose()})} // omk: its texture is shared
 const hdgEl=document.getElementById('hdg'),conl=document.getElementById('conl'),cmpd=document.getElementById('cmpd');let hudTxtT=0,conLast='';
 function updateHud3(dt,i,fwd){
   const state=landed?'LANDED':carrySt?'DOCKED':i.boost>.5?'BOOST':speed<1?'IDLE':'CRUISE';
@@ -3272,6 +3273,7 @@ function updateHud3(dt,i,fwd){
     for(const m of merchants.concat(pirates,bossShips())){if(m.dead||!m.mesh)continue;const d=m.p.distanceTo(pos);if(d<cd){cd=d;best=m;kind='ship'}}
     for(const sy of loaded)if(sy.mq){const d=sy.mq.g.position.distanceTo(pos);if(d<cd){cd=d;best={name:sy.mq.m.name,col:sy.mq.m.col,merchant:true,job:true,p:sy.mq.g.position};kind='ship'}} // a merchant with a job
     if(wrRun){const w=wrState().w,d=wrRun.g.position.distanceTo(pos);if(d<cd){cd=d;best={name:w?w.name:'stranded ship',col:0x8a6a4a,wreck:true,w,p:wrRun.g.position};kind='ship'}} // a stranded ship
+    if(ptRun){const d=ptRun.g.position.distanceTo(pos);if(d<cd){cd=d;best={name:ptRun.w.name,col:PT_COL,party:true,p:ptRun.g.position};kind='ship'}}
     if(ctRun){const d=ctRun.g.position.distanceTo(pos);if(d<cd){cd=d;best={name:'bounty carrier',col:CT_COL,carrier:true,p:ctRun.g.position};kind='ship'}}
     if(rcRun&&rcRun.g){const d=rcRun.p.distanceTo(pos);if(d<cd){cd=d;best=rcRun.ship;kind='ship'}} // the racer
   }
@@ -3280,7 +3282,7 @@ function updateHud3(dt,i,fwd){
   const key=best?kind+(best.name||best.n)+(kind==='planet'&&plKnown(best)?'+':''):''; // a planet redraws once surveyed
   if(key!==conKey){
     conKey=key;if(conObj){conHold.remove(conObj);freeModel(conObj);conObj=null}
-    if(best){conObj=kind==='post'?miniStationModel(best.col):kind==='planet'?miniPlanetModel(best):kind==='sun'?miniSunModel(best):kind==='pilot'?miniPilotModel(best):best.racer?miniShipModel(buildRacerMesh,best):best.wreck?miniWreckModel(best.w||{id:1}):best.carrier?miniCtModel():best.boss?miniShipModel(best.sw?buildSwarmMesh:buildBossMesh,best):best.pirate?miniShipModel(buildPirateMesh,best):miniMerchantModel(best.col);conHold.add(conObj)}
+    if(best){conObj=kind==='post'?miniStationModel(best.col):kind==='planet'?miniPlanetModel(best):kind==='sun'?miniSunModel(best):kind==='pilot'?miniPilotModel(best):best.racer?miniShipModel(buildRacerMesh,best):best.wreck?miniWreckModel(best.w||{id:1}):best.carrier?miniCtModel():best.party?miniPtModel():best.boss?miniShipModel(best.sw?buildSwarmMesh:buildBossMesh,best):best.pirate?miniShipModel(buildPirateMesh,best):miniMerchantModel(best.col);conHold.add(conObj)}
   }
   if(conObj)conObj.rotation.y+=dt*.9;
   hudTxtT-=dt;
@@ -3296,6 +3298,7 @@ function updateHud3(dt,i,fwd){
       else if(best.pirate)conl.innerHTML='<b style="color:#ff6a4a">PIRATE</b> \u00b7 '+best.name+'<br>'+ds+' \u00b7 hull '+Math.round(best.hp/best.hp0*100)+'%';
       else if(best.racer)conl.innerHTML='<b style="color:'+hexc(RC_COL)+'">RACER</b> \u00b7 '+best.name+'<br>'+ds+' \u00b7 '+(rcBusy()?'racing you':rcRun.ph==='over'?'heading home':'waiting for a challenger');
       else if(best.wreck)conl.innerHTML='<b style="color:#ffa040">STRANDED SHIP</b> \u00b7 '+best.name+'<br>'+ds+' \u00b7 '+(!best.w?'jumping to warp':best.w.ph==='fix'?'under repair':best.w.ph==='distress'?'distress call':'waiting for its mechanic');
+      else if(best.party)conl.innerHTML='<b style="color:'+hexc(PT_COL)+'">PARTY BARGE</b> \u00b7 '+best.name+'<br>'+ds+' \u00b7 '+({wait:'short of guests',run:'waiting for your guests',party:'party on!'}[ptRun&&ptRun.ph]||'winding down');
       else if(best.carrier)conl.innerHTML='<b style="color:'+hexc(CT_COL)+'">BOUNTY CARRIER</b><br>'+ds+' \u00b7 has a contract for you';
       else if(best.job)conl.innerHTML='MERCHANT \u00b7 '+best.name+'<br>'+ds+' \u00b7 waiting by the station';
       else conl.innerHTML='MERCHANT \u00b7 '+best.name+'<br>'+ds+' \u00b7 '+(best.state==='dock'?'docked':'sailing');
@@ -3658,7 +3661,7 @@ function leftBehind(o,far,dt){ // you really flew off: playing (not on the sign-
 const wrPay=w=>{const sy=sysByKey(w.mech.sys);return Math.round((2500+800*playerLevel()+questWorth()*.12)*clamp(2*sy.center.distanceTo(new V3(...w.p))/C,.8,1.8)/10)*10};
 function wrTry(dt){ // now and then, between the systems, a distress call ahead of you
   wrTryT-=dt;if(wrTryT>0)return;wrTryT=WR_TRY;
-  const S=wrState();if(S.w||Date.now()<S.next||dying>0||landed||rcRun||!deepSpaceAt(pos)||Math.random()>WR_CHANCE)return;
+  const S=wrState();if(S.w||Date.now()<S.next||dying>0||landed||rcRun||ptRun||!deepSpaceAt(pos)||Math.random()>WR_CHANCE)return;
   const at=pos.clone().addScaledVector(new V3(0,0,-1).applyQuaternion(q),2600).add(new V3(rnd(-500,500),rnd(-300,300),rnd(-500,500)));
   if(!deepSpaceAt(at))return;
   const seed=Math.floor(Math.random()*1e9),r=mulberry(seed),mech=wrMechAt(at,r);if(!mech)return;
@@ -3853,7 +3856,7 @@ const ctMine=()=>ctAll().find(c=>c.by&&!c.doneAt&&c.crew.includes(pbMe())); // t
 const ctN=n=>n+' pirate target'+(n===1?'':'s');
 function ctTry(dt){
   ctTryT-=dt;if(ctTryT>0)return;ctTryT=CT_TRY;
-  const S=ctState();if(dying>0||landed||rcRun||ctRun||ctMine()||!deepSpaceAt(pos)||Math.random()>CT_CHANCE||Date.now()<S.next)return;
+  const S=ctState();if(dying>0||landed||rcRun||ptRun||ctRun||ctMine()||!deepSpaceAt(pos)||Math.random()>CT_CHANCE||Date.now()<S.next)return;
   ctOffer();
 }
 function ctOffer(){ // a carrier turns up ahead, with one of the nearest guarded systems on its list
@@ -3993,7 +3996,7 @@ function rcPoints(w){ // the gates, start to finish: a winding line that never d
 }
 function rcTry(dt){ // now and then, between the systems, a racer looking for company ahead of you
   rcTryT-=dt;if(rcTryT>0)return;rcTryT=RC_TRY;
-  const S=rcState();if(S.w||rcRun||Date.now()<S.next||dying>0||landed||!deepSpaceAt(pos)||Math.random()>RC_CHANCE)return;
+  const S=rcState();if(S.w||rcRun||ptRun||Date.now()<S.next||dying>0||landed||!deepSpaceAt(pos)||Math.random()>RC_CHANCE)return;
   const wr=wrState().w,clear=p=>deepSpaceAt(p)&&!(wr&&p.distanceTo(rcA.set(...wr.p))<4000)&&!bosses.some(b=>!b.dead&&b.p.distanceTo(p)<5000);
   const f=new V3(0,0,-1).applyQuaternion(q),at=pos.clone().addScaledVector(f,2200).add(new V3(rnd(-400,400),rnd(-250,250),rnd(-400,400)));
   for(let n=0;n<16;n++){ // the first course that stays clear of the systems and of itself
@@ -4144,6 +4147,233 @@ function rcWin(R,S){
   for(const c of [0xffd23a,RC_COL,0x6dffb0])burst(R.P[RC_N],c,30,170,4);
   fleetToast('You beat '+w.pilot+' \u00b7 +'+pay+' cr \u00b7 races won: '+S.done+(S.done<5?' \u00b7 the next rival will be faster':''));
 }
+// ---- Side quest five: the party barge. Now and then a barge full of dancing aliens drifts just outside a solar system, short of
+// guests: one waits on every planet of that system. Trade key beside it starts the clock: a minute to scoop up as many as you
+// can (fly low over a planet), then thirty seconds to get back. The more you bring, the wilder the party and the better the pay.
+// Afterwards it plays on for as long as you watch; look away and it is gone. ----
+const PT_TRY=20,PT_CHANCE=.25,PT_GAP=12*60*1000,PT_LOSE=16000,PT_NEAR=330,PT_DROP=300,PT_GRAB=130,PT_PICK=60,PT_BACK=30,PT_COL=0xff5ae0,PT_BASE=13;
+const PT_SHIPS=['Neon Nebula','Cosmic Conga','Moon Boogie','Starlight Shuffle','Disco Comet','Velvet Quasar'],PT_HUES=[.86,.52,.13,.36,.72,.03];
+let ptS=null,ptKey='',ptTryT=PT_TRY,ptRun=null,ptGhost=null,ptParts=null;
+const ptMk=mkMarker(PT_COL,true,'mka'),ptPk=[0,1,2,3,4,5,6].map(()=>mkMarker(0xffe14a,true,'mka')),ptV=new V3(),ptW=new V3(),ptQi=new Q(),ptC=new THREE.Color(),ptM=new THREE.Matrix4(),ptO=new THREE.Object3D();
+const ptBar=document.createElement('div');ptBar.className='hud';ptBar.style.cssText=bossBar.style.cssText;ptBar.style.width='340px';document.body.appendChild(ptBar);
+const ptBig=document.createElement('div');ptBig.style.cssText=rcBig.style.cssText;ptBig.style.fontSize='min(60px,9vw)';document.body.appendChild(ptBig);
+function ptState(){ // kept per player name (offline: 'solo'): guests brought so far, and the barge that waits for you
+  const k='discflyer.party.'+(stOn()&&net.name?net.name:'solo');
+  if(k!==ptKey){
+    ptKey=k;ptS=null;ptFree();try{ptS=JSON.parse(lsGet(k)||'null')}catch(e){}
+    if(!ptS||typeof ptS!=='object')ptS={};ptS.done=+ptS.done||0;ptS.next=+ptS.next||0;
+    const w=ptS.w;if(w&&(typeof w!=='object'||!Array.isArray(w.p)||w.p.length!==3||![...w.p,w.id,w.yaw].every(Number.isFinite)||!sysByKey(w.sys)))ptS.w=null;
+  }
+  return ptS;
+}
+function ptSave(){lsSet(ptKey,JSON.stringify(ptS))}
+const ptPay=n=>Math.round((350+130*playerLevel()+questWorth()*.018)*n*(1+.1*(n-1))/10)*10; // each extra guest is worth a little more than the last
+function ptSite(sy){ // a clear spot just outside a system, on your side of it
+  const out=pos.clone().sub(sy.center);if(out.lengthSq()<1)out.set(0,0,1);out.normalize();const wr=wrState().w;
+  for(let n=0;n<14;n++){
+    const p=sy.center.clone().addScaledVector(ptV.copy(out).add(ptW.set(rnd(-1,1),rnd(-.5,.5),rnd(-1,1)).multiplyScalar(.35+n*.06)).normalize(),sysCore(sy)+rnd(900,1700)),d=p.distanceTo(pos);
+    if(d>1500&&d<10000&&deepSpaceAt(p)&&!(wr&&p.distanceTo(ptW.set(...wr.p))<4000)&&!bosses.some(b=>!b.dead&&b.p.distanceTo(p)<3000))return p;
+  }
+  return null;
+}
+function ptOffer(){
+  const cx=Math.round(pos.x/C),cy=Math.round(pos.y/C),cz=Math.round(pos.z/C),cand=[];
+  for(let x=-1;x<=1;x++)for(let y=-1;y<=1;y++)for(let z=-1;z<=1;z++){const sy=sysByKey((cx+x)+','+(cy+y)+','+(cz+z));if(sy&&sy.planets.length>2&&sysCore(sy)<8300)cand.push(sy)} // not the widest ones: too far to fly in a minute
+  cand.sort((u,v)=>u.center.distanceTo(pos)-v.center.distanceTo(pos));const sy=cand[0],p=sy&&ptSite(sy);if(!p)return false;
+  const id=Math.floor(Math.random()*1e9),r=mulberry(id);
+  ptState().w={id,p:r3(p),yaw:+(r()*6.2832).toFixed(3),sys:sy.key,name:'the '+PT_SHIPS[Math.floor(r()*PT_SHIPS.length)],dj:wrName(r)};ptSave();
+  fleetToast('Music drifts through the dark: a party barge, '+ptS.w.name+' \u00b7 '+fmt(p.distanceTo(pos))+' away \u00b7 fly up beside it');return true;
+}
+function ptTry(dt){
+  ptTryT-=dt;if(ptTryT>0)return;ptTryT=PT_TRY;
+  if(ptState().w||ptRun||rcRun||ctRun||Date.now()<ptS.next||dying>0||landed||!deepSpaceAt(pos)||Math.random()>PT_CHANCE)return;ptOffer();
+}
+// the dancers: one set of shapes, drawn for the whole crowd at once, so twenty of them cost about as much as one
+function ptTint(build){ // parts of many colours in one shape: the colours go into the corners
+  const g=new THREE.Group(),mats=new Map(),mt=c=>{let m=mats.get(c);if(!m)mats.set(c,m=new THREE.MeshBasicMaterial({color:c}));return m},P=kp(g);
+  build((geo,c,s,p,r)=>P(geo,mt(c),s,p,r));
+  const out={position:[],normal:[]},col=[],idx=[];for(const [m,geo] of joinParts(g)){const b=out.position.length/3,A=geo.attributes;
+    for(const k in out)for(let i=0;i<A[k].array.length;i++)out[k].push(A[k].array[i]);for(let i=0;i<A.position.count;i++)col.push(m.color.r,m.color.g,m.color.b);for(let i=0;i<geo.index.count;i++)idx.push(b+geo.index.array[i]);geo.dispose();m.dispose()}
+  const G=new THREE.BufferGeometry();for(const k in out)G.setAttribute(k,new THREE.Float32BufferAttribute(out[k],3));G.setAttribute('color',new THREE.Float32BufferAttribute(col,3));G.setIndex(idx);return G;
+}
+function ptKit(){
+  if(ptParts)return ptParts;const PI=Math.PI,sph=new THREE.SphereGeometry(1,16,12),cyl=new THREE.CylinderGeometry(1,1,1,12),tor=new THREE.TorusGeometry(1,.16,6,20),curl=new THREE.TorusGeometry(1,.09,5,10,PI*.7),cone=new THREE.ConeGeometry(1,1,16);
+  const std=o=>new THREE.MeshStandardMaterial(Object.assign({vertexColors:true,roughness:.5,metalness:.05,fog:false},o)),lit=()=>new THREE.MeshBasicMaterial({fog:false}),add=o=>new THREE.MeshBasicMaterial(Object.assign({vertexColors:true,transparent:true,depthWrite:false,fog:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending},o));
+  const body=ptTint(P=>{for(const sx of [-1,1]){P(cyl,0xf2f4fa,[.3,.9,.3],[sx*.42,.85,0]);P(sph,0x5a6478,[.36,.26,.52],[sx*.42,.22,-.12])}
+    P(sph,0xf2f4fa,[.88,1,.72],[0,1.95,0]);P(tor,0x5a6478,[.76,.62,.9],[0,1.45,0],[PI/2,0,0]);P(tor,0x5a6478,[.56,.56,1],[0,2.82,0],[PI/2,0,0]);P(cyl,0xd8dcea,[.34,.5,.34],[0,3,0])});
+  const arm=ptTint(P=>{P(sph,0xf2f4fa,[.3,.3,.3],[0,0,0]);P(cyl,0xf2f4fa,[.2,1.15,.2],[0,.58,0]);P(sph,0xc9d2e6,[.27,.3,.24],[0,1.22,0])});
+  const skin=ptTint(P=>{P(sph,0xffffff,[1.28,1.08,1.12],[0,0,0]);for(const sx of [-1,1]){P(curl,0xffffff,[.42,.5,.42],[sx*.72,.98,0],[0,sx>0?0:PI,1.1]);P(sph,0xffffff,[.2,.2,.2],[sx*.98,1.5,0])}});
+  const face=ptTint(P=>{for(const sx of [-1,1]){P(sph,0x07090e,[.36,.5,.24],[sx*.5,.06,-.84],[0,sx*.42,sx*-.22]);P(sph,0xffffff,[.11,.13,.05],[sx*.44-.1,.26,-1.06])}P(curl,0x07090e,[.26,.2,.35],[0,-.4,-.99],[.35,0,PI*1.15])});
+  const hat=ptTint(P=>{P(cone,0xffffff,[.52,1.25,.52],[0,1.55,0]);P(sph,0xffffff,[.17,.17,.17],[0,2.2,0])});
+  const stick=ptTint(P=>P(cyl,0xffffff,[.09,1.3,.09],[0,1.75,0]));
+  const fade=(g,f)=>{const p=g.attributes.position,c=new Float32Array(p.count*3);for(let i=0;i<p.count;i++)c.fill(f(p.getY(i)),i*3,i*3+3);g.setAttribute('color',new THREE.BufferAttribute(c,3));return g};
+  return ptParts={body,arm,skin,face,hat,stick,suitM:std({}),skinM:std({roughness:.42,emissive:0x202020}),faceM:std({roughness:.08,metalness:.2}),litM:lit(),tile:new THREE.BoxGeometry(7.4,.3,7.4),bulb:new THREE.SphereGeometry(.95,8,6),bar:new THREE.BoxGeometry(3,1,5).translate(0,.5,0),
+    beam:fade(new THREE.CylinderGeometry(15,1.2,170,20,1,true).translate(0,85,0),y=>y<1?.55:0),beamM:add({opacity:.36}),laser:fade(new THREE.CylinderGeometry(.28,.28,260,5,1,true).translate(0,130,0),y=>y<1?1:.15),laserM:add({opacity:.85}),
+    pillar:fade(new THREE.CylinderGeometry(1.7,1,1,20,1,true).translate(0,.5,0),y=>y<.5?1:0),pillarM:add({color:0xffe14a,opacity:.55})};
+}
+const PT_SKIN=[0x7dff6a,0x6af0ff,0xff8af0,0xffd36a,0xb79bff,0xff8a6a];
+function ptInst(geo,mat,n,par){const m=new THREE.InstancedMesh(geo,mat,n);m.frustumCulled=false;ptM.makeScale(0,0,0);for(let i=0;i<n;i++){m.setMatrixAt(i,ptM);m.setColorAt(i,ptC.setHex(0xffffff))}par.add(m);return m}
+const ptRig=(()=>{const root=new THREE.Object3D(),hip=new THREE.Object3D(),head=new THREE.Object3D(),L=new THREE.Object3D(),R=new THREE.Object3D();root.matrixAutoUpdate=false;root.add(hip);hip.add(head,L,R);head.position.y=3.85;L.position.set(-.78,2.5,0);R.position.set(.78,2.5,0);return{root,hip,head,L,R}})();
+function ptCrowd(n,par){
+  const K=ptKit(),b=ptInst(K.body,K.suitM,n,par),a=ptInst(K.arm,K.suitM,n*2,par),s=ptInst(K.skin,K.skinM,n,par),f=ptInst(K.face,K.faceM,n,par),h=ptInst(K.hat,K.litM,n,par),g=ptInst(K.stick,K.litM,n*2,par),all=[b,a,s,f,h,g];
+  return{n,all,
+    look(i,skin,hue){s.setColorAt(i,ptC.setHex(skin));h.setColorAt(i,ptC.setHSL(hue,1,.62));for(const k of [0,1])g.setColorAt(i*2+k,ptC.setHSL((hue+.3+k*.25)%1,1,.65));for(const m of [s,h,g])m.instanceColor.needsUpdate=true},
+    tint(i,c){b.setColorAt(i,c);a.setColorAt(i*2,c);a.setColorAt(i*2+1,c);b.instanceColor.needsUpdate=a.instanceColor.needsUpdate=true},
+    hide(i){ptM.makeScale(0,0,0);for(const m of [b,s,f,h])m.setMatrixAt(i,ptM);for(const m of [a,g]){m.setMatrixAt(i*2,ptM);m.setMatrixAt(i*2+1,ptM)}},
+    pose(i,at,beat,st,en){ // at: where they stand; beat: the music; st: how they dance; en: how hard
+      const G=ptRig,w=beat*Math.PI,sn=Math.sin(w),up=Math.abs(sn),H=G.hip;G.root.matrix.copy(at);
+      H.position.set(st===1?Math.sin(w*.5)*.7*en:0,up*(.35+.9*en)*(st===2?1.5:1),0);H.rotation.set(0,st===3?w*.5*(en>.5?1:.0)+sn*.5:Math.sin(w*.5)*(.3+.5*en),sn*.1*(1+en));
+      G.head.rotation.set(up*.22,st===1?Math.sin(w*.5)*.6:0,Math.sin(w)*.24);
+      const p=.25+.3*en; // arms: up and waving, pumping in turns, reaching for the sky, or the disco point
+      if(st===0){G.L.rotation.set(0,0,.55+sn*p*1.6);G.R.rotation.set(0,0,-.55+sn*p*1.6)}
+      else if(st===1){G.L.rotation.set(-.5,0,1.1+sn*.9);G.R.rotation.set(-.5,0,-1.1+sn*.9)}
+      else if(st===2){G.L.rotation.set(sn*.5,0,.35+up*.3);G.R.rotation.set(-sn*.5,0,-.35-up*.3)}
+      else{const d=Math.sin(w*.5)>0;G.L.rotation.set(0,0,d?.7:2.5);G.R.rotation.set(0,0,d?-2.5:-.7)}
+      G.root.updateMatrixWorld(true);b.setMatrixAt(i,H.matrixWorld);s.setMatrixAt(i,G.head.matrixWorld);f.setMatrixAt(i,G.head.matrixWorld);h.setMatrixAt(i,G.head.matrixWorld);
+      a.setMatrixAt(i*2,G.L.matrixWorld);a.setMatrixAt(i*2+1,G.R.matrixWorld);g.setMatrixAt(i*2,G.L.matrixWorld);g.setMatrixAt(i*2+1,G.R.matrixWorld)},
+    commit(){for(const m of all)m.instanceMatrix.needsUpdate=true},
+    free(){for(const m of all){if(m.parent)m.parent.remove(m);m.dispose()}}};
+}
+function ptSign(){ // the neon sign over the stage
+  const cv=document.createElement('canvas');cv.width=512;cv.height=128;const g=cv.getContext('2d');g.fillStyle='#12041c';g.fillRect(0,0,512,128);g.textAlign='center';g.textBaseline='middle';g.font='bold 84px Trebuchet MS,sans-serif';
+  g.shadowBlur=26;g.shadowColor='#ff5ae0';g.fillStyle='#ffd9f6';for(let k=0;k<3;k++)g.fillText('PARTY',256,68);g.shadowColor='#5cf2ff';g.strokeStyle='#8ff6ff';g.lineWidth=5;for(let k=0;k<2;k++)g.strokeRect(12,12,488,104);return new THREE.CanvasTexture(cv);
+}
+function ptModel(id){ // a wide flat barge: a dance floor of lit tiles under two trusses, a stage with a DJ, speaker towers, a mirror ball, a bar at the bow; pontoons with a light show along the sides. The deck is y 0, the bow -z
+  const g=new THREE.Group(),M=shipMats(PT_COL,26),K=shipKit(),P=kp(g),PI=Math.PI,T=ptKit(),r=mulberry(id||1);
+  M.hull.color.setHex(0xa79bd0);M.dark.color.setHex(0x2c2444);M.glow.color.setHex(0xff7af0);M.cm.emissiveIntensity=.35;
+  P(K.cap,M.dark,[84,26,196],[0,-15,0]);P(K.box,M.hull,[74,5,152],[0,-2.6,0]);P(K.cap,M.hull,[74,7,44],[0,-3.7,-76]);P(K.box,M.cm,[75.2,1.2,152.6],[0,-1.6,0]);
+  for(const sx of [-1,1]){
+    P(K.pod,M.hull,[20,18,190],[sx*46,-10,2]);seamPod(P,K,M.cm,20,18,190,2,[.18,.36,.54,.72,.88]);P(K.bell,M.seam,[16,16,13],[sx*46,-10,99]);P(K.disc,M.glow,[6.8,6.8,2],[sx*46,-10,96]);
+    P(K.bell,M.seam,[15,13,12],[sx*15,-12,99]);P(K.disc,M.glow,[6,5.4,2],[sx*15,-12,96]);
+    for(let z=-68;z<=68;z+=8.5)P(K.cyl,M.seam,[.35,5.4,.35],[sx*36,2.6,z]);P(K.cylZ,M.cm,[.5,.5,138],[sx*36,5.4,0]); // rail
+    for(const z of [-34,42]){P(K.cyl,M.dark,[1.3,46,1.3],[sx*32.5,23,z]);P(K.box,M.dark,[5,1.6,5],[sx*32.5,.8,z])}
+    P(K.box,M.dark,[12,26,11],[sx*23,13+4,51]);for(const y of [9,18.5,26])P(K.disc,M.seam,[y>20?2.6:4.4,y>20?2.6:4.4,8],[sx*23,y,45.4]);for(const y of [9,18.5])P(K.disc,M.cm,[1.7,1.7,12],[sx*23,y,45.3]); // speakers
+    P(K.sph,sx<0?M.red:M.grn,[1.6,1.6,1.6],[sx*56,-9,-20]);
+  }
+  for(const z of [-34,42])for(const y of [44,47.5])P(K.box,M.dark,[68,1.1,1.1],[0,y,z]);for(const x of [-14,14])P(K.box,M.dark,[1,1,76],[x,45.7,4]);P(K.box,M.dark,[29,1,1],[0,45.7,4]); // trusses
+  P(K.box,M.hull,[62,4,22],[0,2,55]);P(K.box,M.cm,[62.6,.8,22.6],[0,4,55]);P(K.box,M.dark,[20,6.5,6],[0,7,48]);P(K.box,M.glow,[20.4,.6,6.4],[0,9.6,48]);for(const x of [-5.5,5.5]){P(K.cyl,M.seam,[3,.5,3],[x,10.6,48]);P(K.cyl,M.cm,[1,.6,1],[x,10.8,48])} // stage and turntables
+  P(K.box,M.hull,[46,20,14],[0,10,70]);P(K.box,M.dark,[40,7,12],[0,23,71]);P(K.box,M.glass,[41,3.6,12.6],[0,23.4,70.6]);for(let x=-20;x<=20;x+=5)P(K.box,M.win,[2.4,2,.4],[x,14,62.8]);P(K.cyl,M.seam,[.4,14,.4],[12,32,72]);P(K.sph,M.red,[.9,.9,.9],[12,39.4,72]);
+  P(K.box,M.dark,[34,5,5],[0,2.5,-63]);P(K.box,M.glow,[34.4,.7,6],[0,5.2,-63]);for(let k=0;k<9;k++)P(K.cyl,[M.cm,M.glow,M.win,M.grn][k%4],[.5,1.6,.5],[-14+k*3.5,6.4,-63.5]); // the bar
+  for(const x of [-25,25]){P(K.cyl,M.seam,[.4,13,.4],[x,6.5,-62]);P(K.cone,M.cm,[8,8,4.6],[x,13.4,-62],[PI/2,0,0]);P(K.cyl,M.hull,[3.4,.5,3.4],[x,4.4,-62])}
+  const flags=ptTint(F=>{for(const sx of [-1,1])for(let k=0;k<17;k++){const u=k/16,z=-34+u*76,y=43-Math.sin(u*PI)*9;F(K.cone,new THREE.Color().setHSL(PT_HUES[k%6],1,.6).getHex(),[1.3,.2,2.6],[sx*32.5,y,z],[PI/2,0,0])}}),flagM=new THREE.MeshBasicMaterial({vertexColors:true,fog:false,side:THREE.DoubleSide}),fm=new THREE.Mesh(flags,flagM);
+  const ballM=new THREE.MeshStandardMaterial({color:0xf4f6ff,metalness:.85,roughness:.18,flatShading:true,emissive:0x30304a}),ballG=new THREE.SphereGeometry(6,18,12),ball=new THREE.Mesh(ballG,ballM);ball.position.set(0,33,4);P(K.cyl,M.seam,[.25,8,.25],[0,42,4]);
+  const signT=ptSign(),signM=new THREE.MeshBasicMaterial({map:signT,fog:false}),signG=new THREE.PlaneGeometry(44,11),signs=[0,PI].map(a=>{const s=new THREE.Mesh(signG,signM);s.position.set(0,39.5,a?-35.4:-32.6);s.rotation.y=a;return s});
+  const keep=new Set([fm,ball,...signs]);for(const x of keep)g.add(x);joinInPlace(g,keep);const own=[];g.children.forEach(n=>{if(n.isMesh&&!keep.has(n))own.push(n.geometry)});
+  const tiles=ptInst(T.tile,T.litM,70,g),bulbs=ptInst(T.bulb,T.litM,56,g),bars=ptInst(T.bar,T.litM,30,g),beams=ptInst(T.beam,T.beamM,12,g),lasers=ptInst(T.laser,T.laserM,10,g);
+  for(let i=0;i<70;i++)tiles.setMatrixAt(i,ptM.makeTranslation((i%7-3)*8,.12,(Math.floor(i/7)-5)*8+.5));
+  for(let i=0;i<56;i++){const u=i/56*452,p=u<152?[-37.4,-76+u]:u<226?[-37.4+(u-152),76]:u<378?[37.4,76-(u-226)]:[37.4-(u-378),-76];bulbs.setMatrixAt(i,ptM.makeTranslation(p[0],.6,p[1]))}
+  // where everyone stands: the DJ, then the floor, filled in a spread-out order; the first PT_BASE are always there
+  const spot=[[0,4.2,53]];for(let k=0;k<20;k++){const a=k*2.39996+r()*.3,d=Math.sqrt((k+.6)/20);spot.push([Math.cos(a)*d*24,.3,-3.5+Math.sin(a)*d*36])}
+  const crowd=ptCrowd(21,g),who=spot.map((p,i)=>({m:new THREE.Matrix4().compose(new V3(...p),new Q().setFromAxisAngle(Y,i?r()*6.28:0),new V3(1.7,1.7,1.7)),st:i?Math.floor(r()*4):2,ph:i?Math.round(r()*2)*.5:0,on:i<PT_BASE?1:0}));
+  who.forEach((w,i)=>crowd.look(i,PT_SKIN[Math.floor(r()*6)],PT_HUES[i%6]));
+  const cn=130,cp=new Float32Array(cn*3),cc3=new Float32Array(cn*3);for(let i=0;i<cn;i++){cp.set([rnd(-40,40),rnd(0,60),rnd(-75,75)],i*3);ptC.setHSL(Math.random(),1,.65);cc3.set([ptC.r,ptC.g,ptC.b],i*3)}
+  const cG=new THREE.BufferGeometry();cG.setAttribute('position',new THREE.BufferAttribute(cp,3));cG.setAttribute('color',new THREE.BufferAttribute(cc3,3));const cM=new THREE.PointsMaterial({size:1.1,vertexColors:true,fog:false}),conf=new THREE.Points(cG,cM);conf.frustumCulled=false;conf.visible=false;g.add(conf);
+  return{g,M,ball,signM,crowd,who,tiles,bulbs,bars,beams,lasers,conf,beat:0,step:-1,q4:0,lvl:.12,want:.12,fw:1,mats:M.all.concat(flagM,ballM,signM,cM),geos:own.concat(flags,ballG,signG,cG),tex:signT};
+}
+function ptDrop(o){o.crowd.free();for(const m of [o.tiles,o.bulbs,o.bars,o.beams,o.lasers])m.dispose();if(o.g.parent)o.g.parent.remove(o.g);o.mats.forEach(m=>m.dispose());o.geos.forEach(x=>x.dispose());o.tex.dispose()}
+function miniPtModel(){const o=ptModel(ptState().w?ptS.w.id:1);ptShow(o,0);o.beams.visible=o.lasers.visible=false;return miniFit(miniOwn(o.g,o.mats,o.geos),5.4)}
+function ptShow(o,dt){ // the light show and the dancing; o.lvl 0 to 1 is how wild it gets
+  o.lvl+=(o.want-o.lvl)*Math.min(1,dt*1.2);const L=o.lvl,bpm=108+44*L;o.beat+=dt*bpm/60;const B=o.beat,hit=Math.pow(1-B%1,2),st=Math.floor(B*(L>.55?2:1));
+  if(st!==o.step){ // on the beat: the floor changes. Quiet: two colours in a checker; wild: every tile its own
+    o.step=st;for(let i=0;i<70;i++){const a=(i%7+Math.floor(i/7)+st)%2,wild=Math.random()<L*1.15;o.tiles.setColorAt(i,ptC.setHSL(wild?Math.random():PT_HUES[(a+st)%6],1,wild?.45+.2*L:a?.42:.12))}o.tiles.instanceColor.needsUpdate=true;
+  }
+  for(let i=0;i<56;i++)o.bulbs.setColorAt(i,ptC.setHSL((i/56*2+B*.12)%1,1,(i+Math.floor(B*(2+4*L)))%(L>.5?3:4)?.16:.68));o.bulbs.instanceColor.needsUpdate=true;
+  for(let i=0;i<30;i++){const k=i%15,h=1+(3+11*L)*Math.abs(Math.sin(B*2.1+k*1.7)*Math.sin(B*1.3+k*.6))*(.45+.55*hit);ptO.position.set(i<15?-46:46,-1.6,-63+k*9);ptO.rotation.set(0,0,0);ptO.scale.set(1,h,1);ptO.updateMatrix();o.bars.setMatrixAt(i,ptO.matrix);o.bars.setColorAt(i,ptC.setHSL((.86+k*.02+h*.02)%1,1,.6))}o.bars.instanceMatrix.needsUpdate=o.bars.instanceColor.needsUpdate=true;
+  const nb=3+Math.round(9*L);for(let i=0;i<12;i++){ // spotlights on the trusses and the corners sweep the sky: more of them, and faster
+    const sx=i%2?1:-1,j=i>>1,on=i<nb,sp=.35+1.5*L,a=B*sp*.5+i*1.9;ptO.position.set(sx*(j%3===2?35:31),j%3===2?2:47,[-34,42,-74,42,-34,74][j]);ptO.rotation.set(Math.sin(a)*(.35+.6*L),0,Math.cos(a*.83)*(.4+.6*L)-sx*.3);ptO.scale.set(1,1,1);ptO.updateMatrix();o.beams.setMatrixAt(i,ptO.matrix);
+    o.beams.setColorAt(i,ptC.setHSL((PT_HUES[i%6]+B*.05*L*4)%1,1,.55).multiplyScalar(on?.3+.35*L+.35*hit*L:0));
+  }o.beams.instanceMatrix.needsUpdate=o.beams.instanceColor.needsUpdate=true;
+  const nl=L>.35?Math.round(10*(L-.2)/.8):0;for(let i=0;i<10;i++){const on=i<nl;ptO.position.set(0,13,48);ptO.rotation.set(-1.1+.35*Math.sin(B*.7+i),0,(i-4.5)*.24+.5*Math.sin(B*(.5+.6*L)));ptO.updateMatrix();o.lasers.setMatrixAt(i,ptO.matrix);o.lasers.setColorAt(i,ptC.setHSL(i%2?.35:.88,1,.55).multiplyScalar(on?1:0))}o.lasers.instanceMatrix.needsUpdate=o.lasers.instanceColor.needsUpdate=true;
+  o.ball.rotation.y+=dt*(.5+2*L);o.ball.material.emissive.setHSL((B*.1)%1,.6,.12+.2*L*hit);ptC.setScalar(.8+.2*hit);o.signM.color.copy(ptC);
+  const cr=o.crowd;o.who.forEach((w,i)=>{if(!w.on){cr.hide(i);return}cr.pose(i,w.m,B+w.ph,L>.6&&i%3===Math.floor(B/8)%3?2:w.st,clamp(.15+L,0,1));ptC.setHSL((PT_HUES[(i+st)%6]),.8,.8);cr.tint(i,ptC)});cr.commit();
+  o.conf.visible=L>.4;if(o.conf.visible){const p=o.conf.geometry.attributes.position;for(let i=0;i<p.count;i++){let y=p.getY(i)-dt*(6+i%5);if(y<0)y=60;p.setY(i,y);p.setX(i,p.getX(i)+Math.sin(B+i)*dt*4)}p.needsUpdate=true}
+}
+function ptMusic(o){ // a soft, deep groove that builds with the party: a kick and a bass line, then chords, then a little tune on top
+  if(!sfxOk())return;const spb=60/(108+44*o.lvl),v=nearVol(o.g.position,3200);if(o.q4<(o.beat-.3)*4)o.q4=Math.ceil(o.beat*4);
+  while(o.q4/4<o.beat+.14/spb){
+    const k=o.q4++,at=Math.max(0,(k/4-o.beat)*spb),bar=Math.floor(k/16)%4,root=[55,65.4,49,58.3][bar],s=k%16;if(v<.02)continue;
+    if(k%4===0)tone({f:112,f2:40,d:.2,vol:.2*v,at,wet:.08});if(k%4===2)hiss({lp:2400,band:true,q:1.4,d:.04,vol:.05*v,at,wet:.05});if(k%8===4)hiss({lp:950,band:true,q:.9,d:.11,vol:.12*v,at,wet:.25});
+    if([0,3,6,8,11,14].includes(s))tone({f:root*(s===14?1.5:1),d:.16,vol:.13*v,type:'triangle',lp:420,at,wet:.08});
+    if(o.lvl>.28&&(s===2||s===5||s===10||s===13))for(const m of [4,4*(bar===1||bar===3?1.26:1.189),6])tone({f:root*m,d:.12,vol:.022*v,type:'triangle',lp:1300,at,wet:.4});
+    if(o.lvl>.6&&k%2===0)tone({f:root*8*[1,1.5,1.189,2,1.5,1.782,1.189,1.5][s>>1],d:.12,vol:.018*v,type:'triangle',lp:1900,at,wet:.5});
+  }
+}
+function ptBuild(w){const R=ptModel(w.id);R.g.position.set(...w.p);R.g.rotation.set(0,w.yaw,0);scene.add(R.g);R.ph='wait';R.w=w;R.sys=sysByKey(w.sys);R.got=[];R.fly=[];R.seen=R.gone=0;R.hop=0;return ptRun=R}
+function ptClear(R){if(R.gC){R.gC.free();R.gC=null}for(const b of R.pil||[])if(b.parent)b.parent.remove(b);R.pil=null}
+function ptHide(){ptMk.style.display=ptBar.style.display=ptBig.style.display='none';for(const m of ptPk)m.style.display='none'}
+function ptFree(){const R=ptRun;ptHide();if(!R)return;ptClear(R);ptDrop(R);ptRun=null}
+function ptInteract(){ // trade key beside the barge: off you go
+  const R=ptRun;if(!R||R.ph!=='wait'||!R.sys.loaded||R.g.position.distanceTo(pos)>PT_NEAR)return false;
+  R.ph='run';R.t=PT_PICK+PT_BACK;R.stage='pick';R.got=[];R.fly=[];R.big=1.6;ptBig.textContent='GO!';ftoastT=0;sfx.beep(true);
+  const P=R.sys.planets,r=mulberry(R.w.id+5);R.gC=ptCrowd(P.length,scene);R.pil=P.map((p,i)=>{const b=new THREE.Mesh(ptKit().pillar,ptKit().pillarM);b.scale.set(9,p.rad*1.5+160,9);return b});
+  R.dir=P.map((p,i)=>{R.gC.look(i,PT_SKIN[Math.floor(r()*6)],PT_HUES[i%6]);const d=new V3(r()*2-1,r()*2-1,r()*2-1);if(d.lengthSq()<.05)d.set(0,1,0);return d.normalize()});return true;
+}
+const ptBox=new THREE.Box3(new V3(-57,-20,-96),new V3(57,48,104)),ptFr=new THREE.Frustum(),ptM2=new THREE.Matrix4();
+function ptSees(m){ // is any part of the barge (or of the spot where it was) in your view right now?
+  camera.updateMatrixWorld();ptM2.copy(camera.matrixWorld).invert().premultiply(camera.projectionMatrix).multiply(m);return ptFr.setFromProjectionMatrix(ptM2).intersectsBox(ptBox);
+}
+function ptSolid(R){ // the hull and the bridge are solid; the dance floor is open to visitors
+  const g=R.g,l=ptV.copy(pos).sub(g.position).applyQuaternion(ptQi.copy(g.quaternion).invert());
+  for(const [x0,x1,y0,y1,z0,z1] of [[-56,56,-32,0,-94,98],[-23,23,0,26,62,78]]){
+    const e=[l.x-x0+HIT,x1+HIT-l.x,l.y-y0+HIT,y1+HIT-l.y,l.z-z0+HIT,z1+HIT-l.z];if(e.some(v=>v<=0))continue;
+    const k=e.indexOf(Math.min(...e)),n=ptW.set(0,0,0).setComponent(k>>1,k%2?1:-1).applyQuaternion(g.quaternion);pos.addScaledVector(n,e[k]);const vn=vel.dot(n);if(vn<0){vel.addScaledVector(n,-vn*1.2);if(-vn>8)sfx.bounce(-vn)}return;
+  }
+}
+function ptDeliver(R){ // everyone off, onto the dance floor
+  const n=R.got.length,pay=ptPay(n),all=n===R.sys.planets.length;credits+=pay;ptS.done+=n;ptS.w=null;ptS.next=Date.now()+PT_GAP;ptSave();refreshUI();sfx.coin();
+  R.ph='party';R.hop=0;R.guests=n;R.big=2.4;ptBig.textContent=all?'FULL HOUSE!':'PARTY ON!';ptClear(R);
+  fleetToast(R.w.dj+': '+n+(n===1?' guest':' guests')+(all?', the whole system':'')+'! +'+pay+' cr \u00b7 enjoy the show \u00b7 guests brought: '+ptS.done);
+}
+function ptFrame(dt){
+  ptTry(dt);const S=ptState();let R=ptRun;if(ptGhost){ptGhost.t-=dt;if(ptGhost.t<=0||ptV.setFromMatrixPosition(ptGhost.m).distanceTo(pos)>9000)ptGhost=null;else if(ptSees(ptGhost.m)){ptGhost=null;fleetToast('The party barge is gone, as if it had never been there')}}
+  if(!R){if(!S.w)return;R=ptBuild(S.w)}
+  const g=R.g,dist=g.position.distanceTo(pos),W=R.w,n=R.got.length;
+  if(leftBehind(R,R.ph==='wait'&&dist>PT_LOSE,dt)){S.w=null;S.next=Date.now()+PT_GAP/3;ptSave();ptFree();return} // the party moves on without you
+  g.position.y=W.p[1]+Math.sin(time*.5)*2;R.big=(R.big||0)-dt;ptBig.style.display=R.big>0?'block':'none';
+  R.want=R.ph==='over'?.05:n||R.guests?.3+.7*Math.min(1,(R.guests||n)/5):.12;
+  if(dist<7000)ptShow(R,dt);if(dist<3200)ptMusic(R);if(dist<400)ptSolid(R);
+  if(R.lvl>.38&&dist<5000&&(R.fw-=dt)<0){R.fw=rnd(.5,1)*(2.8-2.2*R.lvl);const c=new THREE.Color().setHSL(PT_HUES[Math.floor(Math.random()*6)],1,.6).getHex();burst(ptV.set(rnd(-90,90),rnd(75,140),rnd(-90,90)).add(g.position),c,Math.round(8+14*R.lvl),110,2.2)}
+  // a guest you have just picked up shoots up into your ship
+  if(R.gC){const P=R.sys.planets;P.forEach((p,i)=>{
+      const got=R.got.includes(i),F=R.fly[i];if(!p.mesh||(got&&!(F>0))){R.gC.hide(i);if(R.pil[i].parent)R.pil[i].parent.remove(R.pil[i]);return}
+      const b=R.pil[i];if(!got&&b.parent!==p.mesh){b.position.copy(R.dir[i]).multiplyScalar(p.rad*.98);b.quaternion.setFromUnitVectors(UPV,R.dir[i]);p.mesh.add(b)}else if(got&&b.parent)b.parent.remove(b);
+      p.mesh.updateMatrixWorld();ptO.position.copy(R.dir[i]).multiplyScalar(p.rad).applyMatrix4(p.mesh.matrixWorld);ptO.quaternion.setFromUnitVectors(UPV,R.dir[i]).premultiply(p.mesh.quaternion);let sc=3;
+      if(got){R.fly[i]=F-dt;const u=1-Math.max(0,F)/.5;ptO.position.lerp(pos,u*u);sc=3*(1-u)}ptO.scale.setScalar(Math.max(sc,.01));ptO.updateMatrix();R.gC.pose(i,ptO.matrix,time*2.2+i*.4,i%2?0:2,.8)});R.gC.commit();ptKit().pillarM.opacity=.42+.16*Math.sin(time*5)}
+  if(R.ph==='wait'){
+    if(dist<PT_NEAR&&R.sys.loaded&&!landed&&!tradeOpen&&!dockSt){const N=R.sys.planets.length;dockEl.style.display='block';dockEl.textContent='DJ '+W.dj+' of '+W.name+': more guests! One waits on each planet of system '+R.sys.name+' \u00b7 '+PT_PICK+' s to pick up as many as you can, '+PT_BACK+' s to get back \u00b7 '+lbl('trade')+': go ('+ptPay(1)+' cr for one, '+ptPay(N)+' cr for all '+N+')'}
+    marker(ptMk,g.position,'Party barge \u00b7 '+fmt(dist),dist,PT_LOSE);return;
+  }
+  if(R.ph==='run'){
+    if(dying>0){R.ph='wait';R.got=[];ptClear(R);ptHide();fleetToast('Party run called off \u00b7 '+W.dj+' is still short of guests');return}
+    const was=R.t;R.t-=dt;const P=R.sys.planets;
+    if(R.stage==='pick'){
+      P.forEach((p,i)=>{if(R.got.includes(i)||!p.mesh||p.mesh.position.distanceTo(pos)>p.rad+PT_GRAB)return;
+        R.got.push(i);R.fly[i]=.5;sfx.ring();sfx.collect();burst(pos,0xffe14a,10,40,.7);R.big=1;ptBig.textContent=R.got.length+(R.got.length===1?' guest':' guests')});
+      const full=R.got.length===P.length;
+      if(full||R.t<=PT_BACK){
+        if(!R.got.length){R.ph='wait';ptClear(R);ptHide();fleetToast('Nobody aboard \u00b7 '+W.dj+' would still like some guests: try again');return}
+        R.stage='back';ptClear(R);R.big=2;ptBig.textContent=full?'ALL ABOARD! BACK TO THE BARGE':'BACK TO THE BARGE!';sfx.beep(true);
+      }
+    }
+    if(R.got.length&&dist<PT_DROP){ptDeliver(R);ptBar.style.display='none';for(const m of ptPk)m.style.display='none';return}
+    const pick=R.stage==='pick',left=pick?R.t-PT_BACK:R.t,wl=pick?was-PT_BACK:was;if(left<=5&&Math.ceil(left)<Math.ceil(wl)&&left>0)sfx.beep(false);
+    if(R.t<=0){ // too late: the party winds down
+      R.ph='over';S.w=null;S.next=Date.now()+PT_GAP/2;ptSave();ptHide();fleetToast('Too late: the party is over \u00b7 your '+(R.got.length===1?'guest hops':R.got.length+' guests hop')+' off at the next stop');return;
+    }
+    let best=-1,bd=1e18;P.forEach((p,i)=>{if(!pick||R.got.includes(i)||!p.mesh)return;const d=p.mesh.position.distanceTo(pos)-p.rad;if(d<bd){bd=d;best=i}});
+    ptPk.forEach((m,i)=>{const p=P[i];if(!pick||!p||!p.mesh||R.got.includes(i)){m.style.display='none';return}const d=Math.max(0,p.mesh.position.distanceTo(pos)-p.rad);marker(m,p.mesh.position,(i===best?'Guest \u00b7 ':'')+fmt(d),d,1e9);m.style.opacity=i===best?1:.6});
+    if(pick)ptMk.style.display='none';else marker(ptMk,g.position,'Party barge \u00b7 '+fmt(dist),dist,1e9);
+    ptBar.style.display='block';ptBar.style.top=bossBar.style.display==='block'?'calc(136px + env(safe-area-inset-top,0px))':bossBar.style.top;
+    ptBar.innerHTML='<b style="color:'+hexc(pick?0xffe14a:PT_COL)+'">'+(pick?'PICK UP GUESTS':'BACK TO THE BARGE')+'</b> \u00b7 <b style="font-size:20px;color:'+(left<=10?'#ff8a6a':'#fff')+'">'+Math.ceil(left)+' s</b>'+
+      '<div style="margin-top:4px">'+P.map((p,i)=>'<span style="color:'+(R.got.includes(i)?hexc(PT_COL):'rgba(255,255,255,.28)')+'">\u25cf</span>').join(' ')+' \u00b7 '+R.got.length+' / '+P.length+' aboard \u00b7 '+(R.got.length?ptPay(R.got.length)+' cr':'fly low over a planet')+'</div>';
+    return;
+  }
+  // the party (or the end of one): it goes on while you watch, and is gone once you have looked away
+  if(R.ph==='party'&&R.hop<R.guests){R.hopT=(R.hopT||0)-dt;if(R.hopT<=0&&dist<2500){R.hopT=.45;const w=R.who[PT_BASE+R.hop++];if(w){w.on=1;sfx.ring();burst(g.localToWorld(ptV.setFromMatrixPosition(w.m)),0xffe14a,8,24,.8)}}}
+  g.updateMatrixWorld();const see=ptSees(g.matrixWorld);if(see)R.seen+=dt;R.gone=see?0:R.gone+dt;
+  if(R.ph==='party'&&R.seen<1.2)marker(ptMk,g.position,'Party on! \u00b7 '+fmt(dist),dist,1e9);else ptMk.style.display='none';
+  if(landed||dying>0||dist>9000||(R.gone>.2&&(R.seen>1.2||R.ph==='over'))){if(R.ph==='party'&&dist<6000&&!landed&&!(dying>0))ptGhost={m:g.matrixWorld.clone(),t:40};ptFree()}
+}
 // ---- Fleet view list (your freighters and haulers in the system you are in, drills in your hold) and friends view list ----
 const fmtDur=ms=>{const m=Math.max(0,Math.floor(ms/60000));return m<60?m+' min':Math.floor(m/60)+' h '+(m%60)+' min'};
 function sysName(p){ // the solar system a point is in (or near)
@@ -4171,7 +4401,7 @@ const domNow=()=>{let n=0;for(const x of new Set(fleet.map(s=>s.post.sys)))if(x&
 function fleetLines(){
   const sy=nearSys,here=sy&&sy.center.distanceTo(pos)<sysCore(sy),rows=[];exploreCheck();
   rows.push(['Stations discovered',String(stSeen.size),'#5cf2ff'],['Systems explored',String(sysExpl.size),'#6dffb0'],['Systems dominated',String(pres.dom+domNow()),'#ffd36a']);
-  if(!(sy&&here))rows.push(['Ships fixed',String(wrState().done),'#ffa040'],['Aliens transported',String(alState().done),'#7dff6a'],['Merchants aided',String(mqState().done),'#3dff6a'],['Races won',String(rcState().done),hexc(RC_COL)],['Bounties cleared',String(ctState().done),hexc(CT_COL)]); // out between the systems
+  if(!(sy&&here))rows.push(['Ships fixed',String(wrState().done),'#ffa040'],['Aliens transported',String(alState().done),'#7dff6a'],['Merchants aided',String(mqState().done),'#3dff6a'],['Races won',String(rcState().done),hexc(RC_COL)],['Bounties cleared',String(ctState().done),hexc(CT_COL)],['Party guests',String(ptState().done),hexc(PT_COL)]); // out between the systems
   else{
     const d=sysDom(sy);
     const c=d.done?'#ffd36a':'#c8d6e5';
@@ -4265,7 +4495,7 @@ function drawFpScreens(){
   const tot=cargo();
   if(hudMode>=2){const S=fpScreens.cargo,g=S.g,L=hudMode===2?fleetLines():friendLines();fpPanel(g,480,480,L.title);
     const fit=(t,sz,w)=>{g.font=sz+'px Trebuchet MS,sans-serif';while(t.length>4&&g.measureText(t).width>w)t=t.slice(0,-2);return t}; // trim to the screen width
-    const one=L.compact&&L.rows.length>6,N=one?8:L.compact?6:4,dy=one?(L.rows.length>7?43:48):L.compact?54:76,f1=L.compact?23:26,f2=L.compact?19:21; // the progress list packs six rows, or up to eight with the number on the same line
+    const one=L.compact&&L.rows.length>6,N=one?9:L.compact?6:4,dy=one?(L.rows.length>8?39:L.rows.length>7?43:48):L.compact?54:76,f1=L.compact?23:26,f2=L.compact?19:21; // the progress list packs six rows, or up to nine with the number on the same line
     L.rows.slice(0,N).forEach((r,k)=>{const y=(L.compact?88:96)+k*dy;if(one){fpText(g,r[0],28,y+6,26,r[2]||'#e6f3ff',0,true);fpText(g,r[1],452,y+6,28,'#e6f3ff','right',true);return}fpText(g,r[0],28,y,f1,r[2]||'#e6f3ff',0,true);fpText(g,fit(r[1],f2,424),28,y+(L.compact?25:30),f2,'#8aa8c4')});
     if(L.rows.length>N)fpText(g,'+ '+(L.rows.length-N)+' more',452,400,20,'#8aa8c4','right');
     if(!L.rows.length)fpText(g,L.none,240,200,24,'#8aa8c4','center');
@@ -5246,7 +5476,7 @@ function incomeRate(){
   }
   return r>=1000?Math.round(r/10)*10:Math.round(r);
 }
-function update(dt,i){flightStep(dt,i);rcFrame(dt);incomeStep(dt)}
+function update(dt,i){flightStep(dt,i);rcFrame(dt);ptFrame(dt);incomeStep(dt)}
 function flightStep(dt,i){
   time+=dt;animateSuns();
   // combat view with a rocket launcher: the laser button fires rockets instead of the mining laser
