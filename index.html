@@ -4639,7 +4639,7 @@ function tutPoint(wp){ // a big arrow on a ring round the screen centre, turned 
 // ---- Prestige: start over one rank higher, iron to void, each dearer than the last. Credits, cargo, upgrades, drills and the whole
 // fleet go; what you discovered, explored and finished stays, and the systems you had dominated keep counting. Your ship wears the
 // colour of your rank, for everyone to see ----
-const PRES_COST=[1560000,4680000,14040000,39000000]; // three void haulers for the first, then 3, 9 and 25 times that: to copper, gold, crystal and void (same list in the database)
+const PRES_COST=[1000000,3000000,10000000,50000000]; // to copper, gold, crystal and void (same list in the database)
 let pres={lvl:0,dom:0},presAsk=false,presBusy=false,presEpoch=0;
 function presColor(acc,glow,l){acc.color.setHex(MATS[l].c);acc.emissive.setHex(MATS[l].c).multiplyScalar(l?.35:.05);glow.color.setHex(l?MATS[l].c:0x5cf2ff);if(l)glow.color.lerp(farC.setHex(0xffffff),.2)}
 function setPres(l,dom){pres={lvl:clamp(Math.floor(+l||0),0,MATS.length-1),dom:Math.max(0,Math.floor(+dom||0))};presColor(accMat,glowMat,pres.lvl)}
