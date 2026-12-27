@@ -931,7 +931,7 @@ export const contractpaid = spacetimedb.reducer({ id: t.u32() }, (ctx, { id }) =
 });
 
 // ---- prestige ----
-const PRESTIGE_COST = [100_000, 300_000, 900_000, 2_500_000]; // iron to copper, copper to gold, gold to crystal, crystal to void (same list in the game)
+const PRESTIGE_COST = [1_560_000, 4_680_000, 14_040_000, 39_000_000]; // iron to copper, copper to gold, gold to crystal, crystal to void (same list in the game)
 // Start over one rank higher: credits, cargo, upgrades, drills and the whole fleet go; dom, the systems dominated in this life, is
 // added to the total that is kept. All in one step, so nothing is ever half reset.
 export const doprestige = spacetimedb.reducer({ lvl: t.u32(), dom: t.u32() }, (ctx, { lvl, dom }) => {
